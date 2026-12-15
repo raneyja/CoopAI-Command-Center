@@ -7,7 +7,7 @@ This file is the operating card for coding agents. The product source is in `doc
 - `docs/answer-design-guide.pdf` is the answer layout and the color palette.
 - `docs/architecture.md` is how the build fits together.
 
-Commit, open pull requests, and comment only in `raneyja/CoopAI-Command-Center`. Do not touch any other CoopAI repository.
+Commit, open pull requests, and comment only in `raneyja/CoopAI-Command-Center`. Do not touch any other CoopAI repository. Do not import or copy a prior prototype. This repo starts fresh.
 
 Two audiences are below. **Working with the founder** is how you talk to Jonathan. **What the customer experiences** is the product. Do not mix them. A rule in the customer section is not a rule for messages to the founder, and a rule in the founder section is not copy for the product.
 
