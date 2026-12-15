@@ -60,10 +60,10 @@ export function Shell({
               {(project.questions ?? []).length === 0 ? (
                 <p className="question">No questions yet.</p>
               ) : (
-                (project.questions ?? []).slice(0, 6).map((question, index) => (
-                  <p className="question" key={`${index}-${question}`}>
+                (project.questions ?? []).slice(0, 6).map((question) => (
+                  <Link className="question" key={question} href={`/projects/${project.id}/assistant?q=${encodeURIComponent(question)}`}>
                     {question}
-                  </p>
+                  </Link>
                 ))
               )}
             </>
@@ -127,6 +127,7 @@ function crumbFor(projectName: string, path: string) {
   if (path.includes("/sources/import")) return `${projectName} / Sources / Import file`;
   if (path.includes("/history")) return `${projectName} / Sources / History`;
   if (path.includes("/quality")) return `${projectName} / Sources / Quality`;
+  if (path.includes("/evidence")) return `${projectName} / Record`;
   return `${projectName} / ${sectionName(path)}`;
 }
 

@@ -1,0 +1,173 @@
+import { alignScope, answerFromPlans, buildAnswer, sentenceOk, type Answer, type Plan, type PlanAsk } from "./answer";
+import type { Meaning, Project } from "./types";
+import { PRESET_IDS } from "./types";
+
+export const PLAN_PROMPT = `Split the question into parts. Each part keeps only the filters that part asked for. Do not copy a filter from one part onto another.
+
+Return JSON with a parts array. Each part has text, ask (list, count, group, trend, or missing), meaning (open, closed, draft, unknown, or any), overdue (true or false), olderThanDays (a number or null), limit (a number or null), sort (count, oldest, or overdue), source (procore-rfi, procore-punch, acc-issues, cxalloy-issues, issues, or empty), place, trade, company, project, groupBy (place, trade, company, project, source, or empty), and missing (a short name such as "A schedule" when ask is missing, otherwise empty).
+
+A part that asks to see records uses list. A part with no data source here uses missing. Use only names from the project notes.`;
+
+export const WRITE_PROMPT = `Write the answer from the tool results only. Return JSON with lead, rest, callout, gaps, and followups. lead is one sentence with the finding. rest is another finding sentence or empty. gaps is one plain sentence for each part that has no data. callout names one record from the results or is empty. followups has two or three next questions that name a place, trade, company, project, or record from the results. Every number must appear in the results. Do not use these words: catalog, lookup, partial, register, field, publication, not established.`;
+
+export async function answerFor(projects: Project[], question: string): Promise<Answer> {
+  if (!process.env.OPENAI_API_KEY) return buildAnswer(projects, question);
+  const planned = await modelPlans(question, notes(projects));
+  if (!planned) {
+    return {
+      ...buildAnswer(projects, ""),
+      question,
+      lead: "That question did not come back in a form that can be checked.",
+    };
+  }
+  const local = answerFromPlans(projects, question, planned);
+  const drafted = await modelWrite(question, JSON.stringify(compact(local)));
+  if (!drafted) return local;
+  const allowed = numbersIn(JSON.stringify(compact(local)));
+  const lead = sentenceOk(drafted.lead, allowed) ? drafted.lead : local.lead;
+  const rest = sentenceOk(drafted.rest, allowed) ? drafted.rest : local.rest;
+  const callout = sentenceOk(drafted.callout, allowed) ? drafted.callout : local.callout;
+  const gaps = drafted.gaps.filter((gap) => sentenceOk(gap, allowed));
+  const followups = drafted.followups.filter((line) => sentenceOk(line, allowed)).slice(0, 3);
+  return {
+    ...local,
+    lead,
+    rest,
+    callout,
+    gaps: gaps.length ? gaps : local.gaps,
+    followups: followups.length ? followups : local.followups,
+  };
+}
+
+function compact(answer: Answer) {
+  return {
+    lead: answer.lead,
+    rest: answer.rest,
+    scopes: answer.scopes,
+    asOf: answer.asOf,
+    list: answer.list.map((row) => ({ key: row.key, title: row.title, place: row.place, overdue: row.overdue, ball: row.ball })),
+    rank: answer.rank.map((row) => ({ label: row.label, count: row.count, total: row.total, overdue: row.overdue })),
+    line: answer.line,
+    gaps: answer.gaps,
+  };
+}
+
+function numbersIn(text: string) {
+  return text.match(/\d+/g)?.map((item) => Number(item)) ?? [];
+}
+
+function notes(projects: Project[]) {
+  return projects
+    .map((project) => {
+      const sources = project.datasets.map((dataset) => `${dataset.name} (${dataset.preset || "file"})`).join(", ");
+      return `${project.name}. Places: ${project.locations.map((place) => place.name).join(", ") || "none"}. Trades: ${project.trades.join(", ") || "none"}. Companies: ${project.companies.join(", ") || "none"}. Sources: ${sources || "none"}.`;
+    })
+    .join("\n");
+}
+
+async function modelPlans(question: string, context: string) {
+  const first = await complete(PLAN_PROMPT, `Project notes:\n${context}\n\nQuestion: ${question}`);
+  const parsed = parsePlans(first);
+  if (parsed) return parsed.map((plan) => alignScope(question, plan));
+  const second = await complete(PLAN_PROMPT, `Return JSON only.\n\nQuestion: ${question}\n\n${context}`);
+  const again = parsePlans(second);
+  return again ? again.map((plan) => alignScope(question, plan)) : null;
+}
+
+async function modelWrite(question: string, results: string) {
+  const first = await complete(WRITE_PROMPT, `Question: ${question}\n\nResults:\n${results}`);
+  const parsed = parseWrite(first);
+  if (parsed) return parsed;
+  return parseWrite(await complete(WRITE_PROMPT, `Results:\n${results}`));
+}
+
+function parsePlans(text: string | null) {
+  const body = json(text);
+  if (!body || !Array.isArray(body.parts)) return null;
+  const plans = body.parts.map(asPlan).filter((plan): plan is Plan => plan !== null);
+  return plans.length ? plans : null;
+}
+
+function parseWrite(text: string | null) {
+  const body = json(text);
+  if (!body || typeof body.lead !== "string") return null;
+  return {
+    lead: body.lead,
+    rest: typeof body.rest === "string" ? body.rest : "",
+    callout: typeof body.callout === "string" ? body.callout : "",
+    gaps: strings(body.gaps),
+    followups: strings(body.followups),
+  };
+}
+
+function asPlan(value: unknown): Plan | null {
+  if (!value || typeof value !== "object") return null;
+  const row = value as Record<string, unknown>;
+  const ask = row.ask;
+  if (ask !== "list" && ask !== "count" && ask !== "group" && ask !== "trend" && ask !== "missing") return null;
+  const source = typeof row.source === "string" ? row.source : "";
+  const known = source === "issues" || source === "" || (PRESET_IDS as readonly string[]).includes(source);
+  return {
+    text: typeof row.text === "string" ? row.text : "",
+    ask: ask as PlanAsk,
+    meaning: isMeaning(row.meaning) ? row.meaning : "any",
+    overdue: row.overdue === true,
+    olderThanDays: typeof row.olderThanDays === "number" ? row.olderThanDays : null,
+    limit: typeof row.limit === "number" ? row.limit : null,
+    sort: row.sort === "oldest" || row.sort === "overdue" ? row.sort : "count",
+    source: known ? (source as Plan["source"]) : "",
+    place: text(row.place),
+    trade: text(row.trade),
+    company: text(row.company),
+    project: text(row.project),
+    groupBy: row.groupBy === "place" || row.groupBy === "trade" || row.groupBy === "company" || row.groupBy === "project" || row.groupBy === "source" ? row.groupBy : "",
+    missing: text(row.missing),
+  };
+}
+
+function isMeaning(value: unknown): value is Meaning | "any" {
+  return value === "open" || value === "closed" || value === "draft" || value === "unknown" || value === "any";
+}
+
+function text(value: unknown) {
+  return typeof value === "string" ? value : "";
+}
+
+function strings(value: unknown) {
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
+}
+
+function json(text: string | null) {
+  if (!text) return null;
+  try {
+    return JSON.parse(text) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
+async function complete(system: string, user: string) {
+  const key = process.env.OPENAI_API_KEY;
+  if (!key) return null;
+  try {
+    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+      method: "POST",
+      signal: AbortSignal.timeout(12000),
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: process.env.OPENAI_MODEL || "gpt-4o-mini",
+        temperature: 0,
+        response_format: { type: "json_object" },
+        messages: [
+          { role: "system", content: system },
+          { role: "user", content: user },
+        ],
+      }),
+    });
+    if (!response.ok) return null;
+    const body = (await response.json()) as { choices?: { message?: { content?: string } }[] };
+    return body.choices?.[0]?.message?.content ?? null;
+  } catch {
+    return null;
+  }
+}

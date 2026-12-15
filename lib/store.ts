@@ -27,13 +27,36 @@ import type {
   Rank,
 } from "./types";
 
-type StoreFile = { projects: Project[] };
+type StoreFile = { projects: Project[]; questions?: string[] };
 
 export function listProjects(stage: DataStage, person: Person) {
   return read(stage)
     .projects.filter((project) => findMember(project.members, person))
     .map((project) => structuredClone(project))
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+}
+
+export function portfolioQuestions(stage: DataStage) {
+  return read(stage).questions ?? [];
+}
+
+export function rememberQuestion(stage: DataStage, person: Person, projectId: string, text: string): Ok | Fail {
+  const question = text.replace(/\s+/g, " ").trim().slice(0, 240);
+  if (!question) return { ok: false, code: "missing-import" };
+  return update(stage, (store) => {
+    if (!projectId) {
+      store.questions = remember(store.questions ?? [], question);
+      return { ok: true };
+    }
+    const project = store.projects.find((item) => item.id === projectId);
+    if (!project || !findMember(project.members, person)) return { ok: false, code: "missing-project" };
+    project.questions = remember(project.questions ?? [], question);
+    return { ok: true };
+  });
+}
+
+function remember(current: string[], question: string) {
+  return [question, ...current.filter((item) => item !== question)].slice(0, 8);
 }
 
 export function projectFor(stage: DataStage, id: string, person: Person) {
@@ -491,8 +514,10 @@ function read(stage: DataStage): StoreFile {
   if (!existsSync(file)) return { projects: [] };
   const parsed = JSON.parse(readFileSync(file, "utf8")) as StoreFile;
   if (!parsed || !Array.isArray(parsed.projects)) return { projects: [] };
+  if (!Array.isArray(parsed.questions)) parsed.questions = [];
   for (const project of parsed.projects) {
     if (!Array.isArray(project.members)) project.members = [];
+    if (!Array.isArray(project.questions)) project.questions = [];
     if (!Array.isArray(project.datasets)) project.datasets = [];
     for (const dataset of project.datasets) {
       if (!Array.isArray(dataset.rejections)) dataset.rejections = [];
