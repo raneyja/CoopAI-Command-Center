@@ -72,6 +72,15 @@ export function datasetName(value: string): { ok: true; name: string } | Fail {
   return { ok: true, name };
 }
 
+export function missingRequiredHeader(headers: string[], saved: Dataset | null) {
+  if (!saved) return "";
+  for (const use of ["number", "status"] as const) {
+    const header = saved.columns.find((column) => column.use === use)?.header;
+    if (header && !headers.includes(header)) return useLabel(use);
+  }
+  return "";
+}
+
 export function columnsFor(headers: string[], saved: Dataset | null): ColumnChoice[] {
   const used = new Set<string>();
   return headers.map((header) => {

@@ -100,6 +100,8 @@ export function noticeText(input: {
       return "Choose month/day/year or day/month/year.";
     case "missing-import":
       return "Upload a file first.";
+    case "rejected-file":
+      return name ? `The ${name} column is missing, so this file was not accepted.` : "This file was not accepted.";
     case "need-choice":
       return "Choose what each column is for.";
     case "need-number":

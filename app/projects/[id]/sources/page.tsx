@@ -1,17 +1,25 @@
 import Link from "next/link";
-import { openProject } from "@/lib/project-page";
 import { longDate } from "@/lib/import";
+import { openProject } from "@/lib/project-page";
+import { isoToday, sourceState, sourceStateLabel } from "@/lib/quality";
 
 export default async function SourcesPage({ params }: { params: Promise<{ id: string }> }) {
   const opened = await openProject((await params).id);
   if (!opened) return null;
   const { project, role } = opened;
   const canImport = role === "admin" || role === "member";
+  const today = isoToday();
   const rows = project.datasets
     .map((dataset) => {
       const current = dataset.versions.find((version) => version.current);
       return current
-        ? { id: dataset.id, name: dataset.name, count: current.records.length, date: current.exportDate }
+        ? {
+            id: dataset.id,
+            name: dataset.name,
+            count: current.records.length,
+            date: current.exportDate,
+            state: sourceState(dataset, today),
+          }
         : null;
     })
     .filter((row) => row !== null);
@@ -51,11 +59,13 @@ export default async function SourcesPage({ params }: { params: Promise<{ id: st
             <tbody>
               {rows.map((row) => (
                 <tr key={row.id}>
-                  <td data-label="Name">{row.name}</td>
+                  <td data-label="Name">
+                    <Link href={`/projects/${project.id}/sources/${row.id}/history`}>{row.name}</Link>
+                  </td>
                   <td data-label="Records">{row.count}</td>
                   <td data-label="As of">{longDate(row.date)}</td>
                   <td data-label="Status">
-                    <span className="pill ok">Current</span>
+                    <span className={row.state === "current" ? "pill ok" : "pill warn"}>{sourceStateLabel(row.state)}</span>
                   </td>
                 </tr>
               ))}
