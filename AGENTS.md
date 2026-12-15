@@ -6,6 +6,7 @@ This file is the operating card for coding agents. The product source is in `doc
 - `docs/product-screens.pdf` is the page designs.
 - `docs/answer-design-guide.pdf` is the answer layout and the color palette.
 - `docs/architecture.md` is how the build fits together.
+- `docs/progress.md` is the stage board. Update it when a step changes, and show that table in the status note.
 
 Commit, open pull requests, and comment only in `raneyja/CoopAI-Command-Center`. Do not touch any other CoopAI repository. Do not import or copy a prior prototype. This repo starts fresh.
 

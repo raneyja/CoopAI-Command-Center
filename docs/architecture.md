@@ -77,6 +77,8 @@ Code picks the visual from the shape of the question. A ranked table is for wher
 
 A missing source is one plain sentence. The verified part stays on screen. There is no empty chart.
 
+The stage board is `docs/progress.md`. Update it when a step changes.
+
 ## Build order
 
 1. Shell and project tree.
