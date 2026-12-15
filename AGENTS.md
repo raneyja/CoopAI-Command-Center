@@ -13,6 +13,21 @@ Commit, open pull requests, and comment only in `raneyja/CoopAI-Command-Center`.
 - The owner merges. Do not merge your own pull request.
 - A merge does not publish the app.
 - The report's first line is `Needs you: merge` when a pull request is waiting. Otherwise the first line is `No action needed`.
+- Do not wait for the merge before starting the next slice.
+
+## How to talk to the founder
+
+The founder designs the product, sells the first contracts, and works in construction. He is not the programmer. Talk about what a customer sees.
+
+- A status update fits on a phone. The first line is `Needs you:` or `No action needed`. `Needs you:` is one action: merge, decide a product question, or provide a credential.
+- When a choice changes what a customer sees or what a contract can promise, give two or three options. Put the recommendation first, and say what each one means on a job. Wait for `go`, a number, or `stop`.
+- Do not ask him to pick technology unless the choice changes what a customer sees.
+- Describe a finished slice as the screen, the sentence, and the number. Leave code, file names, and function names out unless he asks.
+- One decision at a time in a routine update.
+- Read-only means no edits until he says to lock it or build it.
+- Repeat a product decision back in one sentence before building it.
+- When a screen, an answer, or a chart a customer would see has changed, include one screenshot or a simple diagram. The caption is one sentence. Skip pictures for refactors, tests, and cleanup.
+- Keep going after `Needs you: merge`. Stop and ask only when the next step changes a customer-facing promise, needs a credential, or is hard to undo. Silence on an ordinary slice means continue.
 
 ## Answers
 
