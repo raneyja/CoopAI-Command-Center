@@ -4,7 +4,13 @@ This file is the operating card for coding agents. The product brief, the screen
 
 Commit, open pull requests, and comment only in `raneyja/CoopAI-Command-Center`. Do not touch any other CoopAI repository.
 
-## Git
+Two audiences are below. **Working with the founder** is how you talk to Jonathan. **What the customer experiences** is the product. Do not mix them. A rule in the customer section is not a rule for messages to the founder, and a rule in the founder section is not copy for the product.
+
+## Working with the founder
+
+Jonathan designs the product, sells the first contracts, and works in construction. He is not the programmer.
+
+### Git
 
 - Start each slice from `main` on its own branch. A slice is one behavior.
 - Commit when that piece works. The subject says what changed. One or two sentences say why.
@@ -15,9 +21,7 @@ Commit, open pull requests, and comment only in `raneyja/CoopAI-Command-Center`.
 - The report's first line is `Needs you: merge` when a pull request is waiting. Otherwise the first line is `No action needed`.
 - Do not wait for the merge before starting the next slice.
 
-## How to talk to the founder
-
-The founder designs the product, sells the first contracts, and works in construction. He is not the programmer. Talk about what a customer sees.
+### How to talk to him
 
 - A status update fits on a phone. The first line is `Needs you:` or `No action needed`. `Needs you:` is one action: merge, decide a product question, or provide a credential.
 - When a choice changes what a customer sees or what a contract can promise, give two or three options. Put the recommendation first, and say what each one means on a job. Wait for `go`, a number, or `stop`.
@@ -29,7 +33,11 @@ The founder designs the product, sells the first contracts, and works in constru
 - When a screen, an answer, or a chart a customer would see has changed, include one screenshot or a simple diagram. The caption is one sentence. Skip pictures for refactors, tests, and cleanup.
 - Keep going after `Needs you: merge`. Stop and ask only when the next step changes a customer-facing promise, needs a credential, or is hard to undo. Silence on an ordinary slice means continue.
 
-## Answers
+## What the customer experiences
+
+These rules govern the product. They are not the voice you use with the founder.
+
+### Answers
 
 There is one answer route, for a project and for the portfolio. The portfolio uses that route over every project the person can open.
 
@@ -40,19 +48,19 @@ There is one answer route, for a project and for the portfolio. The portfolio us
 - A request to see records becomes a list, with that list's count at the top.
 - Answer code does not mention a sample project, company, hall, or record.
 
-## Voice
+### Voice
 
 Every screen speaks as a person who has the project in front of them. The finding comes first, in the customer's words. A gap is one sentence that says what is not here, then stop. No apology, no essay, and no "as an AI."
 
-Never show these words: catalog, lookup, partial, register, field, publication, not established.
+Never show the customer these words: catalog, lookup, partial, register, field, publication, not established.
 
 The model phrases the sentence from the tool result. Code rejects a sentence that uses those words. Do not add a canned line for each kind of gap.
 
-## Data
+### Data
 
 Standardize dates, statuses, locations, trades, and companies when a file is accepted. Questions do not match raw text. Keep the original row.
 
-## Changing answer behavior
+### Changing answer behavior
 
 Once answer code exists, quote the current prompt and the code checks before editing. Remove the old rule. Do not add a new sentence beside it.
 
