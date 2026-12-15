@@ -2,7 +2,7 @@
 
 This is how the product in `docs/product-brief.md` gets built. Page layouts and the color palette are in `docs/product-screens.pdf` and `docs/answer-design-guide.pdf`. How coding agents work is in `AGENTS.md`.
 
-A prototype was published before these screens were locked. It is not the product and it is not the starting code. Do not import it, copy it, or restyle it. The founder unpublishes it so the old link is not what anyone learns. Product code in this repo starts fresh. The first product slice is the shell.
+A prototype was published before these screens were locked. It is not the product and it is not the starting code. Do not import it, copy it, or restyle it. This build is published to a new link. The old address stays as it is. Product code in this repo starts fresh. The first product slice is the shell.
 
 ## Shape
 
