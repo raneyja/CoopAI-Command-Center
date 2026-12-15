@@ -1,6 +1,11 @@
 # CoopAI
 
-This file is the operating card for coding agents. The product brief, the screen set, and the answer design guide are the product source. Do not paste them into prompts.
+This file is the operating card for coding agents. The product source is in `docs/`. Do not paste those files into prompts.
+
+- `docs/product-brief.md` is what we are building and why.
+- `docs/product-screens.pdf` is the page designs.
+- `docs/answer-design-guide.pdf` is the answer layout and the color palette.
+- `docs/architecture.md` is how the build fits together.
 
 Commit, open pull requests, and comment only in `raneyja/CoopAI-Command-Center`. Do not touch any other CoopAI repository.
 
