@@ -1,0 +1,112 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect } from "react";
+
+type ProjectLink = { id: string; name: string; questions?: string[] };
+
+export function Shell({
+  viewerName,
+  projects,
+  project,
+  children,
+}: {
+  viewerName: string;
+  projects: ProjectLink[];
+  project?: ProjectLink;
+  children: React.ReactNode;
+}) {
+  const path = usePathname();
+  useEffect(() => {
+    const box = document.getElementById("nav-toggle") as HTMLInputElement | null;
+    if (box) box.checked = false;
+  }, [path]);
+
+  const section = sectionName(path);
+  const crumb = project ? `${project.name} / ${section}` : "Projects";
+
+  return (
+    <div className="shell">
+      <aside className="sidebar">
+        <Link className="brand" href="/">
+          CoopAI
+        </Link>
+        <div className="side-scroll">
+          <Link className={path === "/" ? "nav-link active" : "nav-link"} href="/">
+            Portfolio
+          </Link>
+          {project ? (
+            <>
+              <div className="nav-label">Project</div>
+              <Link className="project-card" href={`/projects/${project.id}/assistant`}>
+                {project.name}
+              </Link>
+              <Link className={linkClass(section, "Assistant")} href={`/projects/${project.id}/assistant`}>
+                Assistant
+              </Link>
+              <Link className={linkClass(section, "Dashboards")} href={`/projects/${project.id}/dashboards`}>
+                Dashboards
+              </Link>
+              <Link className={linkClass(section, "Sources")} href={`/projects/${project.id}/sources`}>
+                Sources
+              </Link>
+              <Link className={linkClass(section, "Settings")} href={`/projects/${project.id}/settings`}>
+                Settings
+              </Link>
+              <div className="nav-label">Recent questions</div>
+              {(project.questions ?? []).length === 0 ? (
+                <p className="question">No questions yet.</p>
+              ) : (
+                (project.questions ?? []).slice(0, 6).map((question, index) => (
+                  <p className="question" key={`${index}-${question}`}>
+                    {question}
+                  </p>
+                ))
+              )}
+            </>
+          ) : (
+            <>
+              <div className="nav-label">Projects</div>
+              {projects.map((item) => (
+                <Link className="project-link" key={item.id} href={`/projects/${item.id}/assistant`}>
+                  {item.name}
+                </Link>
+              ))}
+            </>
+          )}
+        </div>
+        {viewerName ? <div className="side-foot">{viewerName}</div> : <div className="side-foot" />}
+      </aside>
+      <div className="main">
+        <header className="topbar">
+          <label className="menu-button" htmlFor="nav-toggle" aria-label="Menu">
+            <span />
+            <span />
+            <span />
+          </label>
+          <div className="crumb">{crumb}</div>
+          <div className="top-meta">
+            <details className="help">
+              <summary>Help</summary>
+              <p>Portfolio lists every project. Open one for its places, questions, and dashboards.</p>
+            </details>
+            {viewerName ? <span>{viewerName}</span> : null}
+          </div>
+        </header>
+        <div className="content">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+function sectionName(path: string) {
+  if (path.includes("/dashboards")) return "Dashboards";
+  if (path.includes("/sources")) return "Sources";
+  if (path.includes("/settings")) return "Settings";
+  return "Assistant";
+}
+
+function linkClass(section: string, name: string) {
+  return section === name ? "nav-link active" : "nav-link";
+}
