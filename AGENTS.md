@@ -1,0 +1,72 @@
+# CoopAI
+
+This file is the operating card for coding agents. The product source is in `docs/`. Do not paste those files into prompts.
+
+- `docs/product-brief.md` is what we are building and why.
+- `docs/product-screens.pdf` is the page designs.
+- `docs/answer-design-guide.pdf` is the answer layout and the color palette.
+- `docs/architecture.md` is how the build fits together.
+
+Commit, open pull requests, and comment only in `raneyja/CoopAI-Command-Center`. Do not touch any other CoopAI repository. Do not import or copy a prior prototype. This repo starts fresh.
+
+Two audiences are below. **Working with the founder** is how you talk to Jonathan. **What the customer experiences** is the product. Do not mix them. A rule in the customer section is not a rule for messages to the founder, and a rule in the founder section is not copy for the product.
+
+## Working with the founder
+
+Jonathan designs the product, sells the first contracts, and works in construction. He is not the programmer.
+
+### Git
+
+- Start each slice from `main` on its own branch. A slice is one behavior.
+- Commit when that piece works. The subject says what changed. One or two sentences say why.
+- Do not commit keys, tokens, or local database files.
+- Open a pull request when the slice is done and the practice check has passed. Describe the behavior and the result.
+- The owner merges. Do not merge your own pull request.
+- A merge does not publish the app.
+- The report's first line is `Needs you: merge` when a pull request is waiting. Otherwise the first line is `No action needed`.
+- Do not wait for the merge before starting the next slice.
+
+### How to talk to him
+
+- A status update fits on a phone. The first line is `Needs you:` or `No action needed`. `Needs you:` is one action: merge, decide a product question, or provide a credential.
+- When a choice changes what a customer sees or what a contract can promise, give two or three options. Put the recommendation first, and say what each one means on a job. Wait for `go`, a number, or `stop`.
+- Do not ask him to pick technology unless the choice changes what a customer sees.
+- Describe a finished slice as the screen, the sentence, and the number. Leave code, file names, and function names out unless he asks.
+- One decision at a time in a routine update.
+- Read-only means no edits until he says to lock it or build it.
+- Repeat a product decision back in one sentence before building it.
+- When a screen, an answer, or a chart a customer would see has changed, include one screenshot or a simple diagram. The caption is one sentence. Skip pictures for refactors, tests, and cleanup.
+- Keep going after `Needs you: merge`. Stop and ask only when the next step changes a customer-facing promise, needs a credential, or is hard to undo. Silence on an ordinary slice means continue.
+
+## What the customer experiences
+
+These rules govern the product. They are not the voice you use with the founder.
+
+### Answers
+
+There is one answer route, for a project and for the portfolio. The portfolio uses that route over every project the person can open.
+
+- The model splits the question into parts and writes from tool results. Each part keeps only the filters that part asked for.
+- Code computes every number. Code rejects a number or a scope the tool did not return.
+- Show every part the data can answer. One plain sentence for each part it cannot. A failed part does not hide a verified part.
+- Partial answers are normal. Do not keep a list of allowed missing pieces.
+- A request to see records becomes a list, with that list's count at the top.
+- Answer code does not mention a sample project, company, hall, or record.
+
+### Voice
+
+Every screen speaks as a person who has the project in front of them. The finding comes first, in the customer's words. A gap is one sentence that says what is not here, then stop. No apology, no essay, and no "as an AI."
+
+Never show the customer these words: catalog, lookup, partial, register, field, publication, not established.
+
+The model phrases the sentence from the tool result. Code rejects a sentence that uses those words. Do not add a canned line for each kind of gap.
+
+### Data
+
+Standardize dates, statuses, locations, trades, and companies when a file is accepted. Questions do not match raw text. Keep the original row.
+
+### Changing answer behavior
+
+Once answer code exists, quote the current prompt and the code checks before editing. Remove the old rule. Do not add a new sentence beside it.
+
+After the change, run fresh wordings, including one two-part question where only one part can be answered. A wrong number shown as fact stops the change.

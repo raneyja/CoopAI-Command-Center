@@ -1,0 +1,88 @@
+# Build architecture
+
+This is how the product in `docs/product-brief.md` gets built. Page layouts and the color palette are in `docs/product-screens.pdf` and `docs/answer-design-guide.pdf`. How coding agents work is in `AGENTS.md`.
+
+A prototype was published before these screens were locked. It is not the product and it is not the starting code. Do not import it, copy it, or restyle it. The founder unpublishes it so the old link is not what anyone learns. Product code in this repo starts fresh. The first product slice is the shell.
+
+## Shape
+
+```mermaid
+flowchart LR
+  door[CSV Excel or a later API pull] --> rows[One row table]
+  rows --> columns[Confirmed column map]
+  lists[Location tree trades companies] --> crosswalk[Values mapped onto the project]
+  columns --> crosswalk
+  crosswalk --> version[Version at an export date]
+  version --> model[Common model]
+  model --> metrics[Metrics for the projects this person can open]
+  metrics --> plan[Model plans the parts]
+  plan --> write[Model writes from the results]
+  write --> verify[Code checks the numbers and the scope]
+  verify --> answer[Answer card]
+  metrics --> charts[Dashboards]
+```
+
+Imports write versions. Questions and dashboards only read metrics. A project question passes one project in. A portfolio question passes every project that person can open. Both use the same route.
+
+## Shell
+
+Dark sidebar on every page: Portfolio, the current project, Assistant, Dashboards, Sources, Settings, and recent questions. Phone width drops the sidebar. Each table row becomes a card that keeps the bar, the pill, and the source dots.
+
+Sign-in for this build is the host sign-in. The email and password screen in the page designs is the later standalone product.
+
+The first members screen is project role only: admin, member, viewer. Limiting which datasets a person can see waits until a second tool is connected. Portfolio is not a separate role.
+
+## Location tree
+
+A project chooses its own tree, and it can be shorter than Building, Hall, Level, Zone. Hall B Level 2 belongs to Hall B. A place like the central utility plant can sit beside the halls with no level under it. A file value is matched onto a node. Empty levels are not required.
+
+Locations stay inside their project. Companies and trades roll up across the portfolio by the mapped name.
+
+## Import
+
+CSV and Excel both become the same row table. A later API pull uses that same matcher. P6 XML and XER wait for the schedule phase.
+
+The project lists are the standard. Each dataset maps columns onto CoopAI fields, then values onto the tree, the trades, and the companies. A saved map replays. A new or renamed column stops for review. A missing required column rejects the whole file.
+
+Status becomes open, closed, draft, or unknown. An RFI is open only when the file says Open. Punch is open unless it is Closed or Draft. The raw status is kept.
+
+A person’s name is not a company. Ball in court stays its own field: who must act next. An ACC issue type and a CxAlloy discipline become a trade only when someone confirms that.
+
+Identical rows with the same source key collapse. Rows that share a key and disagree stay unknown on the conflicting fields, and the review shows them. A capped or one-trade file must be confirmed and labeled. The original row is kept, including columns the first questions do not use.
+
+Accepting a version makes it current. If its export date is older than the current one, the review says so before accept. Trend charts order versions by export date. The same dataset and the same export date replace that point. A dataset whose latest export is more than 21 days old is marked old.
+
+Changing a mapping applies to the current version and to future imports. Older versions keep the mapping they were accepted with. The product lists the charts that will change.
+
+The visible RFI number is the key inside a file. It is not a stable Procore API id. Leave room for a real id when an API arrives.
+
+## What one row means
+
+| Source | One row | When |
+| --- | --- | --- |
+| Procore RFIs and punch | One RFI or one punch item | First build |
+| ACC issues | One issue. Excel. Issue type is not a trade. | First build |
+| CxAlloy issues | One issue. Tests and attempts are a later dataset. | Issues in the first build |
+| Doxel progress | One capture, one trade, one category, one place. Rollup rows are stored apart from detail and are never added to them. | Progress phase |
+| P6 | One activity. Baseline is a second file joined on activity id. Critical path is read from the file. | Schedule phase |
+| Touchplan | One commitment, or one reported percent plan complete for an area and week. Do not sum areas unless Touchplan reported a project total. | Look-ahead phase |
+
+A percent is installed divided by total for that single grain. Percents are not averaged across units.
+
+## Answer card
+
+The customer sees a question, a bold finding, one visual, one date per source, a callout only for one real record, one gap sentence, and two or three specific follow-ups. On a portfolio answer the date sits on the project row, because each job’s export date differs.
+
+Code picks the visual from the shape of the question. A ranked table is for where or which is worst. A record list is for “show me.” A horizontal bar is one measure across categories. A line needs three dated points of the same measure. One snapshot says there is no trend yet. Counts are numbers. An inline bar is only a 0 to 100 percent from one source.
+
+A missing source is one plain sentence. The verified part stays on screen. There is no empty chart.
+
+## Build order
+
+1. Shell and project tree.
+2. Members by role.
+3. Three-step import, history, and data quality, for Procore RFIs, Procore punch, ACC issues, and CxAlloy issues.
+4. Answer card and evidence.
+5. Dashboard library and portfolio comparison.
+
+Live API pulls, Doxel, P6, and Touchplan wait for their question family. The common model has a place for their grain now, so those phases do not grow a second importer.
