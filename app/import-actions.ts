@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { columnGate, columnsFor, datasetName, isDateOrder, unresolvedValues } from "@/lib/import";
 import { failQuery } from "@/lib/notices";
+import { asPreset } from "@/lib/presets";
 import { dateFromFileName, readTable } from "@/lib/sheet";
 import {
   acceptImport,
@@ -33,15 +34,17 @@ export async function uploadFile(formData: FormData) {
   if ("code" in table) redirect(`${back}?${failQuery({ ok: false, code: table.code })}`);
   const project = projectFor(viewer.stage, id, viewer);
   const saved = project?.datasets.find((item) => item.name.toLowerCase() === named.name.toLowerCase()) ?? null;
+  const preset = asPreset(String(formData.get("preset") ?? "")) || saved?.preset || "";
   const result = beginImport(viewer.stage, viewer, id, {
     datasetName: named.name,
+    preset,
     fileName: file.name,
     sheetName: table.sheetName,
     exportDate: dateFromFileName(file.name, order),
     dateOrder: order,
     headers: table.headers,
     rows: table.rows,
-    columns: columnsFor(table.headers, saved),
+    columns: columnsFor(table.headers, saved, preset),
     valuesConfirmed: false,
     places: [],
     statuses: [],
@@ -112,7 +115,10 @@ export async function acceptFile(formData: FormData) {
   const id = String(formData.get("projectId") ?? "");
   const back = `/projects/${id}/sources/import/review`;
   const viewer = await requireViewer(back);
-  const result = acceptImport(viewer.stage, viewer, id);
+  const result = acceptImport(viewer.stage, viewer, id, {
+    scope: String(formData.get("scope") ?? ""),
+    oneTrade: formData.get("oneTrade") === "yes",
+  });
   revalidatePath(`/projects/${id}/sources`);
   if (!result.ok) redirect(`${back}?${failQuery(result)}`);
   redirect(`/projects/${id}/sources`);

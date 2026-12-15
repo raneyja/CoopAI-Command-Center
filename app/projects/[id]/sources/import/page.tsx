@@ -3,6 +3,7 @@ import { cancelFile, continueImport, uploadFile } from "@/app/import-actions";
 import { first, Notice } from "@/components/Notice";
 import { columnCounts, columnGate, longDate, unresolvedValues } from "@/lib/import";
 import { openProject } from "@/lib/project-page";
+import { PRESETS, presetById } from "@/lib/presets";
 
 export default async function UploadPage({
   params,
@@ -23,10 +24,20 @@ export default async function UploadPage({
     : null;
   const counts = draft ? columnCounts(draft.columns) : null;
   const ready = draft ? columnGate(draft.columns).ok && unresolvedValues(draft, project, saved) === 0 : false;
+  const kind = typeof query.kind === "string" ? query.kind : "";
+  const preset = presetById(draft?.preset || kind);
+  const chosen = Boolean(draft) || Boolean(preset) || kind === "other";
+  const steps = preset
+    ? preset.steps
+    : [
+        "Export a CSV or Excel file from the tool.",
+        "Include every column. This import keeps the ones you do not use.",
+        "Upload it here. The next file with the same name uses this match.",
+      ];
 
   return (
     <>
-      <h1>{draft ? `Import ${draft.datasetName}` : "Import a file"}</h1>
+      <h1>{draft ? `Import ${draft.datasetName}` : preset ? preset.label : kind === "other" ? "Other file" : "Import a file"}</h1>
       <p className="step">Step 1 of 3 · Upload</p>
       <Notice n={first(query.n)} name={first(query.name)} child={first(query.child)} parent={first(query.parent)} structure={first(query.structure)} />
       {!canImport ? (
@@ -81,12 +92,26 @@ export default async function UploadPage({
                   </button>
                 </form>
               </>
+            ) : !chosen ? (
+              <div className="preset-grid">
+                {PRESETS.map((item) => (
+                  <Link key={item.id} className="card preset" href={`/projects/${project.id}/sources/import?kind=${item.id}`}>
+                    <strong>{item.label}</strong>
+                    <span>{item.blurb}</span>
+                  </Link>
+                ))}
+                <Link className="card preset" href={`/projects/${project.id}/sources/import?kind=other`}>
+                  <strong>Other file</strong>
+                  <span>CSV or Excel. You match the columns yourself.</span>
+                </Link>
+              </div>
             ) : (
               <form action={uploadFile}>
                 <input type="hidden" name="projectId" value={project.id} />
+                <input type="hidden" name="preset" value={preset?.id ?? ""} />
                 <label className="entry">
                   <span>Name</span>
-                  <input name="datasetName" required maxLength={80} />
+                  <input name="datasetName" required maxLength={80} defaultValue={preset?.label ?? ""} />
                 </label>
                 <label className="entry">
                   <span>Date format in this file</span>
@@ -113,9 +138,9 @@ export default async function UploadPage({
           <section className="card">
             <h2>How to export</h2>
             <ol>
-              <li>Export a CSV or Excel file from the tool.</li>
-              <li>Include every column. This import keeps the ones you do not use.</li>
-              <li>Upload it here. The next file with the same name uses this match.</li>
+              {steps.map((step) => (
+                <li key={step}>{step}</li>
+              ))}
             </ol>
           </section>
         </div>

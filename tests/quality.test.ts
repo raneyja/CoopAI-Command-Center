@@ -52,6 +52,7 @@ test("history keeps the current import, older ones, and a rejected file", async 
   const headers = ["#", "Status", "Location"];
   const first: ImportDraft = {
     datasetName: "Punch",
+    preset: "",
     fileName: "punch_2026-12-01.csv",
     sheetName: "CSV",
     exportDate: "2026-12-01",

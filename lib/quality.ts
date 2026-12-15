@@ -37,6 +37,7 @@ export type HistoryRow = {
   open: number | null;
   kind: "current" | "history" | "rejected";
   reason: string;
+  note: string;
 };
 
 export function historyRows(dataset: Dataset): HistoryRow[] {
@@ -48,6 +49,7 @@ export function historyRows(dataset: Dataset): HistoryRow[] {
     open: version.records.filter((record) => record.meaning === "open").length,
     kind: version.current ? "current" : "history",
     reason: "",
+    note: version.label || "",
     sort: `${version.exportDate}T${version.acceptedAt}`,
   }));
   const rejected = dataset.rejections.map((item) => ({
@@ -58,6 +60,7 @@ export function historyRows(dataset: Dataset): HistoryRow[] {
     open: null,
     kind: "rejected" as const,
     reason: item.reason,
+    note: "",
     sort: `${item.exportDate}T${item.rejectedAt}`,
   }));
   return [...accepted, ...rejected]

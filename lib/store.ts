@@ -13,6 +13,7 @@ import {
   valueRows,
 } from "./import";
 import { displayName, findMember, inviteMember, removeMember, requireAdmin, requireImporter, setMemberRole } from "./members";
+import { asPreset, distinctTrades, scopeGate, scopeLabel } from "./presets";
 import { DEFAULT_TIME_ZONE, isTimeZone, structureById } from "./setup";
 import type {
   ColumnChoice,
@@ -258,7 +259,12 @@ export function beginImport(
     if (!project) return { ok: false, code: "missing-project" };
     const gate = requireImporter(project, person);
     if (!gate.ok) return gate;
-    project.draft = { ...draft, datasetName: named.name, valuesConfirmed: false };
+    project.draft = {
+      ...draft,
+      datasetName: named.name,
+      preset: asPreset(draft.preset || ""),
+      valuesConfirmed: false,
+    };
     return { ok: true };
   });
 }
@@ -342,7 +348,12 @@ export function saveValues(
   });
 }
 
-export function acceptImport(stage: DataStage, person: Person, projectId: string): Ok | Fail {
+export function acceptImport(
+  stage: DataStage,
+  person: Person,
+  projectId: string,
+  input: { scope?: string; oneTrade?: boolean } = {},
+): Ok | Fail {
   return update(stage, (store) => {
     const project = store.projects.find((item) => item.id === projectId);
     if (!project?.draft) return { ok: false, code: "missing-import" };
@@ -351,12 +362,21 @@ export function acceptImport(stage: DataStage, person: Person, projectId: string
     const columns = columnGate(project.draft.columns);
     if (!columns.ok) return columns;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(project.draft.exportDate)) return { ok: false, code: "need-export-date" };
+    const preset = project.draft.preset || "";
+    const tradeIndex = project.draft.columns.findIndex((column) => column.use === "trade");
+    const trades = tradeIndex < 0 ? [] : distinctTrades(project.draft.rows.map((row) => row[tradeIndex] ?? ""));
+    const scope = input.scope ?? "";
+    const oneTrade = Boolean(input.oneTrade) || scope === "one-trade";
+    const labeled = scopeGate(preset, trades, scope, oneTrade);
+    if (!labeled.ok) return labeled;
+    const label = scopeLabel(scope, oneTrade);
     const saved = project.datasets.find((item) => item.name.toLowerCase() === project.draft?.datasetName.toLowerCase()) ?? null;
     const review = reviewImport(project, project.draft, saved);
     const acceptedAt = new Date().toISOString();
     const dataset = saved ?? {
       id: crypto.randomUUID(),
       name: project.draft.datasetName,
+      preset,
       dateOrder: project.draft.dateOrder,
       columns: [],
       places: [],
@@ -368,6 +388,7 @@ export function acceptImport(stage: DataStage, person: Person, projectId: string
     };
     if (!saved) project.datasets.push(dataset);
     dataset.dateOrder = project.draft.dateOrder;
+    dataset.preset = preset;
     dataset.columns = project.draft.columns.flatMap((column) =>
       column.use === "" ? [] : [{ header: column.header, use: column.use }],
     );
@@ -381,6 +402,7 @@ export function acceptImport(stage: DataStage, person: Person, projectId: string
       same.acceptedAt = acceptedAt;
       same.acceptedBy = displayName(person);
       same.fileName = project.draft.fileName;
+      same.label = label;
     } else {
       dataset.versions.push({
         id: crypto.randomUUID(),
@@ -388,6 +410,7 @@ export function acceptImport(stage: DataStage, person: Person, projectId: string
         acceptedAt,
         acceptedBy: displayName(person),
         fileName: project.draft.fileName,
+        label,
         current: false,
         records: review.records,
       });
@@ -473,7 +496,10 @@ function read(stage: DataStage): StoreFile {
     if (!Array.isArray(project.datasets)) project.datasets = [];
     for (const dataset of project.datasets) {
       if (!Array.isArray(dataset.rejections)) dataset.rejections = [];
+      if (!dataset.preset) dataset.preset = "";
+      for (const version of dataset.versions ?? []) if (!version.label) version.label = "";
     }
+    if (project.draft && !project.draft.preset) project.draft.preset = "";
     if (!project.draft) project.draft = null;
   }
   return parsed;
