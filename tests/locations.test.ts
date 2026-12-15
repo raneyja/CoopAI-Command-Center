@@ -15,6 +15,7 @@ function project(ranks: Rank[], id = "p1"): Project {
     structureId: "custom",
     ranks,
     locations: [],
+    members: [],
     trades: [],
     companies: [],
     questions: [],

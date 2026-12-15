@@ -3,7 +3,7 @@ import { first, Notice } from "@/components/Notice";
 import { PlaceTree } from "@/components/PlaceTree";
 import { SettingsFrame } from "@/components/SettingsFrame";
 import { structureHelp } from "@/lib/locations";
-import { requireProject } from "@/lib/project-page";
+import { openProject } from "@/lib/project-page";
 
 export default async function LocationsPage({
   params,
@@ -14,8 +14,10 @@ export default async function LocationsPage({
 }) {
   const { id } = await params;
   const query = await searchParams;
-  const project = await requireProject(id);
-  if (!project) return null;
+  const opened = await openProject(id);
+  if (!opened) return null;
+  const { project, role } = opened;
+  const canManage = role === "admin";
   return (
     <SettingsFrame projectId={project.id} projectName={project.name} tab="locations">
       <Notice
@@ -28,12 +30,16 @@ export default async function LocationsPage({
       <section className="card">
         <h2>Places</h2>
         <p className="hint">{structureHelp(project.ranks)}</p>
-        <AddPlaceForm
-          projectId={project.id}
-          ranks={project.ranks}
-          places={project.locations.map((place) => ({ id: place.id, name: place.name, rank: place.rank }))}
-        />
-        <PlaceTree projectId={project.id} places={project.locations} />
+        {canManage ? (
+          <AddPlaceForm
+            projectId={project.id}
+            ranks={project.ranks}
+            places={project.locations.map((place) => ({ id: place.id, name: place.name, rank: place.rank }))}
+          />
+        ) : (
+          <p>An admin changes the places on this project.</p>
+        )}
+        <PlaceTree projectId={project.id} places={project.locations} readOnly={!canManage} />
       </section>
     </SettingsFrame>
   );

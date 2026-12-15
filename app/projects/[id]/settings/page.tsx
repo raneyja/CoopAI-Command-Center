@@ -3,8 +3,8 @@ import { deleteProject, updateProject } from "@/app/actions";
 import { first, Notice } from "@/components/Notice";
 import { SettingsFrame } from "@/components/SettingsFrame";
 import { summarizePlaces } from "@/lib/locations";
-import { requireProject } from "@/lib/project-page";
-import { TIME_ZONES } from "@/lib/setup";
+import { openProject } from "@/lib/project-page";
+import { timeZoneLabel, TIME_ZONES } from "@/lib/setup";
 
 export default async function GeneralSettings({
   params,
@@ -15,8 +15,10 @@ export default async function GeneralSettings({
 }) {
   const { id } = await params;
   const query = await searchParams;
-  const project = await requireProject(id);
-  if (!project) return null;
+  const opened = await openProject(id);
+  if (!opened) return null;
+  const { project, role } = opened;
+  const canManage = role === "admin";
   const trades = project.trades.length === 0 ? "None yet" : `${project.trades.length} ${project.trades.length === 1 ? "trade" : "trades"}`;
   const companies =
     project.companies.length === 0
@@ -35,6 +37,8 @@ export default async function GeneralSettings({
       <div className="settings-grid">
         <section className="card">
           <h2>Project</h2>
+          {canManage ? (
+          <>
           <form action={updateProject}>
             <input type="hidden" name="projectId" value={project.id} />
             <label className="entry">
@@ -67,6 +71,15 @@ export default async function GeneralSettings({
             </label>
             <button className="ghost">Delete this project</button>
           </form>
+          </>
+          ) : (
+            <>
+              <p><span className="hint">Name</span><br />{project.name}</p>
+              <p><span className="hint">Owner</span><br />{project.owner || "—"}</p>
+              <p><span className="hint">Time zone</span><br />{timeZoneLabel(project.timeZone)}</p>
+              <p>An admin changes this project.</p>
+            </>
+          )}
         </section>
         <section className="card">
           <h2>Project structure</h2>

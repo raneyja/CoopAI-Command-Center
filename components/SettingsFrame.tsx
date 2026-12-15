@@ -12,17 +12,21 @@ export function SettingsFrame({
   projectId,
   projectName,
   tab,
+  title = "Project settings",
+  lede,
   children,
 }: {
   projectId: string;
   projectName: string;
   tab: (typeof TABS)[number][0];
+  title?: string;
+  lede?: string;
   children: React.ReactNode;
 }) {
   return (
     <>
-      <h1>Project settings</h1>
-      <p className="sub">{projectName}</p>
+      <h1>{title}</h1>
+      <p className="sub">{lede ?? projectName}</p>
       <nav className="tabs">
         {TABS.map(([id, label, suffix]) => (
           <Link

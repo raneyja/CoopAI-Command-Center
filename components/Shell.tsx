@@ -8,11 +8,13 @@ type ProjectLink = { id: string; name: string; questions?: string[] };
 
 export function Shell({
   viewerName,
+  viewerRole,
   projects,
   project,
   children,
 }: {
   viewerName: string;
+  viewerRole?: string;
   projects: ProjectLink[];
   project?: ProjectLink;
   children: React.ReactNode;
@@ -24,7 +26,7 @@ export function Shell({
   }, [path]);
 
   const section = sectionName(path);
-  const crumb = project ? `${project.name} / ${section}` : "Projects";
+  const crumb = project ? crumbFor(project.name, path) : "Projects";
 
   return (
     <div className="shell">
@@ -76,7 +78,14 @@ export function Shell({
             </>
           )}
         </div>
-        {viewerName ? <div className="side-foot">{viewerName}</div> : <div className="side-foot" />}
+        {viewerName ? (
+          <div className="side-foot">
+            <div>{viewerName}</div>
+            {viewerRole ? <div className="foot-role">{viewerRole}</div> : null}
+          </div>
+        ) : (
+          <div className="side-foot" />
+        )}
       </aside>
       <div className="main">
         <header className="topbar">
@@ -105,6 +114,14 @@ function sectionName(path: string) {
   if (path.includes("/sources")) return "Sources";
   if (path.includes("/settings")) return "Settings";
   return "Assistant";
+}
+
+function crumbFor(projectName: string, path: string) {
+  if (path.includes("/settings/locations")) return `${projectName} / Settings / Locations`;
+  if (path.includes("/settings/trades")) return `${projectName} / Settings / Trades`;
+  if (path.includes("/settings/companies")) return `${projectName} / Settings / Companies`;
+  if (path.includes("/settings/members")) return `${projectName} / Settings / Members`;
+  return `${projectName} / ${sectionName(path)}`;
 }
 
 function linkClass(section: string, name: string) {

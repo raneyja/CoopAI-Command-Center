@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { Shell } from "@/components/Shell";
-import { getProject, listProjects } from "@/lib/store";
+import { findMember, roleLabel } from "@/lib/members";
+import { listProjects, projectFor } from "@/lib/store";
 import { currentViewer } from "@/lib/viewer";
 
 export default async function ProjectLayout({
@@ -19,12 +20,14 @@ export default async function ProjectLayout({
       </Shell>
     );
   }
-  const project = getProject(viewer.stage, id);
+  const project = projectFor(viewer.stage, id, viewer);
   if (!project) notFound();
-  const projects = listProjects(viewer.stage);
+  const projects = listProjects(viewer.stage, viewer);
+  const role = findMember(project.members, viewer)?.role;
   return (
     <Shell
       viewerName={viewer.name}
+      viewerRole={role ? roleLabel(role) : ""}
       projects={projects.map((item) => ({ id: item.id, name: item.name }))}
       project={{ id: project.id, name: project.name, questions: project.questions }}
     >

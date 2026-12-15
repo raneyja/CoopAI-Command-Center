@@ -11,6 +11,24 @@ export type LocationNode = {
   parentId: string | null;
 };
 
+export const ROLES = ["admin", "member", "viewer"] as const;
+
+export type Role = (typeof ROLES)[number];
+
+export type Member = {
+  id: string;
+  sub: string;
+  email: string;
+  name: string;
+  role: Role;
+};
+
+export type Person = {
+  sub: string;
+  email: string;
+  name: string;
+};
+
 export type Project = {
   id: string;
   name: string;
@@ -19,6 +37,7 @@ export type Project = {
   structureId: string;
   ranks: Rank[];
   locations: LocationNode[];
+  members: Member[];
   trades: string[];
   companies: string[];
   questions: string[];
