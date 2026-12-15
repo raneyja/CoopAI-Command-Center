@@ -1,11 +1,23 @@
+import { addTrade } from "@/app/actions";
+import { first, Notice } from "@/components/Notice";
 import { SettingsFrame } from "@/components/SettingsFrame";
-import { requireProject } from "@/lib/project-page";
+import { openProject } from "@/lib/project-page";
 
-export default async function TradesPage({ params }: { params: Promise<{ id: string }> }) {
-  const project = await requireProject((await params).id);
-  if (!project) return null;
+export default async function TradesPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const { id } = await params;
+  const query = await searchParams;
+  const opened = await openProject(id);
+  if (!opened) return null;
+  const { project, role } = opened;
   return (
     <SettingsFrame projectId={project.id} projectName={project.name} tab="trades">
+      <Notice n={first(query.n)} name={first(query.name)} child={first(query.child)} parent={first(query.parent)} structure={first(query.structure)} />
       <section className="card">
         <h2>Trades</h2>
         {project.trades.length === 0 ? (
@@ -18,6 +30,20 @@ export default async function TradesPage({ params }: { params: Promise<{ id: str
               </li>
             ))}
           </ul>
+        )}
+        {role === "admin" ? (
+          <form action={addTrade} className="add-place">
+            <input type="hidden" name="projectId" value={project.id} />
+            <label className="entry">
+              <span>Trade</span>
+              <input name="name" required maxLength={80} />
+            </label>
+            <div className="form-actions">
+              <button className="primary">Add</button>
+            </div>
+          </form>
+        ) : (
+          <p>An admin changes the trades on this project.</p>
         )}
       </section>
     </SettingsFrame>

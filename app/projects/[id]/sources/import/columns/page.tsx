@@ -1,0 +1,95 @@
+import Link from "next/link";
+import { saveColumnMap } from "@/app/import-actions";
+import { first, Notice } from "@/components/Notice";
+import { columnCounts, useLabel } from "@/lib/import";
+import { openProject } from "@/lib/project-page";
+import { COLUMN_USES } from "@/lib/types";
+
+export default async function ColumnsPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const { id } = await params;
+  const query = await searchParams;
+  const opened = await openProject(id);
+  if (!opened) return null;
+  const { project, role } = opened;
+  const draft = project.draft;
+  if (role === "viewer" || !draft) {
+    return (
+      <>
+        <h1>Match columns</h1>
+        <p>{role === "viewer" ? "An admin or a member imports a file." : "Upload a file first."}</p>
+        <Link href={`/projects/${project.id}/sources`}>Back to sources</Link>
+      </>
+    );
+  }
+  const counts = columnCounts(draft.columns);
+  return (
+    <>
+      <h1>Match columns</h1>
+      <p className="step">
+        Step 2 of 3 · {draft.datasetName} · {draft.headers.length} columns in your file
+      </p>
+      <Notice n={first(query.n)} name={first(query.name)} child={first(query.child)} parent={first(query.parent)} structure={first(query.structure)} />
+      <section className="card">
+        <p className="hint">
+          {counts.matched} matched
+          {counts.needs ? ` · ${counts.needs} ${counts.needs === 1 ? "needs" : "need"} a choice` : ""}
+          {counts.unused ? ` · ${counts.unused} not used` : ""}
+        </p>
+        <form action={saveColumnMap}>
+          <input type="hidden" name="projectId" value={project.id} />
+          <table className="sheet">
+            <thead>
+              <tr>
+                <th>Column in your file</th>
+                <th>Use it as</th>
+                <th>Example</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {draft.columns.map((column, index) => {
+                const example = draft.rows.map((row) => (row[index] ?? "").trim()).find(Boolean) || "—";
+                const pill = column.use === "" ? "warn" : column.use === "skip" ? "muted" : "ok";
+                const pillText = column.use === "" ? "Needs a choice" : column.use === "skip" ? "Not used" : "Matched";
+                return (
+                  <tr key={`${column.header}-${index}`}>
+                    <td data-label="Column in your file">{column.header}</td>
+                    <td data-label="Use it as">
+                      <select name={`use-${index}`} defaultValue={column.use} aria-label={`Use ${column.header} as`}>
+                        <option value="">Choose</option>
+                        {COLUMN_USES.map((use) => (
+                          <option key={use} value={use}>
+                            {useLabel(use)}
+                          </option>
+                        ))}
+                        <option value="skip">Not used</option>
+                      </select>
+                    </td>
+                    <td data-label="Example">{example}</td>
+                    <td data-label="">
+                      <span className={`pill ${pill}`}>{pillText}</span>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          <div className="form-actions">
+            <Link className="ghost" href={`/projects/${project.id}/sources/import`}>
+              Back
+            </Link>
+            <button className="primary" type="submit">
+              Continue
+            </button>
+          </div>
+        </form>
+      </section>
+    </>
+  );
+}

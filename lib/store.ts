@@ -1,9 +1,29 @@
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import path from "node:path";
 import { addPlace, cleanName, cleanProjectName, removePlace, renamePlace } from "./locations";
-import { displayName, findMember, inviteMember, removeMember, requireAdmin, setMemberRole } from "./members";
+import {
+  columnGate,
+  datasetName,
+  isColumnPick,
+  isDateOrder,
+  isMeaning,
+  reviewImport,
+  savedChoices,
+  valueRows,
+} from "./import";
+import { displayName, findMember, inviteMember, removeMember, requireAdmin, requireImporter, setMemberRole } from "./members";
 import { DEFAULT_TIME_ZONE, isTimeZone, structureById } from "./setup";
-import type { Created, DataStage, Fail, Ok, Person, Project, Rank } from "./types";
+import type {
+  ColumnChoice,
+  Created,
+  DataStage,
+  Fail,
+  ImportDraft,
+  Ok,
+  Person,
+  Project,
+  Rank,
+} from "./types";
 
 type StoreFile = { projects: Project[] };
 
@@ -58,6 +78,8 @@ export function createProjectRecord(
       structureId: structure.id,
       ranks: [...structure.ranks],
       locations: [],
+      datasets: [],
+      draft: null,
       members: [
         {
           id: crypto.randomUUID(),
@@ -197,6 +219,195 @@ export function removeMemberRecord(stage: DataStage, person: Person, projectId: 
   });
 }
 
+export function beginImport(
+  stage: DataStage,
+  person: Person,
+  projectId: string,
+  draft: ImportDraft,
+): Ok | Fail {
+  const named = datasetName(draft.datasetName);
+  if (!named.ok) return named;
+  if (!isDateOrder(draft.dateOrder)) return { ok: false, code: "bad-order" };
+  return update(stage, (store) => {
+    const project = store.projects.find((item) => item.id === projectId);
+    if (!project) return { ok: false, code: "missing-project" };
+    const gate = requireImporter(project, person);
+    if (!gate.ok) return gate;
+    project.draft = { ...draft, datasetName: named.name, valuesConfirmed: false };
+    return { ok: true };
+  });
+}
+
+export function saveImportSetup(
+  stage: DataStage,
+  person: Person,
+  projectId: string,
+  input: { exportDate: string; dateOrder: string },
+): Ok | Fail {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.exportDate)) return { ok: false, code: "need-export-date" };
+  if (!isDateOrder(input.dateOrder)) return { ok: false, code: "bad-order" };
+  const dateOrder = input.dateOrder;
+  return update(stage, (store) => {
+    const project = store.projects.find((item) => item.id === projectId);
+    if (!project?.draft) return { ok: false, code: "missing-import" };
+    const gate = requireImporter(project, person);
+    if (!gate.ok) return gate;
+    project.draft.exportDate = input.exportDate;
+    project.draft.dateOrder = dateOrder;
+    return { ok: true };
+  });
+}
+
+export function saveColumns(
+  stage: DataStage,
+  person: Person,
+  projectId: string,
+  columns: ColumnChoice[],
+): Ok | Fail {
+  if (columns.some((column) => !isColumnPick(column.use))) return { ok: false, code: "need-choice" };
+  const gate = columnGate(columns);
+  if (!gate.ok) return gate;
+  return update(stage, (store) => {
+    const project = store.projects.find((item) => item.id === projectId);
+    if (!project?.draft) return { ok: false, code: "missing-import" };
+    const allowed = requireImporter(project, person);
+    if (!allowed.ok) return allowed;
+    if (columns.length !== project.draft.headers.length) return { ok: false, code: "need-choice" };
+    const changed = columns.some((column, index) => column.use !== project.draft?.columns[index]?.use);
+    project.draft.columns = columns.map((column, index) => ({
+      header: project.draft?.headers[index] ?? column.header,
+      use: column.use,
+    }));
+    if (changed) {
+      project.draft.valuesConfirmed = false;
+      project.draft.places = [];
+      project.draft.statuses = [];
+      project.draft.trades = [];
+      project.draft.companies = [];
+    }
+    return { ok: true };
+  });
+}
+
+export function saveValues(
+  stage: DataStage,
+  person: Person,
+  projectId: string,
+  input: { places: { raw: string; to: string }[]; statuses: { raw: string; to: string }[]; trades: { raw: string; to: string }[]; companies: { raw: string; to: string }[] },
+): Ok | Fail {
+  return update(stage, (store) => {
+    const project = store.projects.find((item) => item.id === projectId);
+    if (!project?.draft) return { ok: false, code: "missing-import" };
+    const gate = requireImporter(project, person);
+    if (!gate.ok) return gate;
+    const saved = project.datasets.find((item) => item.name.toLowerCase() === project.draft?.datasetName.toLowerCase()) ?? null;
+    const places = valueRows(project.draft, project, saved, "places");
+    const statuses = valueRows(project.draft, project, saved, "statuses");
+    const trades = valueRows(project.draft, project, saved, "trades");
+    const companies = valueRows(project.draft, project, saved, "companies");
+    const placeIds = new Set(project.locations.map((place) => place.id));
+    const tradeNames = new Set(project.trades);
+    const companyNames = new Set(project.companies);
+    project.draft.places = savedChoices(places, input.places).filter((choice) => placeIds.has(choice.to));
+    project.draft.statuses = savedChoices(statuses, input.statuses).filter((choice) => isMeaning(choice.to));
+    project.draft.trades = savedChoices(trades, input.trades).filter((choice) => tradeNames.has(choice.to));
+    project.draft.companies = savedChoices(companies, input.companies).filter((choice) => companyNames.has(choice.to));
+    project.draft.valuesConfirmed = true;
+    return { ok: true };
+  });
+}
+
+export function acceptImport(stage: DataStage, person: Person, projectId: string): Ok | Fail {
+  return update(stage, (store) => {
+    const project = store.projects.find((item) => item.id === projectId);
+    if (!project?.draft) return { ok: false, code: "missing-import" };
+    const gate = requireImporter(project, person);
+    if (!gate.ok) return gate;
+    const columns = columnGate(project.draft.columns);
+    if (!columns.ok) return columns;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(project.draft.exportDate)) return { ok: false, code: "need-export-date" };
+    const saved = project.datasets.find((item) => item.name.toLowerCase() === project.draft?.datasetName.toLowerCase()) ?? null;
+    const review = reviewImport(project, project.draft, saved);
+    const acceptedAt = new Date().toISOString();
+    const dataset = saved ?? {
+      id: crypto.randomUUID(),
+      name: project.draft.datasetName,
+      dateOrder: project.draft.dateOrder,
+      columns: [],
+      places: [],
+      statuses: [],
+      trades: [],
+      companies: [],
+      versions: [],
+    };
+    if (!saved) project.datasets.push(dataset);
+    dataset.dateOrder = project.draft.dateOrder;
+    dataset.columns = project.draft.columns.flatMap((column) =>
+      column.use === "" ? [] : [{ header: column.header, use: column.use }],
+    );
+    dataset.places = project.draft.places;
+    dataset.statuses = project.draft.statuses;
+    dataset.trades = project.draft.trades;
+    dataset.companies = project.draft.companies;
+    const same = dataset.versions.find((item) => item.exportDate === project.draft?.exportDate);
+    if (same) {
+      same.records = review.records;
+      same.acceptedAt = acceptedAt;
+      same.acceptedBy = displayName(person);
+      same.fileName = project.draft.fileName;
+    } else {
+      dataset.versions.push({
+        id: crypto.randomUUID(),
+        exportDate: project.draft.exportDate,
+        acceptedAt,
+        acceptedBy: displayName(person),
+        fileName: project.draft.fileName,
+        current: false,
+        records: review.records,
+      });
+    }
+    for (const item of dataset.versions) item.current = item.exportDate === project.draft?.exportDate;
+    project.draft = null;
+    return { ok: true };
+  });
+}
+
+export function addProjectName(
+  stage: DataStage,
+  person: Person,
+  projectId: string,
+  list: "trades" | "companies",
+  value: string,
+): Ok | Fail {
+  const name = cleanName(value);
+  if (!name) return { ok: false, code: list === "trades" ? "need-trade-name" : "need-company-name" };
+  if (name.length > 80) return { ok: false, code: "short-name" };
+  return update(stage, (store) => {
+    const project = store.projects.find((item) => item.id === projectId);
+    if (!project) return { ok: false, code: "missing-project" };
+    const gate = requireAdmin(project, person);
+    if (!gate.ok) return gate;
+    const names = project[list];
+    if (names.some((item) => item.toLowerCase() === name.toLowerCase())) {
+      return { ok: false, code: list === "trades" ? "dup-trade" : "dup-company" };
+    }
+    if (names.length >= 200) return { ok: false, code: "too-many-names" };
+    names.push(name);
+    return { ok: true };
+  });
+}
+
+export function cancelImport(stage: DataStage, person: Person, projectId: string): Ok | Fail {
+  return update(stage, (store) => {
+    const project = store.projects.find((item) => item.id === projectId);
+    if (!project) return { ok: false, code: "missing-project" };
+    const gate = requireImporter(project, person);
+    if (!gate.ok) return gate;
+    project.draft = null;
+    return { ok: true };
+  });
+}
+
 function read(stage: DataStage): StoreFile {
   const file = fileFor(stage);
   if (!existsSync(file)) return { projects: [] };
@@ -204,6 +415,8 @@ function read(stage: DataStage): StoreFile {
   if (!parsed || !Array.isArray(parsed.projects)) return { projects: [] };
   for (const project of parsed.projects) {
     if (!Array.isArray(project.members)) project.members = [];
+    if (!Array.isArray(project.datasets)) project.datasets = [];
+    if (!project.draft) project.draft = null;
   }
   return parsed;
 }

@@ -1,11 +1,23 @@
+import { addCompany } from "@/app/actions";
+import { first, Notice } from "@/components/Notice";
 import { SettingsFrame } from "@/components/SettingsFrame";
-import { requireProject } from "@/lib/project-page";
+import { openProject } from "@/lib/project-page";
 
-export default async function CompaniesPage({ params }: { params: Promise<{ id: string }> }) {
-  const project = await requireProject((await params).id);
-  if (!project) return null;
+export default async function CompaniesPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const { id } = await params;
+  const query = await searchParams;
+  const opened = await openProject(id);
+  if (!opened) return null;
+  const { project, role } = opened;
   return (
     <SettingsFrame projectId={project.id} projectName={project.name} tab="companies">
+      <Notice n={first(query.n)} name={first(query.name)} child={first(query.child)} parent={first(query.parent)} structure={first(query.structure)} />
       <section className="card">
         <h2>Companies</h2>
         {project.companies.length === 0 ? (
@@ -18,6 +30,20 @@ export default async function CompaniesPage({ params }: { params: Promise<{ id: 
               </li>
             ))}
           </ul>
+        )}
+        {role === "admin" ? (
+          <form action={addCompany} className="add-place">
+            <input type="hidden" name="projectId" value={project.id} />
+            <label className="entry">
+              <span>Company</span>
+              <input name="name" required maxLength={80} />
+            </label>
+            <div className="form-actions">
+              <button className="primary">Add</button>
+            </div>
+          </form>
+        ) : (
+          <p>An admin changes the companies on this project.</p>
         )}
       </section>
     </SettingsFrame>

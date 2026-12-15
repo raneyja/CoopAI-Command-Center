@@ -121,6 +121,10 @@ function crumbFor(projectName: string, path: string) {
   if (path.includes("/settings/trades")) return `${projectName} / Settings / Trades`;
   if (path.includes("/settings/companies")) return `${projectName} / Settings / Companies`;
   if (path.includes("/settings/members")) return `${projectName} / Settings / Members`;
+  if (path.includes("/sources/import/columns")) return `${projectName} / Sources / Match columns`;
+  if (path.includes("/sources/import/values")) return `${projectName} / Sources / Match values`;
+  if (path.includes("/sources/import/review")) return `${projectName} / Sources / Review`;
+  if (path.includes("/sources/import")) return `${projectName} / Sources / Import file`;
   return `${projectName} / ${sectionName(path)}`;
 }
 

@@ -80,6 +80,44 @@ export function noticeText(input: {
       return "That person is not on this project.";
     case "need-admin":
       return "This project needs an admin.";
+    case "import-role":
+      return "An admin or a member imports a file.";
+    case "need-import-name":
+      return "Name this import.";
+    case "bad-file":
+      return "Use a CSV or Excel file.";
+    case "empty-file":
+      return "This file has no rows.";
+    case "big-file":
+      return "Use a file under 8 MB.";
+    case "too-many-rows":
+      return "This file has more than 5,000 rows.";
+    case "too-many-columns":
+      return "This file has more than 200 columns.";
+    case "need-export-date":
+      return "Enter the export date.";
+    case "bad-order":
+      return "Choose month/day/year or day/month/year.";
+    case "missing-import":
+      return "Upload a file first.";
+    case "need-choice":
+      return "Choose what each column is for.";
+    case "need-number":
+      return "Choose the column for the item number.";
+    case "need-status":
+      return "Choose the column for the status.";
+    case "dup-use":
+      return name ? `${name} is chosen more than once.` : "A column is chosen more than once.";
+    case "need-trade-name":
+      return "Name the trade.";
+    case "need-company-name":
+      return "Name the company.";
+    case "dup-trade":
+      return "That trade is already on this project.";
+    case "dup-company":
+      return "That company is already on this project.";
+    case "too-many-names":
+      return "This list already has 200 names.";
     default:
       return "";
   }
