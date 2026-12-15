@@ -9,6 +9,7 @@ import {
   acceptImport,
   beginImport,
   cancelImport,
+  matchCurrentPlaces,
   projectFor,
   saveColumns,
   saveImportSetup,
@@ -48,6 +49,11 @@ export async function uploadFile(formData: FormData) {
     companies: [],
   });
   revalidatePath(back);
+  if (!result.ok && result.code === "rejected-file") {
+    const again = projectFor(viewer.stage, id, viewer);
+    const dataset = again?.datasets.find((item) => item.name.toLowerCase() === named.name.toLowerCase());
+    if (dataset) redirect(`/projects/${id}/sources/${dataset.id}/history?${failQuery(result)}`);
+  }
   if (!result.ok) redirect(`${back}?${failQuery(result)}`);
   redirect(back);
 }
@@ -110,6 +116,25 @@ export async function acceptFile(formData: FormData) {
   revalidatePath(`/projects/${id}/sources`);
   if (!result.ok) redirect(`${back}?${failQuery(result)}`);
   redirect(`/projects/${id}/sources`);
+}
+
+export async function savePlaceMatches(formData: FormData) {
+  const id = String(formData.get("projectId") ?? "");
+  const datasetId = String(formData.get("datasetId") ?? "");
+  const back = `/projects/${id}/sources/${datasetId}/quality`;
+  const viewer = await requireViewer(back);
+  const raws = formData.getAll("placeRaw").map((item) => String(item));
+  const tos = formData.getAll("placeTo").map((item) => String(item));
+  const result = matchCurrentPlaces(
+    viewer.stage,
+    viewer,
+    id,
+    datasetId,
+    raws.map((raw, index) => ({ raw, to: tos[index] ?? "" })),
+  );
+  revalidatePath(back);
+  if (!result.ok) redirect(`${back}?${failQuery(result)}`);
+  redirect(`${back}?placed=1`);
 }
 
 export async function cancelFile(formData: FormData) {

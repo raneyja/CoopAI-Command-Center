@@ -102,6 +102,15 @@ export type ImportVersion = {
   records: ImportRecord[];
 };
 
+export type RejectedImport = {
+  id: string;
+  exportDate: string;
+  rejectedAt: string;
+  rejectedBy: string;
+  fileName: string;
+  reason: string;
+};
+
 export type Dataset = {
   id: string;
   name: string;
@@ -112,6 +121,7 @@ export type Dataset = {
   trades: ValueChoice[];
   companies: ValueChoice[];
   versions: ImportVersion[];
+  rejections: RejectedImport[];
 };
 
 export type Project = {

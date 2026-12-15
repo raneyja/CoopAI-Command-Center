@@ -125,6 +125,8 @@ function crumbFor(projectName: string, path: string) {
   if (path.includes("/sources/import/values")) return `${projectName} / Sources / Match values`;
   if (path.includes("/sources/import/review")) return `${projectName} / Sources / Review`;
   if (path.includes("/sources/import")) return `${projectName} / Sources / Import file`;
+  if (path.includes("/history")) return `${projectName} / Sources / History`;
+  if (path.includes("/quality")) return `${projectName} / Sources / Quality`;
   return `${projectName} / ${sectionName(path)}`;
 }
 
