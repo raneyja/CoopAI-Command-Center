@@ -64,6 +64,22 @@ export function noticeText(input: {
       return "Check the box to remove this project.";
     case "sign-in":
       return "Sign in to add a project.";
+    case "admin-only":
+      return "An admin does that on this project.";
+    case "need-person-name":
+      return "Name the person.";
+    case "need-email":
+      return "Enter an email.";
+    case "bad-email":
+      return "Enter a work email.";
+    case "bad-role":
+      return "Choose admin, member, or viewer.";
+    case "dup-person":
+      return "That person is already on this project.";
+    case "missing-person":
+      return "That person is not on this project.";
+    case "need-admin":
+      return "This project needs an admin.";
     default:
       return "";
   }

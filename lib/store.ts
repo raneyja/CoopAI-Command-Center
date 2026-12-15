@@ -1,25 +1,38 @@
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import path from "node:path";
 import { addPlace, cleanName, cleanProjectName, removePlace, renamePlace } from "./locations";
+import { displayName, findMember, inviteMember, removeMember, requireAdmin, setMemberRole } from "./members";
 import { DEFAULT_TIME_ZONE, isTimeZone, structureById } from "./setup";
-import type { Created, DataStage, Fail, Ok, Project, Rank } from "./types";
+import type { Created, DataStage, Fail, Ok, Person, Project, Rank } from "./types";
 
 type StoreFile = { projects: Project[] };
 
-export function listProjects(stage: DataStage) {
+export function listProjects(stage: DataStage, person: Person) {
   return read(stage)
-    .projects.map((project) => structuredClone(project))
+    .projects.filter((project) => findMember(project.members, person))
+    .map((project) => structuredClone(project))
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
 }
 
-export function getProject(stage: DataStage, id: string) {
+export function projectFor(stage: DataStage, id: string, person: Person) {
   const project = read(stage).projects.find((item) => item.id === id);
-  return project ? structuredClone(project) : null;
+  if (!project || !findMember(project.members, person)) return null;
+  const member = findMember(project.members, person);
+  if (member && !member.sub && person.sub) {
+    update(stage, (store) => {
+      const row = store.projects.find((item) => item.id === id);
+      const match = row && findMember(row.members, person);
+      if (match && !match.sub) match.sub = person.sub;
+      return { ok: true as const };
+    });
+  }
+  const fresh = read(stage).projects.find((item) => item.id === id);
+  return fresh ? structuredClone(fresh) : null;
 }
 
 export function createProjectRecord(
   stage: DataStage,
-  input: { name: string; structureId: string; copyFromId: string; owner: string },
+  input: { name: string; structureId: string; copyFromId: string; person: Person },
 ): Created | Fail {
   const named = cleanProjectName(input.name);
   if (!named.ok) return named;
@@ -31,19 +44,29 @@ export function createProjectRecord(
     let companies: string[] = [];
     if (input.copyFromId) {
       const source = store.projects.find((project) => project.id === input.copyFromId);
-      if (!source) return { ok: false, code: "missing-project" };
+      if (!source || !findMember(source.members, input.person)) return { ok: false, code: "missing-project" };
       trades = stringList(source.trades);
       companies = stringList(source.companies);
     }
     const id = crypto.randomUUID();
+    const name = displayName(input.person);
     store.projects.push({
       id,
       name: cleanName(input.name),
-      owner: cleanName(input.owner).slice(0, 80),
+      owner: name.slice(0, 80),
       timeZone: DEFAULT_TIME_ZONE,
       structureId: structure.id,
       ranks: [...structure.ranks],
       locations: [],
+      members: [
+        {
+          id: crypto.randomUUID(),
+          sub: input.person.sub,
+          email: input.person.email,
+          name,
+          role: "admin",
+        },
+      ],
       trades,
       companies,
       questions: [],
@@ -54,6 +77,7 @@ export function createProjectRecord(
 
 export function updateProjectRecord(
   stage: DataStage,
+  person: Person,
   id: string,
   input: { name: string; owner: string; timeZone: string },
 ): Ok | Fail {
@@ -63,6 +87,8 @@ export function updateProjectRecord(
   return update(stage, (store) => {
     const project = store.projects.find((item) => item.id === id);
     if (!project) return { ok: false, code: "missing-project" };
+    const gate = requireAdmin(project, person);
+    if (!gate.ok) return gate;
     project.name = cleanName(input.name);
     project.owner = cleanName(input.owner).slice(0, 80);
     project.timeZone = input.timeZone;
@@ -70,11 +96,15 @@ export function updateProjectRecord(
   });
 }
 
-export function deleteProjectRecord(stage: DataStage, id: string, confirm: string): Ok | Fail {
+export function deleteProjectRecord(stage: DataStage, person: Person, id: string, confirm: string): Ok | Fail {
   if (confirm !== "yes") return { ok: false, code: "confirm" };
   return update(stage, (store) => {
+    const project = store.projects.find((item) => item.id === id);
+    if (!project) return { ok: false, code: "missing-project" };
+    const gate = requireAdmin(project, person);
+    if (!gate.ok) return gate;
     const before = store.projects.length;
-    store.projects = store.projects.filter((project) => project.id !== id);
+    store.projects = store.projects.filter((item) => item.id !== id);
     if (store.projects.length === before) return { ok: false, code: "missing-project" };
     return { ok: true };
   });
@@ -82,12 +112,15 @@ export function deleteProjectRecord(stage: DataStage, id: string, confirm: strin
 
 export function addPlaceRecord(
   stage: DataStage,
+  person: Person,
   projectId: string,
   input: { name: string; rank: string; parentId: string },
 ): Ok | Fail {
   return update(stage, (store) => {
     const project = store.projects.find((item) => item.id === projectId);
     if (!project) return { ok: false, code: "missing-project" };
+    const gate = requireAdmin(project, person);
+    if (!gate.ok) return gate;
     return addPlace(project, {
       id: crypto.randomUUID(),
       name: input.name,
@@ -99,6 +132,7 @@ export function addPlaceRecord(
 
 export function renamePlaceRecord(
   stage: DataStage,
+  person: Person,
   projectId: string,
   placeId: string,
   name: string,
@@ -106,14 +140,18 @@ export function renamePlaceRecord(
   return update(stage, (store) => {
     const project = store.projects.find((item) => item.id === projectId);
     if (!project) return { ok: false, code: "missing-project" };
+    const gate = requireAdmin(project, person);
+    if (!gate.ok) return gate;
     return renamePlace(project, placeId, name);
   });
 }
 
-export function removePlaceRecord(stage: DataStage, projectId: string, placeId: string): Ok | Fail {
+export function removePlaceRecord(stage: DataStage, person: Person, projectId: string, placeId: string): Ok | Fail {
   return update(stage, (store) => {
     const project = store.projects.find((item) => item.id === projectId);
     if (!project) return { ok: false, code: "missing-project" };
+    const gate = requireAdmin(project, person);
+    if (!gate.ok) return gate;
     return removePlace(project, placeId);
   });
 }
@@ -125,11 +163,48 @@ function update<T extends { ok: boolean }>(stage: DataStage, fn: (store: StoreFi
   return result;
 }
 
+export function inviteMemberRecord(
+  stage: DataStage,
+  person: Person,
+  projectId: string,
+  input: { name: string; email: string; role: string },
+): Ok | Fail {
+  return update(stage, (store) => {
+    const project = store.projects.find((item) => item.id === projectId);
+    if (!project) return { ok: false, code: "missing-project" };
+    return inviteMember(project, { ...input, id: crypto.randomUUID(), actor: person });
+  });
+}
+
+export function setMemberRoleRecord(
+  stage: DataStage,
+  person: Person,
+  projectId: string,
+  input: { memberId: string; role: string },
+): Ok | Fail {
+  return update(stage, (store) => {
+    const project = store.projects.find((item) => item.id === projectId);
+    if (!project) return { ok: false, code: "missing-project" };
+    return setMemberRole(project, { ...input, actor: person });
+  });
+}
+
+export function removeMemberRecord(stage: DataStage, person: Person, projectId: string, memberId: string): Ok | Fail {
+  return update(stage, (store) => {
+    const project = store.projects.find((item) => item.id === projectId);
+    if (!project) return { ok: false, code: "missing-project" };
+    return removeMember(project, { memberId, actor: person });
+  });
+}
+
 function read(stage: DataStage): StoreFile {
   const file = fileFor(stage);
   if (!existsSync(file)) return { projects: [] };
   const parsed = JSON.parse(readFileSync(file, "utf8")) as StoreFile;
   if (!parsed || !Array.isArray(parsed.projects)) return { projects: [] };
+  for (const project of parsed.projects) {
+    if (!Array.isArray(project.members)) project.members = [];
+  }
   return parsed;
 }
 

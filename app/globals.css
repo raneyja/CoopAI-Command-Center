@@ -288,6 +288,30 @@ select {
 
 .stack-gap { display: flex; flex-direction: column; gap: 16px; }
 
+.foot-role { color: var(--muted); font-size: 12px; margin-top: 2px; }
+.person-email { color: var(--muted); font-size: 13px; }
+.name-block { display: flex; flex-direction: column; min-width: 0; }
+.role-pill {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: #2a2a2a;
+  color: var(--soft);
+  font-size: 13px;
+}
+.role-form { display: flex; gap: 8px; align-items: center; }
+.role-form select { width: auto; min-width: 120px; }
+.invite-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.4fr) 150px auto;
+  gap: 12px;
+  align-items: end;
+  margin-top: 18px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.invite-grid .entry, .invite-grid .form-actions { margin-top: 0; }
+
 .missing { padding: 20vh 32px; }
 .missing a { color: var(--text); }
 
@@ -324,7 +348,8 @@ select {
   .topbar { padding: 0 12px; }
   .home-grid, .settings-grid { grid-template-columns: 1fr; }
   .settings-grid .wide { grid-column: auto; }
-  .add-place { grid-template-columns: 1fr; }
+  .add-place, .invite-grid { grid-template-columns: 1fr; }
+  .role-form { flex-wrap: wrap; }
   .sheet thead { display: none; }
   .sheet, .sheet tbody, .sheet tr, .sheet td { display: block; width: 100%; }
   .sheet tr {

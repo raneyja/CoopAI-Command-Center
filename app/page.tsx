@@ -1,9 +1,8 @@
 import { createProject } from "@/app/actions";
 import { first, Notice } from "@/components/Notice";
 import { Shell } from "@/components/Shell";
+import { visibleProjects } from "@/lib/project-page";
 import { STRUCTURES } from "@/lib/setup";
-import { listProjects } from "@/lib/store";
-import { currentViewer } from "@/lib/viewer";
 
 export default async function ProjectsPage({
   searchParams,
@@ -11,8 +10,7 @@ export default async function ProjectsPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const query = await searchParams;
-  const viewer = await currentViewer();
-  const projects = viewer ? listProjects(viewer.stage) : [];
+  const { viewer, projects } = await visibleProjects();
   const donors = projects.filter((project) => project.trades.length > 0 || project.companies.length > 0);
   const count =
     projects.length === 0 ? "No projects yet" : projects.length === 1 ? "1 project" : `${projects.length} projects`;
