@@ -3,6 +3,7 @@ import { acceptFile } from "@/app/import-actions";
 import { first, Notice } from "@/components/Notice";
 import { longDate, meaningLabel, reviewImport, reviewLines } from "@/lib/import";
 import { openProject } from "@/lib/project-page";
+import { distinctTrades } from "@/lib/presets";
 
 export default async function ReviewPage({
   params,
@@ -27,6 +28,8 @@ export default async function ReviewPage({
   }
   const saved = project.datasets.find((item) => item.name.toLowerCase() === draft.datasetName.toLowerCase()) ?? null;
   const review = reviewImport(project, draft, saved);
+  const tradeIndex = draft.columns.findIndex((column) => column.use === "trade");
+  const oneTrade = tradeIndex >= 0 && distinctTrades(draft.rows.map((row) => row[tradeIndex] ?? "")).length === 1;
   const lines = reviewLines(review);
   return (
     <>
@@ -74,6 +77,23 @@ export default async function ReviewPage({
         ))}
         <form action={acceptFile}>
           <input type="hidden" name="projectId" value={project.id} />
+          {draft.preset === "acc-issues" ? (
+            <fieldset className="entry">
+              <legend>Is this the full issue list?</legend>
+              <label>
+                <input type="radio" name="scope" value="full" required /> Full list
+              </label>
+              <label>
+                <input type="radio" name="scope" value="capped" /> Capped or filtered
+              </label>
+            </fieldset>
+          ) : null}
+          {draft.preset && oneTrade ? (
+            <label className="entry check">
+              <input type="checkbox" name="oneTrade" value="yes" required />
+              <span>This file is one trade.</span>
+            </label>
+          ) : null}
           <div className="form-actions">
             <Link className="ghost" href={`/projects/${project.id}/sources/import/values`}>
               Back

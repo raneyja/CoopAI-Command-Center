@@ -337,6 +337,12 @@ select {
 
 .members-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
 .import-grid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(240px, 0.7fr); gap: 16px; align-items: start; }
+.preset-grid { display: grid; gap: 12px; }
+.preset { display: grid; gap: 6px; color: inherit; text-decoration: none; }
+.preset span { color: var(--muted); }
+.entry.check { display: flex; gap: 8px; align-items: center; }
+fieldset.entry { border: 0; padding: 0; display: grid; gap: 8px; }
+fieldset.entry legend { font-size: 13px; color: var(--muted); }
 .file-box {
   border: 1px dashed #3a3a3a;
   border-radius: 12px;

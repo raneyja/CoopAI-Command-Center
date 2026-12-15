@@ -40,7 +40,10 @@ export default async function HistoryPage({
           <tbody>
             {rows.map((row) => (
               <tr key={row.id}>
-                <td data-label="Exported">{row.exportDate ? longDate(row.exportDate) : "—"}</td>
+                <td data-label="Exported">
+                  {row.exportDate ? longDate(row.exportDate) : "—"}
+                  {row.note ? <div className="person-email">{row.note}</div> : null}
+                </td>
                 <td data-label="Imported by">{row.by}</td>
                 <td data-label="Items">{row.items ?? "—"}</td>
                 <td data-label="Open">{row.open ?? "—"}</td>

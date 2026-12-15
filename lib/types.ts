@@ -54,8 +54,13 @@ export type ColumnChoice = { header: string; use: ColumnPick };
 
 export type ValueChoice = { raw: string; to: string };
 
+export const PRESET_IDS = ["procore-rfi", "procore-punch", "acc-issues", "cxalloy-issues"] as const;
+
+export type PresetId = (typeof PRESET_IDS)[number] | "";
+
 export type ImportDraft = {
   datasetName: string;
+  preset: PresetId;
   fileName: string;
   sheetName: string;
   exportDate: string;
@@ -98,6 +103,7 @@ export type ImportVersion = {
   acceptedAt: string;
   acceptedBy: string;
   fileName: string;
+  label: string;
   current: boolean;
   records: ImportRecord[];
 };
@@ -114,6 +120,7 @@ export type RejectedImport = {
 export type Dataset = {
   id: string;
   name: string;
+  preset: PresetId;
   dateOrder: DateOrder;
   columns: { header: string; use: ColumnUse | "skip" }[];
   places: ValueChoice[];

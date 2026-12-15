@@ -1,4 +1,5 @@
 import { cleanName } from "./locations";
+import { presetMeaning, presetUse } from "./presets";
 import type {
   ColumnChoice,
   ColumnPick,
@@ -10,6 +11,7 @@ import type {
   ImportRecord,
   Meaning,
   Ok,
+  PresetId,
   Project,
   ValueChoice,
 } from "./types";
@@ -81,11 +83,11 @@ export function missingRequiredHeader(headers: string[], saved: Dataset | null) 
   return "";
 }
 
-export function columnsFor(headers: string[], saved: Dataset | null): ColumnChoice[] {
+export function columnsFor(headers: string[], saved: Dataset | null, preset: PresetId = ""): ColumnChoice[] {
   const used = new Set<string>();
   return headers.map((header) => {
     const prior = saved?.columns.find((column) => column.header === header);
-    const pick = prior ? prior.use : guessUse(header);
+    const pick = prior ? prior.use : guessFor(header, preset);
     if (pick && pick !== "skip") {
       if (used.has(pick)) return { header, use: "" };
       used.add(pick);
@@ -402,7 +404,7 @@ function resolveOne(
   const kept = saved?.[kind].find((choice) => choice.raw === raw)?.to;
   if (kept) return kept;
   if (posted?.to) return posted.to;
-  if (kind === "statuses") return exactMeaning(raw) ?? "";
+  if (kind === "statuses") return presetMeaning(draft.preset || "", raw) || exactMeaning(raw) || "";
   if (kind === "places") return matchPlace(raw, options) ?? "";
   if (kind === "trades") return matchList(raw, project.trades) ?? "";
   return matchList(raw, project.companies) ?? "";
@@ -411,6 +413,12 @@ function resolveOne(
 function cell(row: string[] | undefined, index: number | undefined) {
   if (!row || index === undefined) return "";
   return (row[index] ?? "").replace(/\s+/g, " ").trim();
+}
+
+function guessFor(header: string, preset: PresetId): ColumnPick | null {
+  const directed = presetUse(header, preset);
+  if (directed !== undefined) return directed;
+  return guessUse(header);
 }
 
 function guessUse(header: string): ColumnPick | null {
@@ -430,7 +438,8 @@ function guessUse(header: string): ColumnPick | null {
     key === "contractor" ||
     key === "responsible contractor" ||
     key === "responsible company" ||
-    key === "assignee company"
+    key === "assignee company" ||
+    key === "assigned company"
   ) {
     return "company";
   }

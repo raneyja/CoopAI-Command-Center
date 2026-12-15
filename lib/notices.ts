@@ -102,6 +102,8 @@ export function noticeText(input: {
       return "Upload a file first.";
     case "rejected-file":
       return name ? `The ${name} column is missing, so this file was not accepted.` : "This file was not accepted.";
+    case "need-label":
+      return "Say whether this file is the full list, one trade, or a capped export.";
     case "need-choice":
       return "Choose what each column is for.";
     case "need-number":

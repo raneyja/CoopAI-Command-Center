@@ -45,6 +45,7 @@ function job(): Project {
 function draft(rows: string[][], headers: string[]): ImportDraft {
   return {
     datasetName: "Punch",
+    preset: "",
     fileName: "punch_2026-02-03.csv",
     sheetName: "CSV",
     exportDate: "2026-02-03",
@@ -126,6 +127,7 @@ test("a missing status blocks the file, and an older export is called out", () =
   project.datasets.push({
     id: "set",
     name: "Punch",
+    preset: "",
     dateOrder: "mdy",
     columns: file.columns.map((column) => ({ header: column.header, use: column.use === "" ? "skip" : column.use })),
     places: [],
@@ -139,6 +141,7 @@ test("a missing status blocks the file, and an older export is called out", () =
         acceptedAt: "2026-03-02T00:00:00.000Z",
         acceptedBy: "Ada",
         fileName: "later.csv",
+        label: "",
         current: true,
         records: [],
       },
