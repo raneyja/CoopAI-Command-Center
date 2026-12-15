@@ -4,10 +4,10 @@ Update this file when a step changes. In the status note to the founder, show th
 
 | Stage | Step | Status |
 | --- | --- | --- |
-| 1. Shell | Dark sidebar, project name, and recent questions | Not started |
-| 1. Shell | Portfolio, Assistant, Dashboards, Sources, Settings | Not started |
-| 1. Shell | Location tree on a new project | Not started |
-| 1. Shell | Phone layout | Not started |
+| 1. Shell | Dark sidebar, project name, and recent questions | Done |
+| 1. Shell | Portfolio, Assistant, Dashboards, Sources, Settings | Done |
+| 1. Shell | Location tree on a new project | Done |
+| 1. Shell | Phone layout | Done |
 | 2. People | Members by role: admin, member, viewer | Not started |
 | 3. Import | Upload, column match, value match, review, accept | Not started |
 | 3. Import | History and data quality | Not started |
