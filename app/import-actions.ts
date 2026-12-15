@@ -1,0 +1,134 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { columnGate, columnsFor, datasetName, isDateOrder, unresolvedValues } from "@/lib/import";
+import { failQuery } from "@/lib/notices";
+import { dateFromFileName, readTable } from "@/lib/sheet";
+import {
+  acceptImport,
+  beginImport,
+  cancelImport,
+  projectFor,
+  saveColumns,
+  saveImportSetup,
+  saveValues,
+} from "@/lib/store";
+import type { ColumnChoice, Fail } from "@/lib/types";
+import { currentViewer } from "@/lib/viewer";
+
+export async function uploadFile(formData: FormData) {
+  const id = String(formData.get("projectId") ?? "");
+  const back = `/projects/${id}/sources/import`;
+  const viewer = await requireViewer(back);
+  const file = formData.get("file");
+  if (!(file instanceof File)) redirect(`${back}?${failQuery({ ok: false, code: "bad-file" })}`);
+  const order = String(formData.get("dateOrder") ?? "");
+  if (!isDateOrder(order)) redirect(`${back}?${failQuery({ ok: false, code: "bad-order" })}`);
+  const named = datasetName(String(formData.get("datasetName") ?? ""));
+  if (!named.ok) redirect(`${back}?${failQuery(named)}`);
+  const bytes = Buffer.from(await file.arrayBuffer());
+  const table = readTable(file.name, bytes, order);
+  if ("code" in table) redirect(`${back}?${failQuery({ ok: false, code: table.code })}`);
+  const project = projectFor(viewer.stage, id, viewer);
+  const saved = project?.datasets.find((item) => item.name.toLowerCase() === named.name.toLowerCase()) ?? null;
+  const result = beginImport(viewer.stage, viewer, id, {
+    datasetName: named.name,
+    fileName: file.name,
+    sheetName: table.sheetName,
+    exportDate: dateFromFileName(file.name, order),
+    dateOrder: order,
+    headers: table.headers,
+    rows: table.rows,
+    columns: columnsFor(table.headers, saved),
+    valuesConfirmed: false,
+    places: [],
+    statuses: [],
+    trades: [],
+    companies: [],
+  });
+  revalidatePath(back);
+  if (!result.ok) redirect(`${back}?${failQuery(result)}`);
+  redirect(back);
+}
+
+export async function continueImport(formData: FormData) {
+  const id = String(formData.get("projectId") ?? "");
+  const back = `/projects/${id}/sources/import`;
+  const viewer = await requireViewer(back);
+  const result = saveImportSetup(viewer.stage, viewer, id, {
+    exportDate: String(formData.get("exportDate") ?? ""),
+    dateOrder: String(formData.get("dateOrder") ?? ""),
+  });
+  if (!result.ok) redirect(`${back}?${failQuery(result)}`);
+  const project = projectFor(viewer.stage, id, viewer);
+  const draft = project?.draft;
+  if (!project || !draft) redirect(`${back}?${failQuery({ ok: false, code: "missing-import" })}`);
+  const saved = project.datasets.find((item) => item.name.toLowerCase() === draft.datasetName.toLowerCase()) ?? null;
+  revalidatePath(back);
+  if (!columnGate(draft.columns).ok) redirect(`/projects/${id}/sources/import/columns`);
+  if (unresolvedValues(draft, project, saved) > 0) redirect(`/projects/${id}/sources/import/values`);
+  redirect(`/projects/${id}/sources/import/review`);
+}
+
+export async function saveColumnMap(formData: FormData) {
+  const id = String(formData.get("projectId") ?? "");
+  const back = `/projects/${id}/sources/import/columns`;
+  const viewer = await requireViewer(back);
+  const project = projectFor(viewer.stage, id, viewer);
+  const headers = project?.draft?.headers ?? [];
+  const columns: ColumnChoice[] = headers.map((header, index) => ({
+    header,
+    use: String(formData.get(`use-${index}`) ?? "") as ColumnChoice["use"],
+  }));
+  const result = saveColumns(viewer.stage, viewer, id, columns);
+  revalidatePath(back);
+  if (!result.ok) redirect(`${back}?${failQuery(result)}`);
+  redirect(`/projects/${id}/sources/import/values`);
+}
+
+export async function saveValueMap(formData: FormData) {
+  const id = String(formData.get("projectId") ?? "");
+  const back = `/projects/${id}/sources/import/values`;
+  const viewer = await requireViewer(back);
+  const result = saveValues(viewer.stage, viewer, id, {
+    places: pairs(formData, "place"),
+    statuses: pairs(formData, "status"),
+    trades: pairs(formData, "trade"),
+    companies: pairs(formData, "company"),
+  });
+  revalidatePath(back);
+  if (!result.ok) redirect(`${back}?${failQuery(result)}`);
+  redirect(`/projects/${id}/sources/import/review`);
+}
+
+export async function acceptFile(formData: FormData) {
+  const id = String(formData.get("projectId") ?? "");
+  const back = `/projects/${id}/sources/import/review`;
+  const viewer = await requireViewer(back);
+  const result = acceptImport(viewer.stage, viewer, id);
+  revalidatePath(`/projects/${id}/sources`);
+  if (!result.ok) redirect(`${back}?${failQuery(result)}`);
+  redirect(`/projects/${id}/sources`);
+}
+
+export async function cancelFile(formData: FormData) {
+  const id = String(formData.get("projectId") ?? "");
+  const back = `/projects/${id}/sources`;
+  const viewer = await requireViewer(back);
+  cancelImport(viewer.stage, viewer, id);
+  revalidatePath(back);
+  redirect(back);
+}
+
+function pairs(formData: FormData, prefix: string) {
+  const raws = formData.getAll(`${prefix}Raw`).map((item) => String(item));
+  const tos = formData.getAll(`${prefix}To`).map((item) => String(item));
+  return raws.map((raw, index) => ({ raw, to: tos[index] ?? "" }));
+}
+
+async function requireViewer(back: string) {
+  const viewer = await currentViewer();
+  if (!viewer) redirect(`${back}?${failQuery({ ok: false, code: "sign-in" } satisfies Fail)}`);
+  return viewer;
+}

@@ -224,7 +224,15 @@ select {
   cursor: pointer;
 }
 
-.primary { background: var(--text); color: var(--bg); border: none; font-weight: 650; }
+.primary, a.primary {
+  background: var(--text);
+  color: var(--bg);
+  border: none;
+  font-weight: 650;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+}
 .ghost { background: transparent; border: 1px solid #3a3a3a; color: var(--text); text-decoration: none; display: inline-flex; align-items: center; }
 
 .primary:disabled, select:disabled { opacity: 0.45; cursor: default; }
@@ -327,6 +335,29 @@ select {
 .add-place .form-actions { margin-top: 0; }
 .add-place .hint { grid-column: 1 / -1; margin: 0; }
 
+.members-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.import-grid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(240px, 0.7fr); gap: 16px; align-items: start; }
+.file-box {
+  border: 1px dashed #3a3a3a;
+  border-radius: 12px;
+  padding: 22px 16px;
+  text-align: center;
+}
+.file-box strong { display: block; margin-bottom: 4px; }
+.stats { display: flex; gap: 28px; flex-wrap: wrap; margin: 4px 0 16px; }
+.stat b { display: block; font-size: 32px; font-weight: 650; letter-spacing: -0.03em; }
+.stat span { color: var(--muted); font-size: 13px; }
+.stat.warn b { color: #e6c07b; }
+.pill { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 13px; white-space: nowrap; }
+.pill.ok { color: #8fceab; background: #173224; }
+.pill.warn { color: #e6c07b; background: #332b16; }
+.pill.muted { color: var(--muted); background: #2a2a2a; }
+.step { color: var(--muted); margin: -6px 0 14px; }
+.tab-row { display: flex; gap: 16px; flex-wrap: wrap; margin: 0 0 12px; }
+.tab-row a { color: var(--soft); text-decoration: none; }
+.value-block { margin-top: 8px; }
+.value-block h2 { font-size: 16px; margin: 18px 0 8px; }
+
 @media (max-width: 800px) {
   .menu-button { display: inline-flex; }
   .sidebar {
@@ -348,7 +379,7 @@ select {
   .topbar { padding: 0 12px; }
   .home-grid, .settings-grid { grid-template-columns: 1fr; }
   .settings-grid .wide { grid-column: auto; }
-  .add-place, .invite-grid { grid-template-columns: 1fr; }
+  .add-place, .invite-grid, .import-grid { grid-template-columns: 1fr; }
   .role-form { flex-wrap: wrap; }
   .sheet thead { display: none; }
   .sheet, .sheet tbody, .sheet tr, .sheet td { display: block; width: 100%; }

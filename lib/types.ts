@@ -29,6 +29,91 @@ export type Person = {
   name: string;
 };
 
+export const COLUMN_USES = [
+  "number",
+  "title",
+  "status",
+  "location",
+  "trade",
+  "company",
+  "ball",
+  "due",
+  "created",
+  "closed",
+] as const;
+
+export type ColumnUse = (typeof COLUMN_USES)[number];
+
+export type ColumnPick = ColumnUse | "skip" | "";
+
+export type Meaning = "open" | "closed" | "draft" | "unknown";
+
+export type DateOrder = "mdy" | "dmy";
+
+export type ColumnChoice = { header: string; use: ColumnPick };
+
+export type ValueChoice = { raw: string; to: string };
+
+export type ImportDraft = {
+  datasetName: string;
+  fileName: string;
+  sheetName: string;
+  exportDate: string;
+  dateOrder: DateOrder;
+  headers: string[];
+  rows: string[][];
+  columns: ColumnChoice[];
+  valuesConfirmed: boolean;
+  places: ValueChoice[];
+  statuses: ValueChoice[];
+  trades: ValueChoice[];
+  companies: ValueChoice[];
+};
+
+export type ImportRecord = {
+  key: string;
+  title: string;
+  statusRaw: string;
+  meaning: Meaning;
+  locationRaw: string;
+  placeId: string | null;
+  tradeRaw: string;
+  trade: string | null;
+  companyRaw: string;
+  company: string | null;
+  ball: string;
+  due: string | null;
+  dueRaw: string;
+  created: string | null;
+  createdRaw: string;
+  closed: string | null;
+  closedRaw: string;
+  conflicts: string[];
+  originals: Record<string, string>[];
+};
+
+export type ImportVersion = {
+  id: string;
+  exportDate: string;
+  acceptedAt: string;
+  acceptedBy: string;
+  fileName: string;
+  current: boolean;
+  records: ImportRecord[];
+};
+
+export type Dataset = {
+  id: string;
+  name: string;
+  dateOrder: DateOrder;
+  columns: { header: string; use: ColumnUse | "skip" }[];
+  places: ValueChoice[];
+  statuses: ValueChoice[];
+  trades: ValueChoice[];
+  companies: ValueChoice[];
+  versions: ImportVersion[];
+};
+
 export type Project = {
   id: string;
   name: string;
@@ -41,6 +126,8 @@ export type Project = {
   trades: string[];
   companies: string[];
   questions: string[];
+  datasets: Dataset[];
+  draft: ImportDraft | null;
 };
 
 export type Fail = {

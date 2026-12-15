@@ -1,0 +1,467 @@
+import { cleanName } from "./locations";
+import type {
+  ColumnChoice,
+  ColumnPick,
+  ColumnUse,
+  Dataset,
+  DateOrder,
+  Fail,
+  ImportDraft,
+  ImportRecord,
+  Meaning,
+  Ok,
+  Project,
+  ValueChoice,
+} from "./types";
+import { COLUMN_USES } from "./types";
+
+const USES = new Set<string>(COLUMN_USES);
+
+export function useLabel(use: ColumnPick) {
+  switch (use) {
+    case "number":
+      return "Item number";
+    case "title":
+      return "Title";
+    case "status":
+      return "Status";
+    case "location":
+      return "Location";
+    case "trade":
+      return "Trade";
+    case "company":
+      return "Company";
+    case "ball":
+      return "Ball in court";
+    case "due":
+      return "Due date";
+    case "created":
+      return "Created date";
+    case "closed":
+      return "Closed date";
+    case "skip":
+      return "Not used";
+    default:
+      return "Choose";
+  }
+}
+
+export function meaningLabel(meaning: Meaning) {
+  if (meaning === "open") return "Open";
+  if (meaning === "closed") return "Closed";
+  if (meaning === "draft") return "Draft";
+  return "Unknown";
+}
+
+export function isDateOrder(value: string): value is DateOrder {
+  return value === "mdy" || value === "dmy";
+}
+
+export function isMeaning(value: string): value is Meaning {
+  return value === "open" || value === "closed" || value === "draft" || value === "unknown";
+}
+
+export function isColumnPick(value: string): value is ColumnPick {
+  return value === "skip" || value === "" || USES.has(value);
+}
+
+export function datasetName(value: string): { ok: true; name: string } | Fail {
+  const name = cleanName(value);
+  if (!name) return { ok: false, code: "need-import-name" };
+  if (name.length > 80) return { ok: false, code: "short-name" };
+  return { ok: true, name };
+}
+
+export function columnsFor(headers: string[], saved: Dataset | null): ColumnChoice[] {
+  const used = new Set<string>();
+  return headers.map((header) => {
+    const prior = saved?.columns.find((column) => column.header === header);
+    const pick = prior ? prior.use : guessUse(header);
+    if (pick && pick !== "skip") {
+      if (used.has(pick)) return { header, use: "" };
+      used.add(pick);
+    }
+    return { header, use: pick ?? "" };
+  });
+}
+
+export function columnGate(columns: ColumnChoice[]): Ok | Fail {
+  if (columns.some((column) => column.use === "")) return { ok: false, code: "need-choice" };
+  const uses = columns.map((column) => column.use).filter((use) => use !== "skip");
+  if (!uses.includes("number")) return { ok: false, code: "need-number" };
+  if (!uses.includes("status")) return { ok: false, code: "need-status" };
+  const seen = new Set<string>();
+  for (const use of uses) {
+    if (seen.has(use)) return { ok: false, code: "dup-use", name: useLabel(use) };
+    seen.add(use);
+  }
+  return { ok: true };
+}
+
+export function columnCounts(columns: ColumnChoice[]) {
+  return {
+    matched: columns.filter((column) => column.use !== "" && column.use !== "skip").length,
+    needs: columns.filter((column) => column.use === "").length,
+    unused: columns.filter((column) => column.use === "skip").length,
+  };
+}
+
+export type PlaceOption = { id: string; label: string };
+
+export function placeOptions(project: Project): PlaceOption[] {
+  const byId = new Map(project.locations.map((place) => [place.id, place]));
+  const labelOf = (id: string) => {
+    const names: string[] = [];
+    const seen = new Set<string>();
+    let current = byId.get(id);
+    while (current && !seen.has(current.id)) {
+      seen.add(current.id);
+      names.push(current.name);
+      current = current.parentId ? byId.get(current.parentId) : undefined;
+    }
+    return names.reverse().join(" · ");
+  };
+  return project.locations
+    .map((place) => ({ id: place.id, label: labelOf(place.id) }))
+    .sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: "base" }));
+}
+
+export type ValueRow = { raw: string; count: number; resolved: string; needs: boolean };
+
+export function valueRows(
+  draft: ImportDraft,
+  project: Project,
+  saved: Dataset | null,
+  kind: "places" | "statuses" | "trades" | "companies",
+): ValueRow[] {
+  const use = kind === "places" ? "location" : kind === "statuses" ? "status" : kind === "trades" ? "trade" : "company";
+  const index = draft.columns.findIndex((column) => column.use === use);
+  const counts = new Map<string, number>();
+  if (index >= 0) {
+    for (const row of draft.rows) {
+      const raw = (row[index] ?? "").trim();
+      if (!raw) continue;
+      counts.set(raw, (counts.get(raw) ?? 0) + 1);
+    }
+  }
+  const options = placeOptions(project);
+  const rows = [...counts.entries()].map(([raw, count]) => {
+    const resolved = resolveOne(draft, saved, kind, raw, project, options);
+    return { raw, count, resolved, needs: resolved === "" };
+  });
+  rows.sort((a, b) => Number(b.needs) - Number(a.needs) || b.count - a.count || a.raw.localeCompare(b.raw));
+  return rows;
+}
+
+export function unresolvedValues(draft: ImportDraft, project: Project, saved: Dataset | null) {
+  return (["places", "statuses", "trades", "companies"] as const).reduce(
+    (sum, kind) => sum + valueRows(draft, project, saved, kind).filter((row) => row.needs).length,
+    0,
+  );
+}
+
+export function parseStoredDate(raw: string, order: DateOrder) {
+  const text = raw.trim();
+  if (!text) return null;
+  const iso = /^(\d{4})-(\d{2})-(\d{2})/.exec(text);
+  if (iso && calendar(iso[1], iso[2], iso[3])) return `${iso[1]}-${iso[2]}-${iso[3]}`;
+  const parts = /^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})$/.exec(text);
+  if (!parts) return null;
+  const month = order === "mdy" ? parts[1] : parts[2];
+  const day = order === "mdy" ? parts[2] : parts[1];
+  return calendar(parts[3], month, day) ? `${parts[3]}-${month.padStart(2, "0")}-${day.padStart(2, "0")}` : null;
+}
+
+export function longDate(iso: string) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (!match) return iso;
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  return `${months[Number(match[2]) - 1]} ${Number(match[3])}, ${match[1]}`;
+}
+
+export type Review = {
+  items: number;
+  open: number;
+  locationMiss: number;
+  statuses: { raw: string; meaning: Meaning; count: number }[];
+  conflicts: number;
+  blankKeys: number;
+  badDates: number;
+  noLocationColumn: boolean;
+  olderThan: string | null;
+  replacesSameDate: boolean;
+  added: number;
+  closedSince: number;
+  gone: number;
+  previousDate: string | null;
+  records: ImportRecord[];
+};
+
+export function reviewImport(project: Project, draft: ImportDraft, saved: Dataset | null): Review {
+  const records = buildRecords(project, draft, saved);
+  const current = saved?.versions.find((version) => version.current) ?? null;
+  const previous = new Map((current?.records ?? []).map((record) => [record.key, record]));
+  let added = 0;
+  let closedSince = 0;
+  const seen = new Set<string>();
+  for (const record of records) {
+    if (!record.key) continue;
+    seen.add(record.key);
+    const prior = previous.get(record.key);
+    if (!prior) added += 1;
+    else if (prior.meaning !== "closed" && record.meaning === "closed") closedSince += 1;
+  }
+  let gone = 0;
+  for (const key of previous.keys()) if (key && !seen.has(key)) gone += 1;
+  const statuses = new Map<string, { raw: string; meaning: Meaning; count: number }>();
+  for (const record of records) {
+    const raw = record.conflicts.includes("Status") ? "Does not agree" : record.statusRaw || "—";
+    const key = `${raw}\t${record.meaning}`;
+    const row = statuses.get(key) ?? { raw, meaning: record.meaning, count: 0 };
+    row.count += 1;
+    statuses.set(key, row);
+  }
+  const same = current?.exportDate === draft.exportDate;
+  const older = Boolean(current && draft.exportDate < current.exportDate);
+  let badDates = 0;
+  for (const record of records) {
+    if (record.dueRaw && !record.due) badDates += 1;
+    if (record.createdRaw && !record.created) badDates += 1;
+    if (record.closedRaw && !record.closed) badDates += 1;
+  }
+  return {
+    items: records.length,
+    open: records.filter((record) => record.meaning === "open").length,
+    locationMiss: records.filter((record) => record.locationRaw && !record.placeId).length,
+    statuses: [...statuses.values()].sort((a, b) => b.count - a.count || a.raw.localeCompare(b.raw)),
+    conflicts: records.filter((record) => record.conflicts.length > 0).length,
+    blankKeys: records.filter((record) => !record.key).length,
+    badDates,
+    noLocationColumn: !draft.columns.some((column) => column.use === "location"),
+    olderThan: older && current ? current.exportDate : null,
+    replacesSameDate: same,
+    added: current ? added : 0,
+    closedSince: current ? closedSince : 0,
+    gone: current ? gone : 0,
+    previousDate: current?.exportDate ?? null,
+    records,
+  };
+}
+
+export function reviewLines(review: Review) {
+  const lines: string[] = [];
+  if (review.olderThan) {
+    lines.push(`This export is older than the current one from ${longDate(review.olderThan)}.`);
+  }
+  if (review.replacesSameDate) lines.push("An import from this export date is already here. Accepting replaces it.");
+  if (review.previousDate && (review.added || review.closedSince || review.gone)) {
+    const bits = [];
+    if (review.added) bits.push(`${review.added} new`);
+    if (review.closedSince) bits.push(`${review.closedSince} closed since then`);
+    if (review.gone) bits.push(`${review.gone} no longer in the file`);
+    lines.push(`Compared with the ${longDate(review.previousDate)} import: ${bits.join(", ")}.`);
+  }
+  if (review.conflicts) {
+    lines.push(
+      review.conflicts === 1
+        ? "1 item shares a number and does not agree. The parts that differ are left unknown."
+        : `${review.conflicts} items share a number and do not agree. The parts that differ are left unknown.`,
+    );
+  }
+  if (review.blankKeys) {
+    lines.push(
+      review.blankKeys === 1
+        ? "1 item has no number, so it stays on its own."
+        : `${review.blankKeys} items have no number, so they stay on their own.`,
+    );
+  }
+  if (review.badDates) {
+    lines.push(
+      review.badDates === 1 ? "1 date could not be read." : `${review.badDates} dates could not be read.`,
+    );
+  }
+  if (review.noLocationColumn) lines.push("No location column was chosen.");
+  return lines;
+}
+
+export function savedChoices(rows: ValueRow[], posted: { raw: string; to: string }[]): ValueChoice[] {
+  const allowed = new Set(rows.map((row) => row.raw));
+  const choices: ValueChoice[] = [];
+  for (const pair of posted) {
+    if (!allowed.has(pair.raw) || !pair.to) continue;
+    choices.push({ raw: pair.raw, to: pair.to });
+  }
+  return choices;
+}
+
+function buildRecords(project: Project, draft: ImportDraft, saved: Dataset | null): ImportRecord[] {
+  const index = new Map<ColumnUse, number>();
+  draft.columns.forEach((column, at) => {
+    if (column.use && column.use !== "skip" && !index.has(column.use)) index.set(column.use, at);
+  });
+  const options = placeOptions(project);
+  const groups = new Map<string, string[][]>();
+  const blanks: string[][] = [];
+  for (const row of draft.rows) {
+    const key = cell(row, index.get("number"));
+    if (!key) blanks.push(row);
+    else {
+      const list = groups.get(key) ?? [];
+      list.push(row);
+      groups.set(key, list);
+    }
+  }
+  const records: ImportRecord[] = [];
+  for (const [key, rows] of groups) records.push(toRecord(key, rows, draft, saved, project, options, index));
+  for (const row of blanks) records.push(toRecord("", [row], draft, saved, project, options, index));
+  return records;
+}
+
+function toRecord(
+  key: string,
+  rows: string[][],
+  draft: ImportDraft,
+  saved: Dataset | null,
+  project: Project,
+  options: PlaceOption[],
+  index: Map<ColumnUse, number>,
+): ImportRecord {
+  const same = rows.every((row) => row.join("\0") === rows[0].join("\0"));
+  const conflicts: string[] = [];
+  const rawOf = (use: ColumnUse) => {
+    const at = index.get(use);
+    if (at === undefined) return "";
+    const values = [...new Set(rows.map((row) => cell(row, at)))];
+    if (!same && values.length > 1) {
+      conflicts.push(useLabel(use));
+      return "";
+    }
+    return values[0] ?? "";
+  };
+  const statusRaw = rawOf("status");
+  const locationRaw = rawOf("location");
+  const tradeRaw = rawOf("trade");
+  const companyRaw = rawOf("company");
+  const dueRaw = rawOf("due");
+  const createdRaw = rawOf("created");
+  const closedRaw = rawOf("closed");
+  const statusTo = statusRaw ? resolveOne(draft, saved, "statuses", statusRaw, project, options) : "";
+  const meaning: Meaning = isMeaning(statusTo) ? statusTo : "unknown";
+  const placeTo = locationRaw ? resolveOne(draft, saved, "places", locationRaw, project, options) : "";
+  const tradeTo = tradeRaw ? resolveOne(draft, saved, "trades", tradeRaw, project, options) : "";
+  const companyTo = companyRaw ? resolveOne(draft, saved, "companies", companyRaw, project, options) : "";
+  const originals = (same ? [rows[0]] : rows).map((row) => {
+    const original: Record<string, string> = {};
+    draft.headers.forEach((header, at) => {
+      original[header] = row[at] ?? "";
+    });
+    return original;
+  });
+  return {
+    key,
+    title: rawOf("title"),
+    statusRaw,
+    meaning: conflicts.includes("Status") ? "unknown" : meaning,
+    locationRaw,
+    placeId: placeTo && options.some((option) => option.id === placeTo) ? placeTo : null,
+    tradeRaw,
+    trade: tradeTo && project.trades.includes(tradeTo) ? tradeTo : null,
+    companyRaw,
+    company: companyTo && project.companies.includes(companyTo) ? companyTo : null,
+    ball: rawOf("ball"),
+    due: dueRaw ? parseStoredDate(dueRaw, draft.dateOrder) : null,
+    dueRaw,
+    created: createdRaw ? parseStoredDate(createdRaw, draft.dateOrder) : null,
+    createdRaw,
+    closed: closedRaw ? parseStoredDate(closedRaw, draft.dateOrder) : null,
+    closedRaw,
+    conflicts,
+    originals,
+  };
+}
+
+function resolveOne(
+  draft: ImportDraft,
+  saved: Dataset | null,
+  kind: "places" | "statuses" | "trades" | "companies",
+  raw: string,
+  project: Project,
+  options: PlaceOption[],
+) {
+  const posted = draft[kind].find((choice) => choice.raw === raw);
+  if (draft.valuesConfirmed) return posted?.to ?? "";
+  const kept = saved?.[kind].find((choice) => choice.raw === raw)?.to;
+  if (kept) return kept;
+  if (posted?.to) return posted.to;
+  if (kind === "statuses") return exactMeaning(raw) ?? "";
+  if (kind === "places") return matchPlace(raw, options) ?? "";
+  if (kind === "trades") return matchList(raw, project.trades) ?? "";
+  return matchList(raw, project.companies) ?? "";
+}
+
+function cell(row: string[] | undefined, index: number | undefined) {
+  if (!row || index === undefined) return "";
+  return (row[index] ?? "").replace(/\s+/g, " ").trim();
+}
+
+function guessUse(header: string): ColumnPick | null {
+  const trimmed = header.trim().toLowerCase();
+  if (trimmed === "#" || trimmed === "item #" || trimmed === "rfi #" || trimmed === "no." || trimmed === "no") {
+    return "number";
+  }
+  const key = trimmed.replace(/&/g, " and ").replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim();
+  if (["number", "item no", "item number", "rfi no", "rfi number"].includes(key)) return "number";
+  if (["title", "subject"].includes(key)) return "title";
+  if (key === "status") return "status";
+  if (key === "location" || key === "area") return "location";
+  if (key === "trade") return "trade";
+  if (
+    key === "company" ||
+    key === "company name" ||
+    key === "contractor" ||
+    key === "responsible contractor" ||
+    key === "responsible company" ||
+    key === "assignee company"
+  ) {
+    return "company";
+  }
+  if (key === "ball in court" || key === "bic" || key === "assignee" || key === "assigned to") return "ball";
+  if (key === "due" || key === "due date") return "due";
+  if (key === "created" || key === "date created" || key === "created date") return "created";
+  if (key === "closed" || key === "date closed" || key === "closed date") return "closed";
+  return null;
+}
+
+function exactMeaning(raw: string): Meaning | null {
+  const key = raw.trim().toLowerCase();
+  if (key === "open") return "open";
+  if (key === "closed") return "closed";
+  if (key === "draft") return "draft";
+  return null;
+}
+
+function matchPlace(raw: string, options: PlaceOption[]) {
+  const key = squash(raw);
+  const exact = options.filter((option) => squash(option.label) === key);
+  if (exact.length === 1) return exact[0].id;
+  const leaf = options.filter((option) => squash(option.label.split(" · ").at(-1) ?? "") === key);
+  return leaf.length === 1 ? leaf[0].id : null;
+}
+
+function matchList(raw: string, list: string[]) {
+  const key = squash(raw);
+  const hits = list.filter((item) => squash(item) === key);
+  return hits.length === 1 ? hits[0] : null;
+}
+
+function squash(value: string) {
+  return value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+function calendar(year: string, month: string, day: string) {
+  const y = Number(year);
+  const m = Number(month);
+  const d = Number(day);
+  const date = new Date(Date.UTC(y, m - 1, d));
+  return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
+}

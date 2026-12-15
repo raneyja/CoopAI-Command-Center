@@ -14,6 +14,7 @@ import {
   renamePlaceRecord,
   setMemberRoleRecord,
   updateProjectRecord,
+  addProjectName,
 } from "@/lib/store";
 import type { Fail, Person } from "@/lib/types";
 import { currentViewer, type Viewer } from "@/lib/viewer";
@@ -91,6 +92,23 @@ export async function removePlaceAction(formData: FormData) {
   const back = `/projects/${id}/settings/locations`;
   const viewer = await requireViewer(back);
   const result = removePlaceRecord(viewer.stage, asPerson(viewer), id, String(formData.get("placeId") ?? ""));
+  revalidatePath(back);
+  if (!result.ok) redirect(`${back}?${failQuery(result)}`);
+  redirect(back);
+}
+
+export async function addTrade(formData: FormData) {
+  await addNamed(formData, "trades", `/projects/${String(formData.get("projectId") ?? "")}/settings/trades`);
+}
+
+export async function addCompany(formData: FormData) {
+  await addNamed(formData, "companies", `/projects/${String(formData.get("projectId") ?? "")}/settings/companies`);
+}
+
+async function addNamed(formData: FormData, list: "trades" | "companies", back: string) {
+  const id = String(formData.get("projectId") ?? "");
+  const viewer = await requireViewer(back);
+  const result = addProjectName(viewer.stage, asPerson(viewer), id, list, String(formData.get("name") ?? ""));
   revalidatePath(back);
   if (!result.ok) redirect(`${back}?${failQuery(result)}`);
   redirect(back);

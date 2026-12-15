@@ -92,6 +92,13 @@ export function requireAdmin(project: Project, actor: Person): Ok | Fail {
   return { ok: true };
 }
 
+export function requireImporter(project: Project, actor: Person): Ok | Fail {
+  const member = findMember(project.members, actor);
+  if (!member) return { ok: false, code: "missing-project" };
+  if (member.role === "viewer") return { ok: false, code: "import-role" };
+  return { ok: true };
+}
+
 function adminCount(project: Project) {
   return project.members.filter((member) => member.role === "admin").length;
 }
