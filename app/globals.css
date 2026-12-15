@@ -109,6 +109,7 @@ button, input, select { font: inherit; color: inherit; }
 }
 
 .question {
+  display: block;
   margin: 0;
   padding: 5px 10px;
   color: var(--soft);
@@ -116,6 +117,7 @@ button, input, select { font: inherit; color: inherit; }
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  text-decoration: none;
 }
 
 .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
@@ -427,4 +429,28 @@ fieldset.entry legend { font-size: 13px; color: var(--muted); }
   }
   .kids { margin-left: 0; padding-left: 0; border-left: none; }
   .kids .place { margin-left: 12px; }
+}
+
+.ask-card { margin-bottom: 16px; }
+.ask { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin: 8px 0 12px; }
+.ask input { background: var(--input); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.thread { display: grid; gap: 10px; margin-top: 8px; }
+.bubble { justify-self: end; max-width: min(520px, 100%); margin: 0; padding: 10px 14px; border: 1px solid var(--line); border-radius: 14px 14px 4px 14px; background: #232323; }
+.lead { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
+.answer-head { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+.answer-head h2 { margin: 0 0 12px; font-size: 16px; }
+.answer-head span, .hint a { color: var(--muted); }
+.hint a { margin-right: 12px; }
+.callout { margin: 0; padding: 10px 14px; border-left: 3px solid var(--text); background: #232323; border-radius: 0 12px 12px 0; }
+.followups { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.followups a { border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; text-decoration: none; color: var(--soft); }
+.source-dot { display: inline-block; width: 8px; height: 8px; border-radius: 99px; margin: 0 6px; }
+.pill.late { color: #f4a3a3; background: #3a1f1f; }
+.late-text { color: #f4a3a3; }
+.line-chart { width: 100%; height: auto; }
+.evidence summary { cursor: pointer; margin-bottom: 8px; }
+.sheet { font-variant-numeric: tabular-nums; }
+
+@media (max-width: 800px) {
+  .ask { grid-template-columns: 1fr; }
 }

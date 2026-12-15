@@ -1,0 +1,143 @@
+import Link from "next/link";
+import type { Answer, ListRow, RankRow } from "@/lib/answer";
+
+export function AnswerCard({ answer, base }: { answer: Answer; base: string }) {
+  return (
+    <div className="thread">
+      <p className="bubble">{answer.question}</p>
+      {answer.lead ? <p className="lead">{answer.lead}</p> : null}
+      {answer.rest ? <p>{answer.rest}</p> : null}
+      {answer.scopes.map((scope) => (
+        <p className="hint" key={scope}>
+          {scope}
+        </p>
+      ))}
+      {answer.visual !== "none" ? (
+        <section className="card answer-card">
+          <div className="answer-head">
+            <h2>{answer.cardTitle}</h2>
+            {answer.asOf ? <span>{answer.asOf.startsWith("Each") ? answer.asOf : `As of ${answer.asOf}`}</span> : null}
+          </div>
+          {answer.visual === "list" ? <RecordTable rows={answer.list} /> : null}
+          {answer.visual === "rank" ? <RankTable rows={answer.rank} base={base} /> : null}
+          {answer.visual === "line" ? <LineChart points={answer.line} /> : null}
+          {answer.more > 0 ? <p className="hint">and {answer.more} more</p> : null}
+        </section>
+      ) : answer.asOf ? (
+        <p className="hint">As of {answer.asOf}</p>
+      ) : null}
+      {answer.callout ? <p className="callout">{answer.callout}</p> : null}
+      {answer.gaps.map((gap) => (
+        <p key={gap}>{gap}</p>
+      ))}
+      {answer.evidence.length > 0 ? (
+        <details className="card evidence">
+          <summary>Records behind this</summary>
+          <RecordTable rows={answer.evidence} />
+        </details>
+      ) : null}
+      {answer.followups.length > 0 ? (
+        <div className="followups">
+          {answer.followups.map((line) => (
+            <Link key={line} href={`${base}?q=${encodeURIComponent(line)}`}>
+              {line}
+            </Link>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function RecordTable({ rows }: { rows: ListRow[] }) {
+  return (
+    <table className="sheet">
+      <thead>
+        <tr>
+          <th>Number</th>
+          <th>Title</th>
+          <th>Location</th>
+          <th>Due</th>
+          <th>Status</th>
+          <th>Next</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => (
+          <tr key={`${row.datasetId}-${row.key}`}>
+            <td data-label="Number">
+              <Link href={`/projects/${row.projectId}/evidence?dataset=${row.datasetId}&key=${encodeURIComponent(row.key)}`}>{row.key}</Link>
+              <span className="source-dot" style={{ background: row.color }} title={row.source} />
+            </td>
+            <td data-label="Title">{row.title || "—"}</td>
+            <td data-label="Location">{row.place || "—"}</td>
+            <td data-label="Due">{row.due || "—"}</td>
+            <td data-label="Status">
+              {row.overdue ? <span className="pill late">{row.overdue}</span> : row.status || "—"}
+            </td>
+            <td data-label="Next">{row.ball || "—"}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+function RankTable({ rows, base }: { rows: RankRow[]; base: string }) {
+  return (
+    <table className="sheet">
+      <thead>
+        <tr>
+          <th> </th>
+          <th>Count</th>
+          <th>Overdue</th>
+          <th>As of</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => (
+          <tr key={row.label}>
+            <td data-label="">
+              <span className="source-dot" style={{ background: row.color }} title={row.source} /> {row.label}
+            </td>
+            <td data-label="Count">
+              <Link href={`${base}?q=${encodeURIComponent(`What's open in ${row.label}?`)}`}>
+                {row.total > row.count ? `${row.count} of ${row.total}` : row.count}
+              </Link>
+            </td>
+            <td data-label="Overdue">{row.overdue > 0 ? <span className="late-text">{row.overdue}</span> : "—"}</td>
+            <td data-label="As of">{row.asOf}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+function LineChart({ points }: { points: { date: string; count: number }[] }) {
+  const width = 420;
+  const height = 140;
+  const max = Math.max(...points.map((point) => point.count), 1);
+  const coords = points.map((point, index) => {
+    const x = points.length === 1 ? width / 2 : (index / (points.length - 1)) * (width - 24) + 12;
+    const y = height - 22 - (point.count / max) * (height - 36);
+    return { ...point, x, y };
+  });
+  const path = coords.map((point, index) => `${index === 0 ? "M" : "L"}${point.x} ${point.y}`).join(" ");
+  return (
+    <svg className="line-chart" viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Count at each export">
+      <path d={path} fill="none" stroke="#F2A36B" strokeWidth="2" />
+      {coords.map((point) => (
+        <g key={point.date}>
+          <circle cx={point.x} cy={point.y} r="3.5" fill="#F2A36B" />
+          <text x={point.x} y={point.y - 8} textAnchor="middle" fill="#E8E8E6" fontSize="11">
+            {point.count}
+          </text>
+          <text x={point.x} y={height - 4} textAnchor="middle" fill="#9A9A96" fontSize="10">
+            {point.date.slice(5)}
+          </text>
+        </g>
+      ))}
+    </svg>
+  );
+}

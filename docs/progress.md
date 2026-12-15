@@ -12,8 +12,8 @@ Update this file when a step changes. In the status note to the founder, show th
 | 3. Import | Upload, column match, value match, review, accept | Done |
 | 3. Import | History and data quality | Done |
 | 3. Import | Procore RFIs, Procore punch, ACC issues, CxAlloy issues | Done |
-| 4. Answers | Answer card and evidence | Not started |
-| 4. Answers | Fresh wordings checked, including one two-part question | Not started |
+| 4. Answers | Answer card and evidence | Done |
+| 4. Answers | Fresh wordings checked, including one two-part question | Done |
 | 5. Dashboards | Dashboard library and save from an answer | Not started |
 | 5. Dashboards | Portfolio comparison | Not started |
 
