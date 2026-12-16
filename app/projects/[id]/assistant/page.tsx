@@ -1,9 +1,6 @@
-import Link from "next/link";
-import { askQuestion } from "@/app/ask-actions";
 import { AnswerCard } from "@/components/AnswerCard";
-import { SaveChart } from "@/components/SaveChart";
+import { Composer } from "@/components/Composer";
 import { first } from "@/components/Notice";
-import { suggestions } from "@/lib/answer";
 import { answerFor } from "@/lib/answer-model";
 import { longDate } from "@/lib/import";
 import { openProject } from "@/lib/project-page";
@@ -20,39 +17,34 @@ export default async function AssistantPage({
   const opened = await openProject(id);
   if (!opened) return null;
   const { project, role } = opened;
-  const question = first(query.q);
+  const question = first(query.q) ?? "";
   const answer = question ? await answerFor([project], question) : null;
-  const ideas = suggestions([project]);
   const sources = project.datasets.flatMap((dataset) => {
     const current = dataset.versions.find((version) => version.current);
     return current ? [`${dataset.name} · ${longDate(current.exportDate)}`] : [];
   });
+  const canSave = role === "admin" || role === "member";
 
   return (
-    <>
-      <h1>Assistant</h1>
-      <p className="sub">{project.name}</p>
-      <form action={askQuestion} className="ask">
-        <input type="hidden" name="projectId" value={project.id} />
-        <input name="question" required maxLength={240} defaultValue={question} placeholder="Ask about this project" aria-label="Question" />
-        <button className="primary" type="submit">
-          Ask
-        </button>
-      </form>
-      {sources.length > 0 ? <p className="hint">{sources.join(" · ")}</p> : <p>Import a file to ask about it.</p>}
-      {answer ? <AnswerCard answer={answer} base={`/projects/${project.id}/assistant`} /> : null}
-      {answer && question && (role === "admin" || role === "member") ? (
-        <SaveChart projectId={project.id} question={question} dashboards={project.dashboards} />
-      ) : null}
-      {!answer && ideas.length > 0 ? (
-        <div className="followups">
-          {ideas.map((line) => (
-            <Link key={line} href={`/projects/${project.id}/assistant?q=${encodeURIComponent(line)}`}>
-              {line}
-            </Link>
-          ))}
+    <div className="talk">
+      <div className="talk-scroll">
+        <div className="talk-column">
+          {answer ? <AnswerCard answer={answer} base={`/projects/${project.id}/assistant`} conversation /> : null}
+        </div>
+      </div>
+      {!question ? (
+        <div className="talk-column talk-above">
+          <p className="quiet-line">{sources.length > 0 ? sources.join(" · ") : "Import a file to ask about it."}</p>
         </div>
       ) : null}
-    </>
+      <Composer
+        projectId={project.id}
+        placeholder="Ask about this project"
+        clearHref={`/projects/${project.id}/assistant`}
+        canSave={canSave}
+        question={question}
+        dashboards={project.dashboards}
+      />
+    </div>
   );
 }

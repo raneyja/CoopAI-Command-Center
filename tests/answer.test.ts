@@ -3,7 +3,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { answerFromPlans, sentenceOk, suggestions, type Plan } from "../lib/answer";
+import { answerFromPlans, sentenceOk, type Plan } from "../lib/answer";
 import { columnsFor } from "../lib/import";
 import type { ImportDraft, Person } from "../lib/types";
 
@@ -106,11 +106,12 @@ test("a hand-written plan counts open punch, and a missing part stays beside tha
   assert.equal(both.lead.includes("0"), false);
   assert.equal([both.lead, both.rest, ...both.gaps].join(" ").includes("99"), false);
 
-  const text = [sitting, east, jobs, both].flatMap((answer) => [answer.lead, answer.rest, answer.callout, ...answer.gaps, ...answer.followups, ...answer.scopes]).join("\n");
+  const answers = [sitting, east, stray, split, jobs, both];
+  for (const answer of answers) assert.deepEqual(answer.followups, []);
+  const text = answers.flatMap((answer) => [answer.lead, answer.rest, answer.callout, ...answer.gaps, ...answer.scopes]).join("\n");
   for (const word of banned) assert.equal(text.toLowerCase().includes(word), false, word);
   assert.equal(sentenceOk("99 items are open.", [3]), false);
   assert.equal(sentenceOk("A field is missing.", []), false);
-  assert.equal(suggestions([project]).some((line) => line.toLowerCase().includes("hidden")), false);
 });
 
 function plan(text: string, over: Partial<Plan>): Plan {

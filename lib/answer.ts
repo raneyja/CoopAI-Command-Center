@@ -124,18 +124,6 @@ function folded(value: string) {
   return value.replace(/\s+/g, " ").trim().toLowerCase();
 }
 
-export function suggestions(projects: Project[]) {
-  const facts = currentFacts(projects);
-  if (facts.length === 0) return [];
-  const lines: string[] = [];
-  if (facts.some((fact) => fact.preset === "procore-punch")) lines.push("What's still open on punch?");
-  if (facts.some((fact) => fact.preset === "procore-rfi")) lines.push("Which RFIs are overdue?");
-  if (facts.some((fact) => fact.preset === "acc-issues" || fact.preset === "cxalloy-issues")) lines.push("Which issues are open?");
-  if (projects.length > 1) lines.push("Which project has the most open items?");
-  else if (new Set(facts.map((fact) => fact.place).filter(Boolean)).size > 1) lines.push("Where are the open items?");
-  return lines.slice(0, 3);
-}
-
 function compose(question: string, results: PartResult[]): Answer {
   const answered = results.filter((result) => result.plan.ask !== "missing");
   const missing = results.filter((result) => result.plan.ask === "missing");
@@ -165,7 +153,6 @@ function compose(question: string, results: PartResult[]): Answer {
   const shown = visual === "list" ? rows.slice(0, primary?.plan.limit ?? 10) : [];
   const rank = visual === "rank" && primary ? primary.rank.slice(0, primary.plan.limit ?? 10) : [];
   const callout = calloutFor(answered.flatMap((result) => result.facts));
-  const followups = followupsFor(question, answered);
   const card: Answer = {
     question,
     lead: leads[0] ?? "",
@@ -181,7 +168,7 @@ function compose(question: string, results: PartResult[]): Answer {
     line: visual === "line" && primary ? primary.points : [],
     callout: callout && sentenceOk(callout, allowed) ? callout : "",
     gaps: gaps.filter((gap) => sentenceOk(gap, allowed)),
-    followups: followups.filter((line) => sentenceOk(line, allowed)).slice(0, 3),
+    followups: [],
   };
   return card;
 }
@@ -261,20 +248,6 @@ function calloutFor(facts: Fact[]) {
   const place = fact.place ? ` in ${fact.place}` : "";
   const next = fact.ball ? ` ${fact.ball} has it next.` : "";
   return `${fact.source} ${fact.key}${place} is ${worst} ${worst === 1 ? "day" : "days"} overdue.${next}`;
-}
-
-function followupsFor(question: string, results: PartResult[]) {
-  const facts = results.flatMap((result) => result.facts);
-  const lines: string[] = [];
-  const place = most(facts, (fact) => fact.place);
-  const trade = most(facts, (fact) => fact.trade);
-  const source = results.find((result) => result.facts.length)?.plan.source ?? "";
-  if (place && !new RegExp(`\\b${escapeReg(place)}\\b`, "i").test(question)) lines.push(`What's open in ${place}?`);
-  if (trade && !new RegExp(`\\b${escapeReg(trade)}\\b`, "i").test(question)) lines.push(`What's open for ${trade}?`);
-  const late = facts.filter((fact) => fact.overdueDays !== null).sort((a, b) => (b.overdueDays ?? 0) - (a.overdueDays ?? 0))[0];
-  if (late && !new RegExp(`\\b${escapeReg(late.key)}\\b`).test(question)) lines.push(`Show ${late.source} ${late.key}`);
-  if (results.every((result) => result.plan.ask !== "list") && facts.length > 0) lines.push(`Show the ${noun(source, 2)}`);
-  return [...new Set(lines)];
 }
 
 function run(projects: Project[], plan: Plan): PartResult {
@@ -512,18 +485,4 @@ function allowedNumbers(results: PartResult[]) {
     numbers.push(...asideNumbers);
   }
   return numbers;
-}
-
-function most(facts: Fact[], pick: (fact: Fact) => string) {
-  const counts = new Map<string, number>();
-  for (const fact of facts) {
-    const label = pick(fact);
-    if (!label) continue;
-    counts.set(label, (counts.get(label) ?? 0) + 1);
-  }
-  return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] ?? "";
-}
-
-function escapeReg(value: string) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }

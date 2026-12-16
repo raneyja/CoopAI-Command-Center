@@ -53,6 +53,9 @@ There is one answer route, for a project and for the portfolio. The portfolio us
 - Partial answers are normal. Do not keep a list of allowed missing pieces.
 - A request to see records becomes a list, with that list's count at the top.
 - Answer code does not mention a sample project, company, hall, or record.
+- The assistant does not suggest a next question, on a project or across the portfolio. An answer carries no next question, and the empty page does not offer one. Recent questions in the sidebar stay. Those are questions the person already asked. The design guide's follow-up part no longer applies.
+- The question bubble is the size and the regular weight for the finding, the gap, and any other sentence. Only the count inside the finding is bold, in the same font and the same size as the sentence.
+- The save form has no card, no border, no heading, and no white button. It opens above the bottom box. Fields use the same fill as that box. The action is the word Save, in the same muted color as Dashboard.
 
 ### Voice
 

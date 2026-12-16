@@ -71,7 +71,7 @@ A percent is installed divided by total for that single grain. Percents are not 
 
 ## Answer card
 
-The customer sees a question, a bold finding, one visual, one date per source, a callout only for one real record, one gap sentence, and two or three specific follow-ups. On a portfolio answer the date sits on the project row, because each job’s export date differs.
+The customer sees a question, a finding, one visual, one date per source, a callout only for one real record, and one gap sentence. The assistant does not suggest a next question. On a portfolio answer the date sits on the project row, because each job’s export date differs.
 
 Code picks the visual from the shape of the question. A ranked table is for where or which is worst. A record list is for “show me.” A horizontal bar is one measure across categories. A line needs three dated points of the same measure. One snapshot says there is no trend yet. Counts are numbers. An inline bar is only a 0 to 100 percent from one source.
 

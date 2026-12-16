@@ -1,10 +1,8 @@
 import { createProject } from "@/app/actions";
-import { askQuestion } from "@/app/ask-actions";
 import { AnswerCard } from "@/components/AnswerCard";
-import { SaveChart } from "@/components/SaveChart";
+import { Composer } from "@/components/Composer";
 import { first, Notice } from "@/components/Notice";
 import { Shell } from "@/components/Shell";
-import { suggestions } from "@/lib/answer";
 import { answerFor } from "@/lib/answer-model";
 import { findMember } from "@/lib/members";
 import { portfolioDashboards, portfolioQuestions } from "@/lib/store";
@@ -20,7 +18,6 @@ export default async function ProjectsPage({
   const { viewer, projects } = await visibleProjects();
   const question = first(query.q);
   const answer = viewer && question ? await answerFor(projects, question) : null;
-  const ideas = viewer ? suggestions(projects) : [];
   const recent = viewer ? portfolioQuestions(viewer.stage).slice(0, 6) : [];
   const boards = viewer ? portfolioDashboards(viewer.stage) : [];
   const canSave = viewer
@@ -50,24 +47,7 @@ export default async function ProjectsPage({
       {viewer ? (
         <section className="card ask-card">
           <h2>Ask across these projects</h2>
-          <form action={askQuestion} className="ask">
-            <input type="hidden" name="projectId" value="" />
-            <input name="question" required maxLength={240} defaultValue={question} placeholder="Ask across your projects" aria-label="Question" />
-            <button className="primary" type="submit">
-              Ask
-            </button>
-          </form>
-          {answer ? <AnswerCard answer={answer} base="/" /> : null}
-          {answer && question && canSave ? <SaveChart projectId="" question={question} dashboards={boards} /> : null}
-          {!answer && ideas.length > 0 ? (
-            <div className="followups">
-              {ideas.map((line) => (
-                <a key={line} href={`/?q=${encodeURIComponent(line)}`}>
-                  {line}
-                </a>
-              ))}
-            </div>
-          ) : null}
+          {answer ? <AnswerCard answer={answer} base="/" conversation /> : null}
           {recent.length > 0 ? (
             <p className="hint">
               {recent.map((line) => (
@@ -77,6 +57,15 @@ export default async function ProjectsPage({
               ))}
             </p>
           ) : null}
+          <Composer
+            fit
+            projectId=""
+            placeholder="Ask across your projects"
+            clearHref="/"
+            canSave={canSave}
+            question={question ?? ""}
+            dashboards={boards}
+          />
         </section>
       ) : null}
       <div className="home-grid">
