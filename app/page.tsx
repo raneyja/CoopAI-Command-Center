@@ -3,7 +3,6 @@ import { AnswerCard } from "@/components/AnswerCard";
 import { Composer } from "@/components/Composer";
 import { first, Notice } from "@/components/Notice";
 import { Shell } from "@/components/Shell";
-import { suggestions } from "@/lib/answer";
 import { answerFor } from "@/lib/answer-model";
 import { findMember } from "@/lib/members";
 import { portfolioDashboards, portfolioQuestions } from "@/lib/store";
@@ -19,7 +18,6 @@ export default async function ProjectsPage({
   const { viewer, projects } = await visibleProjects();
   const question = first(query.q);
   const answer = viewer && question ? await answerFor(projects, question) : null;
-  const ideas = viewer ? suggestions(projects) : [];
   const recent = viewer ? portfolioQuestions(viewer.stage).slice(0, 6) : [];
   const boards = viewer ? portfolioDashboards(viewer.stage) : [];
   const canSave = viewer
@@ -50,15 +48,6 @@ export default async function ProjectsPage({
         <section className="card ask-card">
           <h2>Ask across these projects</h2>
           {answer ? <AnswerCard answer={answer} base="/" conversation /> : null}
-          {!answer && ideas.length > 0 ? (
-            <div className="followups">
-              {ideas.map((line) => (
-                <a key={line} href={`/?q=${encodeURIComponent(line)}`}>
-                  {line}
-                </a>
-              ))}
-            </div>
-          ) : null}
           {recent.length > 0 ? (
             <p className="hint">
               {recent.map((line) => (

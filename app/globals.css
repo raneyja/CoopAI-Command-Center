@@ -452,8 +452,6 @@ fieldset.entry legend { font-size: 13px; color: var(--muted); }
 .answer-head span, .hint a { color: var(--muted); }
 .hint a { margin-right: 12px; }
 .callout { margin: 0; padding: 10px 14px; border-left: 3px solid var(--text); background: #232323; border-radius: 0 12px 12px 0; }
-.followups { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-.followups a { border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; text-decoration: none; color: var(--soft); }
 .source-dot { display: inline-block; width: 8px; height: 8px; border-radius: 99px; margin: 0 6px; }
 .pill.late { color: #f4a3a3; background: #3a1f1f; }
 .late-text { color: #f4a3a3; }
@@ -494,7 +492,6 @@ fieldset.entry legend { font-size: 13px; color: var(--muted); }
 .convo .answer-body { margin-top: 28px; }
 .convo .lead,
 .convo .answer-more,
-.convo .followups a,
 .convo .evidence summary {
   font-size: 16px;
   font-weight: 400;
@@ -503,27 +500,9 @@ fieldset.entry legend { font-size: 13px; color: var(--muted); }
   color: #ececec;
 }
 .convo .lead { margin: 0; }
-.convo .lead strong { font-weight: 700; }
+.convo .lead strong { font-weight: 500; }
 .convo .answer-more { display: block; margin: 16px 0 0; }
 .quiet-line { margin: 8px 0 0; font-size: 13px; font-weight: 400; line-height: 1.45; color: #9a9a96; }
-.convo .followups {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 10px;
-  margin-top: 16px;
-}
-.convo .followups a {
-  display: block;
-  width: 100%;
-  margin: 0;
-  padding: 0;
-  border: none;
-  border-radius: 0;
-  background: none;
-  color: #9a9a96;
-  text-decoration: none;
-}
 .answer-visual { margin-top: 16px; }
 .answer-visual .sheet { font-variant-numeric: tabular-nums; }
 .convo .evidence { margin-top: 16px; }

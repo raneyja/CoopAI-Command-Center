@@ -44,15 +44,6 @@ export function AnswerCard({ answer, base, bare = false, conversation = false }:
             <RecordTable rows={answer.evidence} />
           </details>
         ) : null}
-        {!bare && answer.followups.length > 0 ? (
-          <div className="followups">
-            {answer.followups.map((line) => (
-              <Link key={line} href={`${base}?q=${encodeURIComponent(line)}`}>
-                {line}
-              </Link>
-            ))}
-          </div>
-        ) : null}
       </div>
     </div>
   );

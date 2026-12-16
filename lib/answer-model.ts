@@ -8,7 +8,7 @@ A part sets a place, trade, company, or project only when that part's own words 
 
 A part that asks to see records uses list. A part with no data source here uses missing.`;
 
-export const WRITE_PROMPT = `Write the answer from the tool results only. Return JSON with lead, rest, callout, gaps, and followups. lead is one sentence with the finding. rest is another finding sentence or empty. gaps is one plain sentence for each part that has no data. callout names one record from the results or is empty. followups has two or three next questions that name a place, trade, company, project, or record from the results. Every number must appear in the results. Do not use these words: catalog, lookup, partial, register, field, publication, not established.`;
+export const WRITE_PROMPT = `Write the answer from the tool results only. Return JSON with lead, rest, callout, and gaps. lead is one sentence with the finding. rest is another finding sentence or empty. gaps is one plain sentence for each part that has no data. callout names one record from the results or is empty. Every number must appear in the results. Do not use these words: catalog, lookup, partial, register, field, publication, not established.`;
 
 export async function answerFor(projects: Project[], question: string): Promise<Answer> {
   if (!process.env.OPENAI_API_KEY) {
@@ -26,14 +26,13 @@ export async function answerFor(projects: Project[], question: string): Promise<
   const rest = sentenceOk(drafted.rest, allowed) ? drafted.rest : local.rest;
   const callout = sentenceOk(drafted.callout, allowed) ? drafted.callout : local.callout;
   const gaps = drafted.gaps.filter((gap) => sentenceOk(gap, allowed));
-  const followups = drafted.followups.filter((line) => sentenceOk(line, allowed)).slice(0, 3);
   return {
     ...local,
     lead,
     rest,
     callout,
     gaps: gaps.length ? gaps : local.gaps,
-    followups: followups.length ? followups : local.followups,
+    followups: [],
   };
 }
 
@@ -97,7 +96,6 @@ function parseWrite(text: string | null) {
     rest: typeof body.rest === "string" ? body.rest : "",
     callout: typeof body.callout === "string" ? body.callout : "",
     gaps: strings(body.gaps),
-    followups: strings(body.followups),
   };
 }
 

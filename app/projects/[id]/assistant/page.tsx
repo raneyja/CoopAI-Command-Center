@@ -1,8 +1,6 @@
-import Link from "next/link";
 import { AnswerCard } from "@/components/AnswerCard";
 import { Composer } from "@/components/Composer";
 import { first } from "@/components/Notice";
-import { suggestions } from "@/lib/answer";
 import { answerFor } from "@/lib/answer-model";
 import { longDate } from "@/lib/import";
 import { openProject } from "@/lib/project-page";
@@ -21,7 +19,6 @@ export default async function AssistantPage({
   const { project, role } = opened;
   const question = first(query.q) ?? "";
   const answer = question ? await answerFor([project], question) : null;
-  const ideas = suggestions([project]);
   const sources = project.datasets.flatMap((dataset) => {
     const current = dataset.versions.find((version) => version.current);
     return current ? [`${dataset.name} · ${longDate(current.exportDate)}`] : [];
@@ -38,15 +35,6 @@ export default async function AssistantPage({
       {!question ? (
         <div className="talk-column talk-above">
           <p className="quiet-line">{sources.length > 0 ? sources.join(" · ") : "Import a file to ask about it."}</p>
-          {ideas.length > 0 ? (
-            <div className="followups">
-              {ideas.map((line) => (
-                <Link key={line} href={`/projects/${project.id}/assistant?q=${encodeURIComponent(line)}`}>
-                  {line}
-                </Link>
-              ))}
-            </div>
-          ) : null}
         </div>
       ) : null}
       <Composer
