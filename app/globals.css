@@ -503,6 +503,29 @@ fieldset.entry legend { font-size: 13px; color: var(--muted); }
 .convo .lead strong { font-family: inherit; font-size: 1em; font-weight: 700; }
 .convo .answer-more { display: block; margin: 16px 0 0; }
 .quiet-line { margin: 8px 0 0; font-size: 13px; font-weight: 400; line-height: 1.45; color: #9a9a96; }
+.source-block { margin: 0 0 16px; }
+.source-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: #9a9a96;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.45;
+  text-align: left;
+  cursor: pointer;
+}
+p.source-line { display: block; cursor: default; }
+.convo .source-block, .convo p.source-line { margin: 0 0 16px; }
+.chevron { flex: none; }
+.chevron.open { transform: rotate(180deg); }
+.source-block .sheet { margin-top: 10px; }
 .answer-visual { margin-top: 16px; }
 .answer-visual .sheet { font-variant-numeric: tabular-nums; }
 .convo .evidence { margin-top: 16px; }

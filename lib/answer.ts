@@ -52,6 +52,7 @@ export type Answer = {
   rest: string;
   scopes: string[];
   asOf: string;
+  sourceLine: string;
   visual: "none" | "list" | "rank" | "line";
   cardTitle: string;
   list: ListRow[];
@@ -90,6 +91,7 @@ type Fact = {
 type PartResult = {
   plan: Plan;
   facts: Fact[];
+  files: { name: string; asOf: string }[];
   aside: string;
   points: { date: string; count: number }[];
   rank: RankRow[];
@@ -159,10 +161,11 @@ function compose(question: string, results: PartResult[]): Answer {
     rest: [leads.slice(1).join(" "), rests.join(" ")].filter(Boolean).join(" "),
     scopes: [...new Set(answered.map(scopeLine).filter(Boolean))],
     asOf: asOfLine(answered),
+    sourceLine: visual === "list" ? "" : fileLine(answered),
     visual,
     cardTitle: primary ? cardTitle(primary) : "",
     list: shown,
-    evidence: visual === "none" ? rows.slice(0, 10) : [],
+    evidence: visual === "list" ? [] : rows,
     more: visual === "list" ? Math.max(0, rows.length - shown.length) : 0,
     rank,
     line: visual === "line" && primary ? primary.points : [],
@@ -224,6 +227,24 @@ function scopeLine(result: PartResult) {
   return bits.join(" · ");
 }
 
+function fileLine(results: PartResult[]) {
+  const files = new Map<string, Set<string>>();
+  for (const result of results) {
+    if (result.plan.ask === "missing") continue;
+    for (const file of result.files) {
+      const dates = files.get(file.name) ?? new Set<string>();
+      if (file.asOf) dates.add(file.asOf);
+      files.set(file.name, dates);
+    }
+  }
+  const names = [...files.keys()];
+  if (names.length === 0) return "";
+  const dates = [...new Set([...files.values()].flatMap((set) => [...set]))];
+  if (dates.length > 1) return `${names.join(" · ")} · Each row uses its own export date`;
+  if (dates.length === 1) return `${names.join(" · ")} · ${longDate(dates[0])}`;
+  return names.join(" · ");
+}
+
 function asOfLine(results: PartResult[]) {
   const dates = [...new Set(results.flatMap((result) => result.facts.map((fact) => fact.asOf)).filter(Boolean))].sort();
   if (dates.length === 1) return longDate(dates[0]);
@@ -251,15 +272,35 @@ function calloutFor(facts: Fact[]) {
 }
 
 function run(projects: Project[], plan: Plan): PartResult {
-  if (plan.ask === "missing") return { plan, facts: [], aside: "", points: [], rank: [] };
+  if (plan.ask === "missing") return { plan, facts: [], files: [], aside: "", points: [], rank: [] };
+  const files = filesUsed(projects, plan);
   if (plan.ask === "trend") {
     const points = trendPoints(projects, plan);
     const facts = filterFacts(currentFacts(projects), plan);
-    return { plan, facts, aside: aside(projects, plan, facts), points, rank: [] };
+    return { plan, facts, files, aside: aside(projects, plan, facts), points, rank: [] };
   }
   const facts = filterFacts(currentFacts(projects), plan);
   const rank = plan.ask === "group" ? rankRows(projects, plan, facts) : [];
-  return { plan, facts, aside: aside(projects, plan, facts), points: [], rank };
+  return { plan, facts, files, aside: aside(projects, plan, facts), points: [], rank };
+}
+
+function filesUsed(projects: Project[], plan: Plan) {
+  const files: { name: string; asOf: string }[] = [];
+  for (const project of projects) {
+    for (const dataset of project.datasets) {
+      const version = dataset.versions.find((item) => item.current);
+      if (!version) continue;
+      if (!presetMatches(dataset.preset, plan.source)) continue;
+      files.push({ name: dataset.name || sourceLabel(plan.source), asOf: version.exportDate });
+    }
+  }
+  return files;
+}
+
+function presetMatches(preset: PresetId | "", source: Plan["source"]) {
+  if (!source) return true;
+  if (source === "issues") return preset === "acc-issues" || preset === "cxalloy-issues";
+  return preset === source;
 }
 
 function aside(projects: Project[], plan: Plan, matched: Fact[]) {
