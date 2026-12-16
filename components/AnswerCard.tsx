@@ -8,7 +8,7 @@ export function AnswerCard({ answer, base, bare = false, conversation = false }:
     <div className={conversation ? "thread convo" : "thread"}>
       {bare ? null : <p className="bubble">{answer.question}</p>}
       <div className="answer-body">
-        {answer.lead ? <p className="lead">{answer.lead}</p> : null}
+        {answer.lead ? <p className="lead">{conversation ? <Finding text={answer.lead} /> : answer.lead}</p> : null}
         {conversation && quiet ? <p className="quiet-line">{quiet}</p> : null}
         {answer.rest ? <p className="answer-more">{answer.rest}</p> : null}
         {conversation ? null : (
@@ -55,6 +55,18 @@ export function AnswerCard({ answer, base, bare = false, conversation = false }:
         ) : null}
       </div>
     </div>
+  );
+}
+
+function Finding({ text }: { text: string }) {
+  const match = text.match(/^(.*?)(\d[\d,]*)(.*)$/);
+  if (!match) return text;
+  return (
+    <>
+      {match[1]}
+      <strong>{match[2]}</strong>
+      {match[3]}
+    </>
   );
 }
 

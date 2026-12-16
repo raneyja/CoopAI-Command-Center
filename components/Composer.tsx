@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { askQuestion } from "@/app/ask-actions";
 import { SaveChart } from "@/components/SaveChart";
 import type { Dashboard } from "@/lib/types";
@@ -24,6 +24,12 @@ export function Composer({
 }) {
   const [text, setText] = useState("");
   const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    const scroll = document.querySelector(".talk-scroll");
+    if (scroll instanceof HTMLElement) scroll.scrollTop = scroll.scrollHeight;
+  }, [open]);
 
   function grow(area: HTMLTextAreaElement) {
     area.style.height = "auto";

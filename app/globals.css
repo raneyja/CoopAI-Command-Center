@@ -492,22 +492,37 @@ fieldset.entry legend { font-size: 13px; color: var(--muted); }
   line-height: 1.5;
 }
 .convo .answer-body { margin-top: 28px; }
-.convo .lead {
+.convo .lead,
+.convo .answer-more,
+.convo .followups a,
+.convo .evidence summary {
   font-size: 16px;
-  font-weight: 650;
+  font-weight: 400;
   line-height: 1.5;
   letter-spacing: 0;
   color: #ececec;
 }
-.convo .answer-more { margin: 16px 0 0; font-size: 16px; font-weight: 400; line-height: 1.6; color: #ececec; }
-.quiet-line { margin: 8px 0 0; font-size: 13px; line-height: 1.45; color: #9a9a96; }
-.talk .followups, .ask-card .followups { margin-top: 12px; }
-.talk .followups a, .ask-card .followups a, .convo .followups a {
-  font-size: 13px;
-  color: #c9c9c4;
-  border: 1px solid #2e2e2e;
-  border-radius: 999px;
-  padding: 6px 12px;
+.convo .lead { margin: 0; }
+.convo .lead strong { font-weight: 700; }
+.convo .answer-more { display: block; margin: 16px 0 0; }
+.quiet-line { margin: 8px 0 0; font-size: 13px; font-weight: 400; line-height: 1.45; color: #9a9a96; }
+.convo .followups {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  margin-top: 16px;
+}
+.convo .followups a {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: none;
+  color: #9a9a96;
+  text-decoration: none;
 }
 .answer-visual { margin-top: 16px; }
 .answer-visual .sheet { font-variant-numeric: tabular-nums; }
@@ -567,10 +582,36 @@ fieldset.entry legend { font-size: 13px; color: var(--muted); }
   cursor: pointer;
 }
 .ask-send:disabled { background: #3a3a3a; color: #8d8d89; cursor: default; }
-.talk-dock .save-chart, .composer-fit .save-chart { margin: 0 0 12px; }
+.save-plain { margin: 0 0 12px; padding: 0; background: none; border: none; }
+.save-plain .entry { margin-top: 12px; }
+.save-plain .entry:first-of-type { margin-top: 0; }
+.save-plain .entry span { font-size: 13px; font-weight: 400; color: #9a9a96; }
+.save-plain input,
+.save-plain select {
+  background-color: #2f2f2f;
+  border: none;
+  border-radius: 12px;
+  color: #ececec;
+  font-size: 16px;
+  font-weight: 400;
+}
+.save-plain .save-field { display: flex; align-items: center; gap: 12px; }
+.save-plain .save-field input { flex: 1; min-width: 0; }
+.save-plain .save-word {
+  flex: none;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: #c9c9c4;
+  font-size: 14px;
+  font-weight: 400;
+  cursor: pointer;
+}
+.save-plain .hint { margin: 10px 0 0; font-size: 13px; font-weight: 400; color: #9a9a96; }
 
 @media (max-width: 800px) {
   .talk-column { width: calc(100% - 32px); }
   .composer-word { display: none; }
-  .talk-dock .save-chart .entry, .composer-fit .save-chart .entry { display: flex; }
+  .save-plain .entry { display: flex; }
 }
