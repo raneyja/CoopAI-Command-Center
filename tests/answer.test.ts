@@ -78,6 +78,19 @@ test("a hand-written plan counts open punch, and a missing part stays beside tha
 
   const east = answerFromPlans([project], "Open punch sitting in East", [plan("Open punch sitting in East", { ask: "count", meaning: "open", source: "procore-punch", place: "East" })]);
   assert.equal(east.lead, "2 punch items are open in East.");
+  assert.equal(east.scopes.some((scope) => scope.includes("East")), true);
+
+  const stray = answerFromPlans([project], "How many punch items are open?", [plan("How many punch items are open?", { ask: "count", meaning: "open", source: "procore-punch", place: "East" })]);
+  assert.equal(stray.lead, "3 punch items are open.");
+  assert.equal(stray.scopes.some((scope) => scope.includes("East")), false);
+
+  const split = answerFromPlans([project], "Open punch in East, and every punch item", [
+    plan("Open punch in East", { ask: "count", meaning: "open", source: "procore-punch", place: "East" }),
+    plan("every punch item", { ask: "count", meaning: "any", source: "procore-punch", place: "East" }),
+  ]);
+  assert.equal(split.lead, "2 punch items are open in East.");
+  assert.match(split.rest, /4 punch items are in the current file/);
+  assert.equal(split.scopes.filter((scope) => scope.includes("East")).length, 1);
 
   const jobs = answerFromPlans(visible, "Which job is carrying the most open punch", [plan("Which job is carrying the most open punch", { ask: "group", meaning: "open", source: "procore-punch", groupBy: "project" })]);
   assert.equal(jobs.lead, "East Job has the most, with 3 punch items open.");
