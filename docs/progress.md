@@ -14,8 +14,8 @@ Update this file when a step changes. In the status note to the founder, show th
 | 3. Import | Procore RFIs, Procore punch, ACC issues, CxAlloy issues | Done |
 | 4. Answers | Answer card and evidence | Done |
 | 4. Answers | Fresh wordings checked, including one two-part question | Done |
-| 5. Dashboards | Dashboard library and save from an answer | Not started |
-| 5. Dashboards | Portfolio comparison | Not started |
+| 5. Dashboards | Dashboard library and save from an answer | Done |
+| 5. Dashboards | Portfolio comparison | Done |
 
 Later, not in this build: live API pulls, Doxel, P6, and Touchplan.
 

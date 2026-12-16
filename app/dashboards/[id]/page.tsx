@@ -1,0 +1,46 @@
+import { notFound } from "next/navigation";
+import { DashboardBoard } from "@/components/DashboardBoard";
+import { first, Notice } from "@/components/Notice";
+import { Shell } from "@/components/Shell";
+import { answerFor } from "@/lib/answer-model";
+import { findMember } from "@/lib/members";
+import { portfolioDashboards } from "@/lib/store";
+import { visibleProjects } from "@/lib/project-page";
+
+export default async function PortfolioDashboardPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const { id } = await params;
+  const query = await searchParams;
+  const { viewer, projects } = await visibleProjects();
+  if (!viewer) {
+    return (
+      <Shell viewerName="" projects={[]}>
+        <h1>Sign in to open dashboards.</h1>
+      </Shell>
+    );
+  }
+  const dashboard = portfolioDashboards(viewer.stage).find((item) => item.id === id);
+  if (!dashboard) notFound();
+  const charts = await Promise.all(
+    dashboard.charts.map(async (chart) => ({
+      id: chart.id,
+      title: chart.title,
+      answer: await answerFor(projects, chart.question),
+    })),
+  );
+  const canSave = projects.some((project) => {
+    const member = findMember(project.members, viewer);
+    return member && member.role !== "viewer";
+  });
+  return (
+    <Shell viewerName={viewer.name} projects={projects.map((project) => ({ id: project.id, name: project.name }))}>
+      <Notice n={first(query.n)} name={first(query.name)} child={first(query.child)} parent={first(query.parent)} structure={first(query.structure)} />
+      <DashboardBoard projectId="" dashboard={dashboard} charts={charts} canSave={canSave} base="/" library="/dashboards" />
+    </Shell>
+  );
+}

@@ -18,6 +18,7 @@ import { DEFAULT_TIME_ZONE, isTimeZone, structureById } from "./setup";
 import type {
   ColumnChoice,
   Created,
+  Dashboard,
   DataStage,
   Fail,
   ImportDraft,
@@ -27,7 +28,7 @@ import type {
   Rank,
 } from "./types";
 
-type StoreFile = { projects: Project[]; questions?: string[] };
+type StoreFile = { projects: Project[]; questions?: string[]; dashboards?: Dashboard[] };
 
 export function listProjects(stage: DataStage, person: Person) {
   return read(stage)
@@ -117,6 +118,7 @@ export function createProjectRecord(
       trades,
       companies,
       questions: [],
+      dashboards: [],
     });
     return { ok: true, id };
   });
@@ -498,6 +500,104 @@ export function matchCurrentPlaces(
   });
 }
 
+export function portfolioDashboards(stage: DataStage) {
+  return read(stage).dashboards ?? [];
+}
+
+export function createDashboard(stage: DataStage, person: Person, projectId: string, name: string): Created | Fail {
+  const named = cleanName(name);
+  if (!named) return { ok: false, code: "need-dashboard-name" };
+  if (named.length > 80) return { ok: false, code: "short-name" };
+  return update(stage, (store) => {
+    const gate = builder(store, person, projectId);
+    if (!gate.ok) return gate;
+    const list = boards(store, projectId);
+    if (!list) return { ok: false, code: "missing-project" };
+    if (list.some((item) => item.name.toLowerCase() === named.toLowerCase())) return { ok: false, code: "dup-dashboard" };
+    if (list.length >= 30) return { ok: false, code: "too-many-dashboards" };
+    const id = crypto.randomUUID();
+    list.push({ id, name: named, owner: displayName(person).slice(0, 80), charts: [] });
+    return { ok: true, id };
+  });
+}
+
+export function saveChart(
+  stage: DataStage,
+  person: Person,
+  projectId: string,
+  dashboardId: string,
+  input: { title: string; question: string },
+): Ok | Fail {
+  const title = cleanName(input.title);
+  const question = input.question.replace(/\s+/g, " ").trim().slice(0, 240);
+  if (!title) return { ok: false, code: "need-chart" };
+  if (!question) return { ok: false, code: "need-chart" };
+  return update(stage, (store) => {
+    const gate = builder(store, person, projectId);
+    if (!gate.ok) return gate;
+    const dashboard = boards(store, projectId)?.find((item) => item.id === dashboardId);
+    if (!dashboard) return { ok: false, code: "missing-dashboard" };
+    if (dashboard.charts.length >= 12) return { ok: false, code: "too-many-charts" };
+    dashboard.charts.push({ id: crypto.randomUUID(), title: title.slice(0, 80), question });
+    return { ok: true };
+  });
+}
+
+export function removeChart(stage: DataStage, person: Person, projectId: string, dashboardId: string, chartId: string): Ok | Fail {
+  return update(stage, (store) => {
+    const gate = builder(store, person, projectId);
+    if (!gate.ok) return gate;
+    const dashboard = boards(store, projectId)?.find((item) => item.id === dashboardId);
+    if (!dashboard) return { ok: false, code: "missing-dashboard" };
+    dashboard.charts = dashboard.charts.filter((chart) => chart.id !== chartId);
+    return { ok: true };
+  });
+}
+
+export function removeDashboard(stage: DataStage, person: Person, projectId: string, dashboardId: string): Ok | Fail {
+  return update(stage, (store) => {
+    const gate = builder(store, person, projectId);
+    if (!gate.ok) return gate;
+    const list = boards(store, projectId);
+    if (!list) return { ok: false, code: "missing-project" };
+    const before = list.length;
+    const next = list.filter((item) => item.id !== dashboardId);
+    if (next.length === before) return { ok: false, code: "missing-dashboard" };
+    if (projectId) {
+      const project = store.projects.find((item) => item.id === projectId);
+      if (project) project.dashboards = next;
+    } else store.dashboards = next;
+    return { ok: true };
+  });
+}
+
+function boards(store: StoreFile, projectId: string): Dashboard[] | null {
+  if (!projectId) {
+    if (!store.dashboards) store.dashboards = [];
+    return store.dashboards;
+  }
+  const project = store.projects.find((item) => item.id === projectId);
+  if (!project) return null;
+  if (!project.dashboards) project.dashboards = [];
+  return project.dashboards;
+}
+
+function builder(store: StoreFile, person: Person, projectId: string): Ok | Fail {
+  if (!projectId) {
+    const allowed = store.projects.some((project) => {
+      const member = findMember(project.members, person);
+      return member && member.role !== "viewer";
+    });
+    return allowed ? { ok: true } : { ok: false, code: "dashboard-role" };
+  }
+  const project = store.projects.find((item) => item.id === projectId);
+  if (!project) return { ok: false, code: "missing-project" };
+  const member = findMember(project.members, person);
+  if (!member) return { ok: false, code: "missing-project" };
+  if (member.role === "viewer") return { ok: false, code: "dashboard-role" };
+  return { ok: true };
+}
+
 export function cancelImport(stage: DataStage, person: Person, projectId: string): Ok | Fail {
   return update(stage, (store) => {
     const project = store.projects.find((item) => item.id === projectId);
@@ -515,10 +615,12 @@ function read(stage: DataStage): StoreFile {
   const parsed = JSON.parse(readFileSync(file, "utf8")) as StoreFile;
   if (!parsed || !Array.isArray(parsed.projects)) return { projects: [] };
   if (!Array.isArray(parsed.questions)) parsed.questions = [];
+  if (!Array.isArray(parsed.dashboards)) parsed.dashboards = [];
   for (const project of parsed.projects) {
     if (!Array.isArray(project.members)) project.members = [];
     if (!Array.isArray(project.questions)) project.questions = [];
     if (!Array.isArray(project.datasets)) project.datasets = [];
+    if (!Array.isArray(project.dashboards)) project.dashboards = [];
     for (const dataset of project.datasets) {
       if (!Array.isArray(dataset.rejections)) dataset.rejections = [];
       if (!dataset.preset) dataset.preset = "";

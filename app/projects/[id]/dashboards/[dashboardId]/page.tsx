@@ -1,0 +1,41 @@
+import { notFound } from "next/navigation";
+import { DashboardBoard } from "@/components/DashboardBoard";
+import { first, Notice } from "@/components/Notice";
+import { answerFor } from "@/lib/answer-model";
+import { openProject } from "@/lib/project-page";
+
+export default async function DashboardPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string; dashboardId: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const { id, dashboardId } = await params;
+  const query = await searchParams;
+  const opened = await openProject(id);
+  if (!opened) return null;
+  const { project, role } = opened;
+  const dashboard = project.dashboards.find((item) => item.id === dashboardId);
+  if (!dashboard) notFound();
+  const charts = await Promise.all(
+    dashboard.charts.map(async (chart) => ({
+      id: chart.id,
+      title: chart.title,
+      answer: await answerFor([project], chart.question),
+    })),
+  );
+  return (
+    <>
+      <Notice n={first(query.n)} name={first(query.name)} child={first(query.child)} parent={first(query.parent)} structure={first(query.structure)} />
+      <DashboardBoard
+        projectId={project.id}
+        dashboard={dashboard}
+        charts={charts}
+        canSave={role === "admin" || role === "member"}
+        base={`/projects/${project.id}/assistant`}
+        library={`/projects/${project.id}/dashboards`}
+      />
+    </>
+  );
+}

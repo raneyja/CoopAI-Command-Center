@@ -38,6 +38,11 @@ export function Shell({
           <Link className={path === "/" ? "nav-link active" : "nav-link"} href="/">
             Portfolio
           </Link>
+          {project ? null : (
+            <Link className={path.startsWith("/dashboards") ? "nav-link active" : "nav-link"} href="/dashboards">
+              Dashboards
+            </Link>
+          )}
           {project ? (
             <>
               <div className="nav-label">Project</div>
@@ -127,6 +132,7 @@ function crumbFor(projectName: string, path: string) {
   if (path.includes("/sources/import")) return `${projectName} / Sources / Import file`;
   if (path.includes("/history")) return `${projectName} / Sources / History`;
   if (path.includes("/quality")) return `${projectName} / Sources / Quality`;
+  if (path.includes("/dashboards/")) return `${projectName} / Dashboards`;
   if (path.includes("/evidence")) return `${projectName} / Record`;
   return `${projectName} / ${sectionName(path)}`;
 }

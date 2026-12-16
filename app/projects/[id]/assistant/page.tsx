@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { askQuestion } from "@/app/ask-actions";
 import { AnswerCard } from "@/components/AnswerCard";
+import { SaveChart } from "@/components/SaveChart";
 import { first } from "@/components/Notice";
 import { suggestions } from "@/lib/answer";
 import { answerFor } from "@/lib/answer-model";
@@ -18,7 +19,7 @@ export default async function AssistantPage({
   const query = await searchParams;
   const opened = await openProject(id);
   if (!opened) return null;
-  const { project } = opened;
+  const { project, role } = opened;
   const question = first(query.q);
   const answer = question ? await answerFor([project], question) : null;
   const ideas = suggestions([project]);
@@ -40,6 +41,9 @@ export default async function AssistantPage({
       </form>
       {sources.length > 0 ? <p className="hint">{sources.join(" · ")}</p> : <p>Import a file to ask about it.</p>}
       {answer ? <AnswerCard answer={answer} base={`/projects/${project.id}/assistant`} /> : null}
+      {answer && question && (role === "admin" || role === "member") ? (
+        <SaveChart projectId={project.id} question={question} dashboards={project.dashboards} />
+      ) : null}
       {!answer && ideas.length > 0 ? (
         <div className="followups">
           {ideas.map((line) => (

@@ -1,0 +1,86 @@
+import assert from "node:assert/strict";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { buildAnswer } from "../lib/answer";
+import { columnsFor } from "../lib/import";
+import type { ImportDraft, Person } from "../lib/types";
+
+const dir = mkdtempSync(path.join(tmpdir(), "coopai-dash-"));
+process.env.COOPAI_STORE = path.join(dir, "store.json");
+
+const ada: Person = { sub: "user:ada", email: "ada@example.com", name: "Ada" };
+const sam: Person = { sub: "user:sam", email: "sam@example.com", name: "Sam" };
+
+function punch(rows: string[][], date: string): ImportDraft {
+  const headers = ["Item #", "Title", "Status"];
+  return {
+    datasetName: "Procore punch",
+    preset: "procore-punch",
+    fileName: `punch_${date}.csv`,
+    sheetName: "CSV",
+    exportDate: date,
+    dateOrder: "mdy",
+    headers,
+    rows,
+    columns: columnsFor(headers, null, "procore-punch"),
+    valuesConfirmed: false,
+    places: [],
+    statuses: [],
+    trades: [],
+    companies: [],
+  };
+}
+
+test("a saved chart uses the current file, and a viewer cannot save one", async () => {
+  const store = await import("../lib/store");
+  const created = store.createProjectRecord("production", { name: "East Job", structureId: "hall", copyFromId: "", person: ada });
+  assert.equal(created.ok, true);
+  if (!created.ok) return;
+  store.inviteMemberRecord("production", ada, created.id, { name: "Sam", email: sam.email, role: "viewer" });
+  const first = punch([["1", "Door", "Work Required"], ["2", "Paint", "Closed"]], "2026-12-01");
+  assert.equal(store.beginImport("production", ada, created.id, first).ok, true);
+  assert.equal(store.acceptImport("production", ada, created.id).ok, true);
+  const board = store.createDashboard("production", ada, created.id, "Weekly");
+  assert.equal(board.ok, true);
+  if (!board.ok) return;
+  const question = "how many punch items are still open?";
+  assert.equal(store.saveChart("production", ada, created.id, board.id, { title: "Open punch", question }).ok, true);
+  assert.equal(store.saveChart("production", sam, created.id, board.id, { title: "Open punch", question }).ok, false);
+
+  const before = store.projectFor("production", created.id, ada);
+  assert.equal(buildAnswer(before ? [before] : [], question).lead, "1 punch item is open.");
+
+  const second = punch([["1", "Door", "Work Required"], ["3", "Glass", "Initiated"]], "2026-12-15");
+  assert.equal(store.beginImport("production", ada, created.id, second).ok, true);
+  assert.equal(store.acceptImport("production", ada, created.id).ok, true);
+  const after = store.projectFor("production", created.id, ada);
+  const saved = after?.dashboards[0]?.charts[0];
+  assert.equal(saved?.question, question);
+  assert.equal(buildAnswer(after ? [after] : [], saved?.question ?? "").lead, "2 punch items are open.");
+  assert.equal(after?.dashboards[0]?.charts.length, 1);
+});
+
+test("a portfolio chart ranks only the projects this person can open", async () => {
+  const store = await import("../lib/store");
+  const adaProjects = store.listProjects("production", ada);
+  const hidden = store.createProjectRecord("production", { name: "Hidden Job", structureId: "hall", copyFromId: "", person: sam });
+  assert.equal(hidden.ok, true);
+  if (!hidden.ok) return;
+  const file = punch([["9", "Secret", "Work Required"]], "2026-12-15");
+  assert.equal(store.beginImport("production", sam, hidden.id, file).ok, true);
+  assert.equal(store.acceptImport("production", sam, hidden.id).ok, true);
+  const board = store.createDashboard("production", ada, "", "Portfolio");
+  assert.equal(board.ok, true);
+  if (!board.ok) return;
+  const question = "which project has the most open items?";
+  assert.equal(store.saveChart("production", ada, "", board.id, { title: "Open by project", question }).ok, true);
+  const visible = store.listProjects("production", ada);
+  assert.equal(visible.some((project) => project.name === "Hidden Job"), false);
+  const answer = buildAnswer(visible, question);
+  assert.match(answer.lead, /East Job has the most/);
+  assert.equal(answer.lead.includes("Hidden"), false);
+  assert.equal(adaProjects.length > 0, true);
+  assert.equal(store.portfolioDashboards("production").some((item) => item.name === "Portfolio"), true);
+});

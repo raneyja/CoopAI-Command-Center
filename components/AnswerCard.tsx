@@ -1,10 +1,10 @@
 import Link from "next/link";
 import type { Answer, ListRow, RankRow } from "@/lib/answer";
 
-export function AnswerCard({ answer, base }: { answer: Answer; base: string }) {
+export function AnswerCard({ answer, base, bare = false }: { answer: Answer; base: string; bare?: boolean }) {
   return (
     <div className="thread">
-      <p className="bubble">{answer.question}</p>
+      {bare ? null : <p className="bubble">{answer.question}</p>}
       {answer.lead ? <p className="lead">{answer.lead}</p> : null}
       {answer.rest ? <p>{answer.rest}</p> : null}
       {answer.scopes.map((scope) => (
@@ -36,7 +36,7 @@ export function AnswerCard({ answer, base }: { answer: Answer; base: string }) {
           <RecordTable rows={answer.evidence} />
         </details>
       ) : null}
-      {answer.followups.length > 0 ? (
+      {!bare && answer.followups.length > 0 ? (
         <div className="followups">
           {answer.followups.map((line) => (
             <Link key={line} href={`${base}?q=${encodeURIComponent(line)}`}>
