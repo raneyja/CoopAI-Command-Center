@@ -1,50 +1,59 @@
 import Link from "next/link";
 import type { Answer, ListRow, RankRow } from "@/lib/answer";
 
-export function AnswerCard({ answer, base, bare = false }: { answer: Answer; base: string; bare?: boolean }) {
+export function AnswerCard({ answer, base, bare = false, conversation = false }: { answer: Answer; base: string; bare?: boolean; conversation?: boolean }) {
+  const date = answer.asOf ? (answer.asOf.startsWith("Each") ? answer.asOf : `As of ${answer.asOf}`) : "";
+  const quiet = [...answer.scopes, date].filter(Boolean).join(" · ");
   return (
-    <div className="thread">
+    <div className={conversation ? "thread convo" : "thread"}>
       {bare ? null : <p className="bubble">{answer.question}</p>}
-      {answer.lead ? <p className="lead">{answer.lead}</p> : null}
-      {answer.rest ? <p>{answer.rest}</p> : null}
-      {answer.scopes.map((scope) => (
-        <p className="hint" key={scope}>
-          {scope}
-        </p>
-      ))}
-      {answer.visual !== "none" ? (
-        <section className="card answer-card">
-          <div className="answer-head">
-            <h2>{answer.cardTitle}</h2>
-            {answer.asOf ? <span>{answer.asOf.startsWith("Each") ? answer.asOf : `As of ${answer.asOf}`}</span> : null}
+      <div className="answer-body">
+        {answer.lead ? <p className="lead">{answer.lead}</p> : null}
+        {conversation && quiet ? <p className="quiet-line">{quiet}</p> : null}
+        {answer.rest ? <p className="answer-more">{answer.rest}</p> : null}
+        {conversation ? null : (
+          answer.scopes.map((scope) => (
+            <p className="hint" key={scope}>
+              {scope}
+            </p>
+          ))
+        )}
+        {answer.visual !== "none" ? (
+          <section className={conversation ? "answer-visual" : "card answer-card"}>
+            <div className="answer-head">
+              <h2>{answer.cardTitle}</h2>
+              {!conversation && answer.asOf ? <span>{date}</span> : null}
+            </div>
+            {answer.visual === "list" ? <RecordTable rows={answer.list} /> : null}
+            {answer.visual === "rank" ? <RankTable rows={answer.rank} base={base} /> : null}
+            {answer.visual === "line" ? <LineChart points={answer.line} /> : null}
+            {answer.more > 0 ? <p className="hint">and {answer.more} more</p> : null}
+          </section>
+        ) : !conversation && answer.asOf ? (
+          <p className="hint">{date}</p>
+        ) : null}
+        {answer.callout ? <p className={conversation ? "answer-more" : "callout"}>{answer.callout}</p> : null}
+        {answer.gaps.map((gap) => (
+          <p className={conversation ? "answer-more" : undefined} key={gap}>
+            {gap}
+          </p>
+        ))}
+        {answer.evidence.length > 0 ? (
+          <details className={conversation ? "evidence" : "card evidence"}>
+            <summary>Records behind this</summary>
+            <RecordTable rows={answer.evidence} />
+          </details>
+        ) : null}
+        {!bare && answer.followups.length > 0 ? (
+          <div className="followups">
+            {answer.followups.map((line) => (
+              <Link key={line} href={`${base}?q=${encodeURIComponent(line)}`}>
+                {line}
+              </Link>
+            ))}
           </div>
-          {answer.visual === "list" ? <RecordTable rows={answer.list} /> : null}
-          {answer.visual === "rank" ? <RankTable rows={answer.rank} base={base} /> : null}
-          {answer.visual === "line" ? <LineChart points={answer.line} /> : null}
-          {answer.more > 0 ? <p className="hint">and {answer.more} more</p> : null}
-        </section>
-      ) : answer.asOf ? (
-        <p className="hint">As of {answer.asOf}</p>
-      ) : null}
-      {answer.callout ? <p className="callout">{answer.callout}</p> : null}
-      {answer.gaps.map((gap) => (
-        <p key={gap}>{gap}</p>
-      ))}
-      {answer.evidence.length > 0 ? (
-        <details className="card evidence">
-          <summary>Records behind this</summary>
-          <RecordTable rows={answer.evidence} />
-        </details>
-      ) : null}
-      {!bare && answer.followups.length > 0 ? (
-        <div className="followups">
-          {answer.followups.map((line) => (
-            <Link key={line} href={`${base}?q=${encodeURIComponent(line)}`}>
-              {line}
-            </Link>
-          ))}
-        </div>
-      ) : null}
+        ) : null}
+      </div>
     </div>
   );
 }
