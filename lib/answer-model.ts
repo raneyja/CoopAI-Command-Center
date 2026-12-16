@@ -1,4 +1,4 @@
-import { alignScope, answerFromPlans, buildAnswer, sentenceOk, type Answer, type Plan, type PlanAsk } from "./answer";
+import { answerFromPlans, sentenceOk, type Answer, type Plan, type PlanAsk } from "./answer";
 import type { Meaning, Project } from "./types";
 import { PRESET_IDS } from "./types";
 
@@ -11,14 +11,12 @@ A part that asks to see records uses list. A part with no data source here uses 
 export const WRITE_PROMPT = `Write the answer from the tool results only. Return JSON with lead, rest, callout, gaps, and followups. lead is one sentence with the finding. rest is another finding sentence or empty. gaps is one plain sentence for each part that has no data. callout names one record from the results or is empty. followups has two or three next questions that name a place, trade, company, project, or record from the results. Every number must appear in the results. Do not use these words: catalog, lookup, partial, register, field, publication, not established.`;
 
 export async function answerFor(projects: Project[], question: string): Promise<Answer> {
-  if (!process.env.OPENAI_API_KEY) return buildAnswer(projects, question);
+  if (!process.env.OPENAI_API_KEY) {
+    return { ...quiet(question), lead: "Answers need a model connected. Import and dashboards still work." };
+  }
   const planned = await modelPlans(question, notes(projects));
   if (!planned) {
-    return {
-      ...buildAnswer(projects, ""),
-      question,
-      lead: "That question did not come back in a form that can be checked.",
-    };
+    return { ...quiet(question), lead: "That question did not come back in a form that can be checked." };
   }
   const local = answerFromPlans(projects, question, planned);
   const drafted = await modelWrite(question, JSON.stringify(compact(local)));
@@ -68,10 +66,9 @@ function notes(projects: Project[]) {
 async function modelPlans(question: string, context: string) {
   const first = await complete(PLAN_PROMPT, `Project notes:\n${context}\n\nQuestion: ${question}`);
   const parsed = parsePlans(first);
-  if (parsed) return parsed.map((plan) => alignScope(question, plan));
+  if (parsed) return parsed;
   const second = await complete(PLAN_PROMPT, `Return JSON only.\n\nQuestion: ${question}\n\n${context}`);
-  const again = parsePlans(second);
-  return again ? again.map((plan) => alignScope(question, plan)) : null;
+  return parsePlans(second);
 }
 
 async function modelWrite(question: string, results: string) {
@@ -144,6 +141,26 @@ function json(text: string | null) {
   } catch {
     return null;
   }
+}
+
+function quiet(question: string): Answer {
+  return {
+    question,
+    lead: "",
+    rest: "",
+    scopes: [],
+    asOf: "",
+    visual: "none",
+    cardTitle: "",
+    list: [],
+    evidence: [],
+    more: 0,
+    rank: [],
+    line: [],
+    callout: "",
+    gaps: [],
+    followups: [],
+  };
 }
 
 async function complete(system: string, user: string) {

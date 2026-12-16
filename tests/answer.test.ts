@@ -3,7 +3,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { alignScope, buildAnswer, sentenceOk, suggestions, type Plan } from "../lib/answer";
+import { answerFromPlans, sentenceOk, suggestions, type Plan } from "../lib/answer";
 import { columnsFor } from "../lib/import";
 import type { ImportDraft, Person } from "../lib/types";
 
@@ -34,7 +34,7 @@ function draft(preset: ImportDraft["preset"], name: string, headers: string[], r
   };
 }
 
-test("open punch stays open, a closed row stays out, and a schedule question does not hide the count", async () => {
+test("a hand-written plan counts open punch, and a missing part stays beside that count", async () => {
   const store = await import("../lib/store");
   const created = store.createProjectRecord("production", { name: "East Job", structureId: "hall", copyFromId: "", person: ada });
   assert.equal(created.ok, true);
@@ -72,73 +72,50 @@ test("open punch stays open, a closed row stays out, and a schedule question doe
   const project = visible.find((item) => item.id === created.id);
   assert.ok(project);
 
-  const openPunch = buildAnswer([project], "how many punch items are still open?");
-  assert.equal(openPunch.lead, "3 punch items are open.");
-  assert.equal(openPunch.scopes.some((scope) => scope.includes("Across all statuses")), false);
-  assert.equal(openPunch.lead.includes("12"), false);
+  const sitting = answerFromPlans([project], "Punch still sitting open", [plan("Punch still sitting open", { ask: "count", meaning: "open", source: "procore-punch" })]);
+  assert.equal(sitting.lead, "3 punch items are open.");
+  assert.equal(sitting.lead.includes("12"), false);
 
-  const listed = buildAnswer([project], "show me the punch");
-  assert.match(listed.lead, /^4 punch items are in the current file/);
-  assert.equal(listed.visual, "list");
-  assert.equal(listed.scopes.includes("Across all statuses · Procore punch"), true);
-  assert.equal(listed.list.length, 4);
-  assert.equal(listed.list[0]?.key, "11");
+  const east = answerFromPlans([project], "Open punch sitting in East", [plan("Open punch sitting in East", { ask: "count", meaning: "open", source: "procore-punch", place: "East" })]);
+  assert.equal(east.lead, "2 punch items are open in East.");
 
-  const chase = buildAnswer([project], "anything overdue I should chase?");
-  assert.equal(chase.lead, "2 items are overdue.");
-  assert.equal(chase.visual, "list");
-  assert.deepEqual(chase.list.map((row) => row.key).sort(), ["11", "21"]);
-  assert.match(chase.callout, /11/);
-  assert.match(chase.callout, /14 days overdue/);
+  const jobs = answerFromPlans(visible, "Which job is carrying the most open punch", [plan("Which job is carrying the most open punch", { ask: "group", meaning: "open", source: "procore-punch", groupBy: "project" })]);
+  assert.equal(jobs.lead, "East Job has the most, with 3 punch items open.");
+  assert.equal(jobs.lead.includes("Hidden"), false);
+  assert.equal(jobs.rank.some((row) => row.label === "Hidden Job"), false);
 
-  const mixed = buildAnswer([project], "how many open punch items are in East, and when is substantial completion?");
-  assert.match(mixed.lead, /2 punch items are open in East/);
-  assert.equal(mixed.gaps.length, 1);
-  assert.match(mixed.gaps[0] ?? "", /schedule/i);
-  assert.equal(mixed.lead.includes("0"), false);
+  const both = answerFromPlans([project], "Open punch in East, plus the finish date", [
+    plan("Open punch in East", { ask: "count", meaning: "open", source: "procore-punch", place: "East" }),
+    plan("Finish date", { ask: "missing", missing: "A finish date" }),
+  ]);
+  assert.equal(both.lead, "2 punch items are open in East.");
+  assert.equal(both.gaps.length, 1);
+  assert.equal(both.lead.includes("0"), false);
+  assert.equal([both.lead, both.rest, ...both.gaps].join(" ").includes("99"), false);
 
-  const where = buildAnswer([project], "where are the open items?");
-  assert.match(where.lead, /East has the most, with 3 items open/);
-  assert.equal(where.visual, "rank");
+  const text = [sitting, east, jobs, both].flatMap((answer) => [answer.lead, answer.rest, answer.callout, ...answer.gaps, ...answer.followups, ...answer.scopes]).join("\n");
+  for (const word of banned) assert.equal(text.toLowerCase().includes(word), false, word);
+  assert.equal(sentenceOk("99 items are open.", [3]), false);
+  assert.equal(sentenceOk("A field is missing.", []), false);
+  assert.equal(suggestions([project]).some((line) => line.toLowerCase().includes("hidden")), false);
+});
 
-  const top = buildAnswer([project], "top 2 open punch items");
-  assert.equal(top.visual, "list");
-  assert.match(top.lead, /2 of 3 punch items are open/);
-  assert.equal(top.list.length, 2);
-
-  const trend = buildAnswer([project], "how has open punch changed over time?");
-  assert.match(trend.lead, /3 punch items are open/);
-  assert.equal(trend.rest, "There is no trend yet.");
-  assert.equal(trend.visual, "none");
-
-  const widened: Plan = {
-    text: "how many open punch items",
+function plan(text: string, over: Partial<Plan>): Plan {
+  return {
+    text,
     ask: "count",
     meaning: "any",
     overdue: false,
     olderThanDays: null,
     limit: null,
     sort: "count",
-    source: "procore-punch",
+    source: "",
     place: "",
     trade: "",
     company: "",
     project: "",
     groupBy: "",
     missing: "",
+    ...over,
   };
-  const fixed = alignScope("how many open punch items", widened);
-  assert.equal(fixed.meaning, "open");
-  assert.equal(fixed.ask, "count");
-
-  const portfolio = buildAnswer(visible, "which project has the most open items?");
-  assert.match(portfolio.lead, /East Job has the most/);
-  assert.equal(portfolio.lead.includes("Hidden"), false);
-  assert.equal(portfolio.rank.some((row) => row.label === "Hidden Job"), false);
-
-  const text = [openPunch, listed, chase, mixed, where, top, trend, portfolio].flatMap((answer) => [answer.lead, answer.rest, answer.callout, ...answer.gaps, ...answer.followups, ...answer.scopes]).join("\n");
-  for (const word of banned) assert.equal(text.toLowerCase().includes(word), false, word);
-  assert.equal(sentenceOk("99 items are open.", [3]), false);
-  assert.equal(sentenceOk("A field is missing.", []), false);
-  assert.equal(suggestions([project]).some((line) => line.toLowerCase().includes("hidden")), false);
-});
+}

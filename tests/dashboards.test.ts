@@ -3,7 +3,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { buildAnswer } from "../lib/answer";
+import { answerFromPlans, type Plan } from "../lib/answer";
 import { columnsFor } from "../lib/import";
 import type { ImportDraft, Person } from "../lib/types";
 
@@ -50,7 +50,7 @@ test("a saved chart uses the current file, and a viewer cannot save one", async 
   assert.equal(store.saveChart("production", sam, created.id, board.id, { title: "Open punch", question }).ok, false);
 
   const before = store.projectFor("production", created.id, ada);
-  assert.equal(buildAnswer(before ? [before] : [], question).lead, "1 punch item is open.");
+  assert.equal(answerFromPlans(before ? [before] : [], question, [openPunch(question)]).lead, "1 punch item is open.");
 
   const second = punch([["1", "Door", "Work Required"], ["3", "Glass", "Initiated"]], "2026-12-15");
   assert.equal(store.beginImport("production", ada, created.id, second).ok, true);
@@ -58,7 +58,7 @@ test("a saved chart uses the current file, and a viewer cannot save one", async 
   const after = store.projectFor("production", created.id, ada);
   const saved = after?.dashboards[0]?.charts[0];
   assert.equal(saved?.question, question);
-  assert.equal(buildAnswer(after ? [after] : [], saved?.question ?? "").lead, "2 punch items are open.");
+  assert.equal(answerFromPlans(after ? [after] : [], saved?.question ?? "", [openPunch(saved?.question ?? "")]).lead, "2 punch items are open.");
   assert.equal(after?.dashboards[0]?.charts.length, 1);
 });
 
@@ -78,9 +78,32 @@ test("a portfolio chart ranks only the projects this person can open", async () 
   assert.equal(store.saveChart("production", ada, "", board.id, { title: "Open by project", question }).ok, true);
   const visible = store.listProjects("production", ada);
   assert.equal(visible.some((project) => project.name === "Hidden Job"), false);
-  const answer = buildAnswer(visible, question);
+  const answer = answerFromPlans(visible, question, [openByProject(question)]);
   assert.match(answer.lead, /East Job has the most/);
   assert.equal(answer.lead.includes("Hidden"), false);
   assert.equal(adaProjects.length > 0, true);
   assert.equal(store.portfolioDashboards("production").some((item) => item.name === "Portfolio"), true);
 });
+
+function openPunch(text: string): Plan {
+  return {
+    text,
+    ask: "count",
+    meaning: "open",
+    overdue: false,
+    olderThanDays: null,
+    limit: null,
+    sort: "count",
+    source: "procore-punch",
+    place: "",
+    trade: "",
+    company: "",
+    project: "",
+    groupBy: "",
+    missing: "",
+  };
+}
+
+function openByProject(text: string): Plan {
+  return { ...openPunch(text), ask: "group", groupBy: "project" };
+}

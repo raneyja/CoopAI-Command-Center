@@ -102,29 +102,9 @@ export function sentenceOk(text: string, allowed: number[]) {
   return numbers.every((number) => allowed.includes(number));
 }
 
-export function alignScope(question: string, plan: Plan): Plan {
-  const next = { ...plan };
-  const own = plan.text || question;
-  if (next.ask !== "missing" && /\bopen\b/i.test(own) && next.meaning === "any" && !/\b(all|every|total)\b/i.test(own)) {
-    next.meaning = "open";
-  }
-  const top = /\btop\s+(\d+)\b/i.exec(own);
-  if (top && next.ask !== "missing") next.limit = Number(top[1]);
-  if (next.ask === "count" && !next.groupBy && (next.limit || wantsRecords(own))) next.ask = "list";
-  return next;
-}
-
-export function buildAnswer(projects: Project[], question: string): Answer {
-  const asked = question.trim();
-  if (!asked) return emptyAnswer(asked);
-  const plans = clauses(asked).map((text) => alignScope(asked, interpret(text, projects)));
-  return answerFromPlans(projects, asked, plans);
-}
-
 export function answerFromPlans(projects: Project[], question: string, plans: Plan[]): Answer {
   const asked = question.trim();
-  const aligned = plans.map((plan) => alignScope(asked, plan));
-  return compose(asked, aligned.map((plan) => run(projects, plan)));
+  return compose(asked, plans.map((plan) => run(projects, plan)));
 }
 
 export function suggestions(projects: Project[]) {
@@ -429,128 +409,6 @@ function toFact(project: Project, dataset: Dataset, asOf: string, record: Import
   };
 }
 
-function interpret(text: string, projects: Project[]): Plan {
-  const missing = missingTopic(text);
-  const base = blankPlan(text);
-  if (missing) return { ...base, ask: "missing", missing };
-  const named = namedThings(text, projects);
-  const groupBy = groupOf(text, projects);
-  const overdue = /\b(overdue|past due)\b/i.test(text);
-  const older = /\b(?:older|open)\s+longer\s+than\s+(\d+)\s+days\b/i.exec(text) ?? /\bmore than\s+(\d+)\s+days\b/i.exec(text);
-  const meaning = meaningFor(text);
-  let ask: PlanAsk = "count";
-  if (/\b(over time|trend|each week|history)\b/i.test(text)) ask = "trend";
-  else if (groupBy && !named.place) ask = "group";
-  else if (wantsRecords(text) || (/\b(what|anything|still|overdue)\b/i.test(text) && !/\bhow many\b/i.test(text))) ask = "list";
-  else if (groupBy) ask = "group";
-  return {
-    ...base,
-    ask,
-    meaning: overdue ? "open" : meaning,
-    overdue,
-    olderThanDays: older ? Number(older[1]) : null,
-    sort: /\boldest\b/i.test(text) ? "oldest" : overdue ? "overdue" : "count",
-    source: sourceOf(text),
-    place: named.place,
-    trade: named.trade,
-    company: named.company,
-    project: named.project,
-    groupBy: named.place ? "" : groupBy,
-  };
-}
-
-function namedThings(text: string, projects: Project[]) {
-  const places = projects.flatMap((project) => placeOptions(project).map((place) => place.label));
-  const trades = projects.flatMap((project) => project.trades);
-  const companies = projects.flatMap((project) => project.companies);
-  const names = projects.map((project) => project.name);
-  return {
-    place: longestMatch(text, places),
-    trade: longestMatch(text, trades),
-    company: longestMatch(text, companies),
-    project: projects.length > 1 ? longestMatch(text, names) : "",
-  };
-}
-
-function longestMatch(text: string, names: string[]) {
-  const sorted = [...new Set(names.map((name) => name.trim()).filter((name) => name.length >= 3))].sort((a, b) => b.length - a.length);
-  for (const name of sorted) {
-    const needle = name.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    if (new RegExp(`\\b${needle}\\b`, "i").test(text)) return name;
-  }
-  return "";
-}
-
-function groupOf(text: string, projects: Project[]): Plan["groupBy"] {
-  if (/\b(which projects?|by project)\b/i.test(text)) return "project";
-  if (projects.length > 1 && /\bmost open\b/i.test(text)) return "project";
-  if (/\b(where|by (area|hall|place|location)|which (area|hall|place|location))\b/i.test(text)) return "place";
-  if (/\b(by trade|which trades?)\b/i.test(text)) return "trade";
-  if (/\b(by company|which compan(?:y|ies))\b/i.test(text)) return "company";
-  if (/\bby source\b/i.test(text)) return "source";
-  return "";
-}
-
-function sourceOf(text: string): Plan["source"] {
-  if (/\brfis?\b/i.test(text)) return "procore-rfi";
-  if (/\bpunch\b/i.test(text)) return "procore-punch";
-  if (/\bacc\b|autodesk/i.test(text)) return "acc-issues";
-  if (/\bcxalloy\b/i.test(text)) return "cxalloy-issues";
-  if (/\bissues?\b/i.test(text)) return "issues";
-  return "";
-}
-
-function meaningFor(text: string): Meaning | "any" {
-  if (/\bclosed\b/i.test(text) && !/\bopen\b/i.test(text)) return "closed";
-  if (/\bdrafts?\b/i.test(text)) return "draft";
-  if (/\b(open|still|left|outstanding|overdue)\b/i.test(text)) return "open";
-  return "any";
-}
-
-function missingTopic(text: string) {
-  if (/\b(schedule|critical path|baseline|primavera|\bp6\b|substantial)\b/i.test(text)) return "A schedule";
-  if (/\b(doxel|installed|progress|percent complete)\b/i.test(text)) return "Progress";
-  if (/\b(ppc|touchplan|commitment)\b/i.test(text)) return "A look-ahead";
-  if (/\b(drawing|drawings|document)\b/i.test(text)) return "Drawings";
-  if (/\bsafety\b/i.test(text)) return "Safety";
-  if (/\b(payment|billing|invoice)\b/i.test(text)) return "Payments";
-  if (/\bsubmittals?\b/i.test(text)) return "Submittals";
-  if (/\b(functional test|test attempt)\b/i.test(text)) return "Commissioning tests";
-  return "";
-}
-
-function wantsRecords(text: string) {
-  if (/\bwhich\s+(project|projects|trade|trades|company|companies|area|areas|hall|halls|place|places)\b/i.test(text)) return false;
-  return /\b(show|list|who)\b|\bthe ones\b|\bwhich\b/i.test(text);
-}
-
-function clauses(question: string) {
-  const parts = question
-    .split(/\?|(?:,|\band\b)\s+(?=(?:when|what|how|which|who|show|list|is|are|where|anything)\b)/i)
-    .map((part) => part.replace(/[?]+$/g, "").trim())
-    .filter((part) => part.length > 1);
-  return parts.length ? parts : [question.trim()];
-}
-
-function blankPlan(text: string): Plan {
-  return {
-    text,
-    ask: "count",
-    meaning: "any",
-    overdue: false,
-    olderThanDays: null,
-    limit: null,
-    sort: "count",
-    source: "",
-    place: "",
-    trade: "",
-    company: "",
-    project: "",
-    groupBy: "",
-    missing: "",
-  };
-}
-
 function noun(source: Plan["source"], count: number) {
   if (source === "procore-rfi") return count === 1 ? "RFI" : "RFIs";
   if (source === "procore-punch") return count === 1 ? "punch item" : "punch items";
@@ -651,24 +509,4 @@ function most(facts: Fact[], pick: (fact: Fact) => string) {
 
 function escapeReg(value: string) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-function emptyAnswer(question: string): Answer {
-  return {
-    question,
-    lead: "",
-    rest: "",
-    scopes: [],
-    asOf: "",
-    visual: "none",
-    cardTitle: "",
-    list: [],
-    evidence: [],
-    more: 0,
-    rank: [],
-    line: [],
-    callout: "",
-    gaps: [],
-    followups: [],
-  };
 }
