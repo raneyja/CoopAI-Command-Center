@@ -11,7 +11,7 @@ export async function createBoard(formData: FormData) {
   const back = projectId ? `/projects/${projectId}/dashboards` : "/dashboards";
   const viewer = await currentViewer();
   if (!viewer) redirect("/?n=sign-in");
-  const result = createDashboard(viewer.stage, viewer, projectId, String(formData.get("name") ?? ""));
+  const result = (await createDashboard(viewer.stage, viewer, projectId, String(formData.get("name") ?? "")));
   revalidatePath(back);
   if (!result.ok) redirect(`${back}?${failQuery(result)}`);
   redirect(projectId ? `/projects/${projectId}/dashboards/${result.id}` : `/dashboards/${result.id}`);
@@ -25,14 +25,14 @@ export async function keepChart(formData: FormData) {
   if (!viewer) redirect("/?n=sign-in");
   let dashboardId = String(formData.get("dashboardId") ?? "");
   if (!dashboardId) {
-    const created = createDashboard(viewer.stage, viewer, projectId, String(formData.get("dashboardName") ?? ""));
+    const created = (await createDashboard(viewer.stage, viewer, projectId, String(formData.get("dashboardName") ?? "")));
     if (!created.ok) redirect(`${back}&${failQuery(created)}`);
     dashboardId = created.id;
   }
-  const result = saveChart(viewer.stage, viewer, projectId, dashboardId, {
+  const result = (await saveChart(viewer.stage, viewer, projectId, dashboardId, {
     title: String(formData.get("title") ?? ""),
     question,
-  });
+  }));
   const dest = projectId ? `/projects/${projectId}/dashboards/${dashboardId}` : `/dashboards/${dashboardId}`;
   revalidatePath(dest);
   if (!result.ok) redirect(`${back}&${failQuery(result)}`);
@@ -45,7 +45,7 @@ export async function dropChart(formData: FormData) {
   const back = projectId ? `/projects/${projectId}/dashboards/${dashboardId}` : `/dashboards/${dashboardId}`;
   const viewer = await currentViewer();
   if (!viewer) redirect("/?n=sign-in");
-  const result = removeChart(viewer.stage, viewer, projectId, dashboardId, String(formData.get("chartId") ?? ""));
+  const result = (await removeChart(viewer.stage, viewer, projectId, dashboardId, String(formData.get("chartId") ?? "")));
   revalidatePath(back);
   if (!result.ok) redirect(`${back}?${failQuery(result)}`);
   redirect(back);
@@ -58,7 +58,7 @@ export async function dropBoard(formData: FormData) {
   const back = projectId ? `/projects/${projectId}/dashboards/${dashboardId}` : `/dashboards/${dashboardId}`;
   const viewer = await currentViewer();
   if (!viewer) redirect("/?n=sign-in");
-  const result = removeDashboard(viewer.stage, viewer, projectId, dashboardId);
+  const result = (await removeDashboard(viewer.stage, viewer, projectId, dashboardId));
   revalidatePath(library);
   if (!result.ok) redirect(`${back}?${failQuery(result)}`);
   redirect(library);

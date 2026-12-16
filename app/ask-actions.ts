@@ -11,6 +11,6 @@ export async function askQuestion(formData: FormData) {
   const viewer = await currentViewer();
   if (!viewer) redirect("/?n=sign-in");
   if (!question) redirect(back);
-  rememberQuestion(viewer.stage, viewer, projectId, question);
+  (await rememberQuestion(viewer.stage, viewer, projectId, question));
   redirect(`${back}?q=${encodeURIComponent(question)}`);
 }

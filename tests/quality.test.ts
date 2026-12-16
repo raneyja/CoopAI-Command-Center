@@ -41,12 +41,12 @@ function record(patch: Partial<ImportRecord>): ImportRecord {
 
 test("history keeps the current import, older ones, and a rejected file", async () => {
   const store = await import("../lib/store");
-  const created = store.createProjectRecord("production", {
+  const created = (await store.createProjectRecord("production", {
     name: "Quality job",
     structureId: "hall",
     copyFromId: "",
     person: ada,
-  });
+  }));
   assert.equal(created.ok, true);
   if (!created.ok) return;
   const headers = ["#", "Status", "Location"];
@@ -66,16 +66,16 @@ test("history keeps the current import, older ones, and a rejected file", async 
     trades: [],
     companies: [],
   };
-  assert.equal(store.beginImport("production", ada, created.id, first).ok, true);
-  assert.equal(store.acceptImport("production", ada, created.id).ok, true);
+  assert.equal((await store.beginImport("production", ada, created.id, first)).ok, true);
+  assert.equal((await store.acceptImport("production", ada, created.id)).ok, true);
   const second = { ...first, exportDate: "2026-12-10", fileName: "punch_2026-12-10.csv", rows: [["1", "Open", "Hall"], ["2", "Open", "Mezz"]] };
-  assert.equal(store.beginImport("production", ada, created.id, second).ok, true);
-  assert.equal(store.acceptImport("production", ada, created.id).ok, true);
+  assert.equal((await store.beginImport("production", ada, created.id, second)).ok, true);
+  assert.equal((await store.acceptImport("production", ada, created.id)).ok, true);
   const broken = { ...first, exportDate: "2026-12-12", headers: ["#", "Title"], rows: [["3", "No status"]], columns: columnsFor(["#", "Title"], null) };
-  const rejected = store.beginImport("production", ada, created.id, broken);
+  const rejected = (await store.beginImport("production", ada, created.id, broken));
   assert.equal(rejected.ok, false);
   if (!rejected.ok) assert.equal(rejected.code, "rejected-file");
-  const project = store.projectFor("production", created.id, ada);
+  const project = (await store.projectFor("production", created.id, ada));
   const dataset = project?.datasets[0];
   assert.ok(dataset);
   const rows = historyRows(dataset);

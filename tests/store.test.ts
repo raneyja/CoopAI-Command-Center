@@ -31,27 +31,27 @@ test("places stay on their own project, and a copy does not bring places across"
   );
 
   const ada = { sub: "user:ada", email: "ada@example.com", name: "Ada" };
-  const created = store.createProjectRecord("production", {
+  const created = (await store.createProjectRecord("production", {
     name: "New job",
     structureId: "hall-level",
     copyFromId: "source",
     person: ada,
-  });
+  }));
   assert.equal(created.ok, true);
   if (!created.ok) return;
 
-  const copy = store.projectFor("production", created.id, ada);
+  const copy = (await store.projectFor("production", created.id, ada));
   assert.deepEqual(copy?.trades, ["Electrical"]);
   assert.deepEqual(copy?.companies, ["Northline"]);
   assert.deepEqual(copy?.locations, []);
   assert.deepEqual(copy?.questions, []);
 
   assert.equal(
-    store.addPlaceRecord("production", ada, created.id, { name: "Hall B", rank: "Hall", parentId: "" }).ok,
+    (await store.addPlaceRecord("production", ada, created.id, { name: "Hall B", rank: "Hall", parentId: "" })).ok,
     true,
   );
-  const source = store.projectFor("production", "source", ada);
-  const next = store.projectFor("production", created.id, ada);
+  const source = (await store.projectFor("production", "source", ada));
+  const next = (await store.projectFor("production", created.id, ada));
   assert.equal(source?.locations.length, 1);
   assert.equal(next?.locations.length, 1);
   assert.notEqual(source?.locations[0].id, next?.locations[0].id);

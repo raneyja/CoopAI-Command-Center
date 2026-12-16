@@ -161,29 +161,29 @@ test("an excel sheet reads shared text and a date, and a viewer cannot accept it
   assert.deepEqual(table.headers, ["Item #", "Status"]);
   assert.deepEqual(table.rows, [["7", "1900-01-01"]]);
   const store = await import("../lib/store");
-  const created = store.createProjectRecord("production", {
+  const created = (await store.createProjectRecord("production", {
     name: "Ada job",
     structureId: "hall",
     copyFromId: "",
     person: ada,
-  });
+  }));
   assert.equal(created.ok, true);
   if (!created.ok) return;
   const file = draft(table.rows, table.headers);
   file.columns = columnsFor(table.headers, null);
-  const started = store.beginImport("production", ada, created.id, file);
+  const started = (await store.beginImport("production", ada, created.id, file));
   assert.equal(started.ok, true);
-  assert.equal(store.acceptImport("production", viewer, created.id).ok, false);
-  assert.equal(store.acceptImport("production", ada, created.id).ok, true);
-  const project = store.projectFor("production", created.id, ada);
+  assert.equal((await store.acceptImport("production", viewer, created.id)).ok, false);
+  assert.equal((await store.acceptImport("production", ada, created.id)).ok, true);
+  const project = (await store.projectFor("production", created.id, ada));
   const version = project?.datasets[0]?.versions[0];
   assert.equal(version?.current, true);
   assert.equal(version?.records[0]?.key, "7");
   assert.equal(version?.records[0]?.originals[0]?.["Item #"], "7");
-  const again = store.beginImport("production", ada, created.id, { ...file, exportDate: "2026-02-03" });
+  const again = (await store.beginImport("production", ada, created.id, { ...file, exportDate: "2026-02-03" }));
   assert.equal(again.ok, true);
-  assert.equal(store.acceptImport("production", ada, created.id).ok, true);
-  const replaced = store.projectFor("production", created.id, ada);
+  assert.equal((await store.acceptImport("production", ada, created.id)).ok, true);
+  const replaced = (await store.projectFor("production", created.id, ada));
   assert.equal(replaced?.datasets[0]?.versions.length, 1);
 });
 

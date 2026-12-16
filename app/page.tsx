@@ -18,8 +18,8 @@ export default async function ProjectsPage({
   const { viewer, projects } = await visibleProjects();
   const question = first(query.q);
   const answer = viewer && question ? await answerFor(projects, question) : null;
-  const recent = viewer ? portfolioQuestions(viewer.stage).slice(0, 6) : [];
-  const boards = viewer ? portfolioDashboards(viewer.stage) : [];
+  const recent = viewer ? (await portfolioQuestions(viewer.stage)).slice(0, 6) : [];
+  const boards = viewer ? (await portfolioDashboards(viewer.stage)) : [];
   const canSave = viewer
     ? projects.some((project) => {
         const member = findMember(project.members, viewer);

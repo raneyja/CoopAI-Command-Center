@@ -1,5 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import path from "node:path";
+import { sql, transaction } from "./db";
 import { addPlace, cleanName, cleanProjectName, removePlace, renamePlace } from "./locations";
 import {
   columnGate,
@@ -30,18 +31,18 @@ import type {
 
 type StoreFile = { projects: Project[]; questions?: string[]; dashboards?: Dashboard[] };
 
-export function listProjects(stage: DataStage, person: Person) {
-  return read(stage)
+export async function listProjects(stage: DataStage, person: Person) {
+  return (await read(stage))
     .projects.filter((project) => findMember(project.members, person))
     .map((project) => structuredClone(project))
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
 }
 
-export function portfolioQuestions(stage: DataStage) {
-  return read(stage).questions ?? [];
+export async function portfolioQuestions(stage: DataStage) {
+  return (await read(stage)).questions ?? [];
 }
 
-export function rememberQuestion(stage: DataStage, person: Person, projectId: string, text: string): Ok | Fail {
+export async function rememberQuestion(stage: DataStage, person: Person, projectId: string, text: string): Promise<Ok | Fail> {
   const question = text.replace(/\s+/g, " ").trim().slice(0, 240);
   if (!question) return { ok: false, code: "missing-import" };
   return update(stage, (store) => {
@@ -60,26 +61,26 @@ function remember(current: string[], question: string) {
   return [question, ...current.filter((item) => item !== question)].slice(0, 8);
 }
 
-export function projectFor(stage: DataStage, id: string, person: Person) {
-  const project = read(stage).projects.find((item) => item.id === id);
+export async function projectFor(stage: DataStage, id: string, person: Person) {
+  const project = (await read(stage)).projects.find((item) => item.id === id);
   if (!project || !findMember(project.members, person)) return null;
   const member = findMember(project.members, person);
   if (member && !member.sub && person.sub) {
-    update(stage, (store) => {
+    await update(stage, (store) => {
       const row = store.projects.find((item) => item.id === id);
       const match = row && findMember(row.members, person);
       if (match && !match.sub) match.sub = person.sub;
       return { ok: true as const };
     });
   }
-  const fresh = read(stage).projects.find((item) => item.id === id);
+  const fresh = (await read(stage)).projects.find((item) => item.id === id);
   return fresh ? structuredClone(fresh) : null;
 }
 
-export function createProjectRecord(
+export async function createProjectRecord(
   stage: DataStage,
   input: { name: string; structureId: string; copyFromId: string; person: Person },
-): Created | Fail {
+): Promise<Created | Fail> {
   const named = cleanProjectName(input.name);
   if (!named.ok) return named;
   const structure = structureById(input.structureId);
@@ -124,12 +125,12 @@ export function createProjectRecord(
   });
 }
 
-export function updateProjectRecord(
+export async function updateProjectRecord(
   stage: DataStage,
   person: Person,
   id: string,
   input: { name: string; owner: string; timeZone: string },
-): Ok | Fail {
+): Promise<Ok | Fail> {
   const named = cleanProjectName(input.name);
   if (!named.ok) return named;
   if (!isTimeZone(input.timeZone)) return { ok: false, code: "bad-zone" };
@@ -145,7 +146,7 @@ export function updateProjectRecord(
   });
 }
 
-export function deleteProjectRecord(stage: DataStage, person: Person, id: string, confirm: string): Ok | Fail {
+export async function deleteProjectRecord(stage: DataStage, person: Person, id: string, confirm: string): Promise<Ok | Fail> {
   if (confirm !== "yes") return { ok: false, code: "confirm" };
   return update(stage, (store) => {
     const project = store.projects.find((item) => item.id === id);
@@ -159,12 +160,12 @@ export function deleteProjectRecord(stage: DataStage, person: Person, id: string
   });
 }
 
-export function addPlaceRecord(
+export async function addPlaceRecord(
   stage: DataStage,
   person: Person,
   projectId: string,
   input: { name: string; rank: string; parentId: string },
-): Ok | Fail {
+): Promise<Ok | Fail> {
   return update(stage, (store) => {
     const project = store.projects.find((item) => item.id === projectId);
     if (!project) return { ok: false, code: "missing-project" };
@@ -179,13 +180,13 @@ export function addPlaceRecord(
   });
 }
 
-export function renamePlaceRecord(
+export async function renamePlaceRecord(
   stage: DataStage,
   person: Person,
   projectId: string,
   placeId: string,
   name: string,
-): Ok | Fail {
+): Promise<Ok | Fail> {
   return update(stage, (store) => {
     const project = store.projects.find((item) => item.id === projectId);
     if (!project) return { ok: false, code: "missing-project" };
@@ -195,7 +196,7 @@ export function renamePlaceRecord(
   });
 }
 
-export function removePlaceRecord(stage: DataStage, person: Person, projectId: string, placeId: string): Ok | Fail {
+export async function removePlaceRecord(stage: DataStage, person: Person, projectId: string, placeId: string): Promise<Ok | Fail> {
   return update(stage, (store) => {
     const project = store.projects.find((item) => item.id === projectId);
     if (!project) return { ok: false, code: "missing-project" };
@@ -205,19 +206,32 @@ export function removePlaceRecord(stage: DataStage, person: Person, projectId: s
   });
 }
 
-function update<T extends { ok: boolean }>(stage: DataStage, fn: (store: StoreFile) => T): T {
-  const draft = structuredClone(read(stage));
-  const result = fn(draft);
-  if (result.ok) write(stage, draft);
-  return result;
+async function update<T extends { ok: boolean }>(stage: DataStage, fn: (store: StoreFile) => T): Promise<T> {
+  if (process.env.COOPAI_STORE) {
+    const draft = structuredClone(readFileStore());
+    const result = fn(draft);
+    if (result.ok) writeFileStore(draft);
+    return result;
+  }
+  return transaction(async (query) => {
+    await query(
+      "insert into app_store (stage, document) values ($1, '{\"projects\":[]}'::jsonb) on conflict (stage) do nothing",
+      [stage],
+    );
+    const rows = await query<{ document: unknown }>("select document from app_store where stage = $1 for update", [stage]);
+    const draft = structuredClone(normalize(rows[0]?.document));
+    const result = fn(draft);
+    if (result.ok) await query("update app_store set document = $2::jsonb where stage = $1", [stage, JSON.stringify(draft)]);
+    return result;
+  });
 }
 
-export function inviteMemberRecord(
+export async function inviteMemberRecord(
   stage: DataStage,
   person: Person,
   projectId: string,
   input: { name: string; email: string; role: string },
-): Ok | Fail {
+): Promise<Ok | Fail> {
   return update(stage, (store) => {
     const project = store.projects.find((item) => item.id === projectId);
     if (!project) return { ok: false, code: "missing-project" };
@@ -225,12 +239,12 @@ export function inviteMemberRecord(
   });
 }
 
-export function setMemberRoleRecord(
+export async function setMemberRoleRecord(
   stage: DataStage,
   person: Person,
   projectId: string,
   input: { memberId: string; role: string },
-): Ok | Fail {
+): Promise<Ok | Fail> {
   return update(stage, (store) => {
     const project = store.projects.find((item) => item.id === projectId);
     if (!project) return { ok: false, code: "missing-project" };
@@ -238,7 +252,7 @@ export function setMemberRoleRecord(
   });
 }
 
-export function removeMemberRecord(stage: DataStage, person: Person, projectId: string, memberId: string): Ok | Fail {
+export async function removeMemberRecord(stage: DataStage, person: Person, projectId: string, memberId: string): Promise<Ok | Fail> {
   return update(stage, (store) => {
     const project = store.projects.find((item) => item.id === projectId);
     if (!project) return { ok: false, code: "missing-project" };
@@ -246,20 +260,20 @@ export function removeMemberRecord(stage: DataStage, person: Person, projectId: 
   });
 }
 
-export function beginImport(
+export async function beginImport(
   stage: DataStage,
   person: Person,
   projectId: string,
   draft: ImportDraft,
-): Ok | Fail {
+): Promise<Ok | Fail> {
   const named = datasetName(draft.datasetName);
   if (!named.ok) return named;
   if (!isDateOrder(draft.dateOrder)) return { ok: false, code: "bad-order" };
-  const existing = read(stage).projects.find((item) => item.id === projectId);
+  const existing = (await read(stage)).projects.find((item) => item.id === projectId);
   const saved = existing?.datasets.find((item) => item.name.toLowerCase() === named.name.toLowerCase()) ?? null;
   const missing = missingRequiredHeader(draft.headers, saved);
   if (saved && missing) {
-    const recorded = update(stage, (store) => {
+    const recorded = await update(stage, (store) => {
       const project = store.projects.find((item) => item.id === projectId);
       const dataset = project?.datasets.find((item) => item.name.toLowerCase() === named.name.toLowerCase());
       if (!project || !dataset) return { ok: false, code: "missing-project" };
@@ -294,12 +308,12 @@ export function beginImport(
   });
 }
 
-export function saveImportSetup(
+export async function saveImportSetup(
   stage: DataStage,
   person: Person,
   projectId: string,
   input: { exportDate: string; dateOrder: string },
-): Ok | Fail {
+): Promise<Ok | Fail> {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.exportDate)) return { ok: false, code: "need-export-date" };
   if (!isDateOrder(input.dateOrder)) return { ok: false, code: "bad-order" };
   const dateOrder = input.dateOrder;
@@ -314,12 +328,12 @@ export function saveImportSetup(
   });
 }
 
-export function saveColumns(
+export async function saveColumns(
   stage: DataStage,
   person: Person,
   projectId: string,
   columns: ColumnChoice[],
-): Ok | Fail {
+): Promise<Ok | Fail> {
   if (columns.some((column) => !isColumnPick(column.use))) return { ok: false, code: "need-choice" };
   const gate = columnGate(columns);
   if (!gate.ok) return gate;
@@ -345,12 +359,12 @@ export function saveColumns(
   });
 }
 
-export function saveValues(
+export async function saveValues(
   stage: DataStage,
   person: Person,
   projectId: string,
   input: { places: { raw: string; to: string }[]; statuses: { raw: string; to: string }[]; trades: { raw: string; to: string }[]; companies: { raw: string; to: string }[] },
-): Ok | Fail {
+): Promise<Ok | Fail> {
   return update(stage, (store) => {
     const project = store.projects.find((item) => item.id === projectId);
     if (!project?.draft) return { ok: false, code: "missing-import" };
@@ -373,12 +387,12 @@ export function saveValues(
   });
 }
 
-export function acceptImport(
+export async function acceptImport(
   stage: DataStage,
   person: Person,
   projectId: string,
   input: { scope?: string; oneTrade?: boolean } = {},
-): Ok | Fail {
+): Promise<Ok | Fail> {
   return update(stage, (store) => {
     const project = store.projects.find((item) => item.id === projectId);
     if (!project?.draft) return { ok: false, code: "missing-import" };
@@ -446,13 +460,13 @@ export function acceptImport(
   });
 }
 
-export function addProjectName(
+export async function addProjectName(
   stage: DataStage,
   person: Person,
   projectId: string,
   list: "trades" | "companies",
   value: string,
-): Ok | Fail {
+): Promise<Ok | Fail> {
   const name = cleanName(value);
   if (!name) return { ok: false, code: list === "trades" ? "need-trade-name" : "need-company-name" };
   if (name.length > 80) return { ok: false, code: "short-name" };
@@ -471,13 +485,13 @@ export function addProjectName(
   });
 }
 
-export function matchCurrentPlaces(
+export async function matchCurrentPlaces(
   stage: DataStage,
   person: Person,
   projectId: string,
   datasetId: string,
   pairs: { raw: string; to: string }[],
-): Ok | Fail {
+): Promise<Ok | Fail> {
   return update(stage, (store) => {
     const project = store.projects.find((item) => item.id === projectId);
     if (!project) return { ok: false, code: "missing-project" };
@@ -500,11 +514,11 @@ export function matchCurrentPlaces(
   });
 }
 
-export function portfolioDashboards(stage: DataStage) {
-  return read(stage).dashboards ?? [];
+export async function portfolioDashboards(stage: DataStage) {
+  return (await read(stage)).dashboards ?? [];
 }
 
-export function createDashboard(stage: DataStage, person: Person, projectId: string, name: string): Created | Fail {
+export async function createDashboard(stage: DataStage, person: Person, projectId: string, name: string): Promise<Created | Fail> {
   const named = cleanName(name);
   if (!named) return { ok: false, code: "need-dashboard-name" };
   if (named.length > 80) return { ok: false, code: "short-name" };
@@ -521,13 +535,13 @@ export function createDashboard(stage: DataStage, person: Person, projectId: str
   });
 }
 
-export function saveChart(
+export async function saveChart(
   stage: DataStage,
   person: Person,
   projectId: string,
   dashboardId: string,
   input: { title: string; question: string },
-): Ok | Fail {
+): Promise<Ok | Fail> {
   const title = cleanName(input.title);
   const question = input.question.replace(/\s+/g, " ").trim().slice(0, 240);
   if (!title) return { ok: false, code: "need-chart" };
@@ -543,7 +557,7 @@ export function saveChart(
   });
 }
 
-export function removeChart(stage: DataStage, person: Person, projectId: string, dashboardId: string, chartId: string): Ok | Fail {
+export async function removeChart(stage: DataStage, person: Person, projectId: string, dashboardId: string, chartId: string): Promise<Ok | Fail> {
   return update(stage, (store) => {
     const gate = builder(store, person, projectId);
     if (!gate.ok) return gate;
@@ -554,7 +568,7 @@ export function removeChart(stage: DataStage, person: Person, projectId: string,
   });
 }
 
-export function removeDashboard(stage: DataStage, person: Person, projectId: string, dashboardId: string): Ok | Fail {
+export async function removeDashboard(stage: DataStage, person: Person, projectId: string, dashboardId: string): Promise<Ok | Fail> {
   return update(stage, (store) => {
     const gate = builder(store, person, projectId);
     if (!gate.ok) return gate;
@@ -598,7 +612,7 @@ function builder(store: StoreFile, person: Person, projectId: string): Ok | Fail
   return { ok: true };
 }
 
-export function cancelImport(stage: DataStage, person: Person, projectId: string): Ok | Fail {
+export async function cancelImport(stage: DataStage, person: Person, projectId: string): Promise<Ok | Fail> {
   return update(stage, (store) => {
     const project = store.projects.find((item) => item.id === projectId);
     if (!project) return { ok: false, code: "missing-project" };
@@ -609,10 +623,26 @@ export function cancelImport(stage: DataStage, person: Person, projectId: string
   });
 }
 
-function read(stage: DataStage): StoreFile {
-  const file = fileFor(stage);
+async function read(stage: DataStage): Promise<StoreFile> {
+  if (process.env.COOPAI_STORE) return readFileStore();
+  const rows = await sql<{ document: unknown }>("select document from app_store where stage = $1", [stage]);
+  return normalize(rows[0]?.document);
+}
+
+function readFileStore(): StoreFile {
+  const file = fileFor();
   if (!existsSync(file)) return { projects: [] };
-  const parsed = JSON.parse(readFileSync(file, "utf8")) as StoreFile;
+  return normalize(JSON.parse(readFileSync(file, "utf8")));
+}
+
+function writeFileStore(store: StoreFile) {
+  const file = fileFor();
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, JSON.stringify(store, null, 2));
+}
+
+function normalize(value: unknown): StoreFile {
+  const parsed = typeof value === "string" ? (JSON.parse(value) as StoreFile) : (value as StoreFile);
   if (!parsed || !Array.isArray(parsed.projects)) return { projects: [] };
   if (!Array.isArray(parsed.questions)) parsed.questions = [];
   if (!Array.isArray(parsed.dashboards)) parsed.dashboards = [];
@@ -632,15 +662,8 @@ function read(stage: DataStage): StoreFile {
   return parsed;
 }
 
-function write(stage: DataStage, store: StoreFile) {
-  const file = fileFor(stage);
-  mkdirSync(path.dirname(file), { recursive: true });
-  writeFileSync(file, JSON.stringify(store, null, 2));
-}
-
-function fileFor(stage: DataStage) {
-  if (process.env.COOPAI_STORE) return process.env.COOPAI_STORE;
-  return path.join(process.cwd(), "data", `store-${stage}.json`);
+function fileFor() {
+  return process.env.COOPAI_STORE || path.join(process.cwd(), "data", "store.json");
 }
 
 function stringList(value: unknown) {
