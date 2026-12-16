@@ -75,10 +75,14 @@ test("a hand-written plan counts open punch, and a missing part stays beside tha
   const sitting = answerFromPlans([project], "Punch still sitting open", [plan("Punch still sitting open", { ask: "count", meaning: "open", source: "procore-punch" })]);
   assert.equal(sitting.lead, "3 punch items are open.");
   assert.equal(sitting.lead.includes("12"), false);
+  assert.equal(sitting.sourceLine, "Procore punch · Dec 15, 2026");
+  assert.equal(sitting.evidence.length, 3);
 
   const east = answerFromPlans([project], "Open punch sitting in East", [plan("Open punch sitting in East", { ask: "count", meaning: "open", source: "procore-punch", place: "East" })]);
   assert.equal(east.lead, "2 punch items are open in East.");
   assert.equal(east.scopes.some((scope) => scope.includes("East")), true);
+  assert.equal(east.sourceLine.includes("East"), false);
+  assert.equal(east.sourceLine, "Procore punch · Dec 15, 2026");
 
   const stray = answerFromPlans([project], "How many punch items are open?", [plan("How many punch items are open?", { ask: "count", meaning: "open", source: "procore-punch", place: "East" })]);
   assert.equal(stray.lead, "3 punch items are open.");
@@ -106,7 +110,17 @@ test("a hand-written plan counts open punch, and a missing part stays beside tha
   assert.equal(both.lead.includes("0"), false);
   assert.equal([both.lead, both.rest, ...both.gaps].join(" ").includes("99"), false);
 
-  const answers = [sitting, east, stray, split, jobs, both];
+  const listed = answerFromPlans([project], "Show the punch items", [plan("Show the punch items", { ask: "list", meaning: "any", source: "procore-punch" })]);
+  assert.equal(listed.visual, "list");
+  assert.equal(listed.sourceLine, "");
+  assert.equal(listed.evidence.length, 0);
+
+  const none = answerFromPlans([project], "Open punch in Nowhere", [plan("Open punch in Nowhere", { ask: "count", meaning: "open", source: "procore-punch", place: "Nowhere" })]);
+  assert.equal(none.lead, "0 punch items are open in Nowhere.");
+  assert.equal(none.sourceLine, "Procore punch · Dec 15, 2026");
+  assert.equal(none.evidence.length, 0);
+
+  const answers = [sitting, east, stray, split, jobs, both, listed, none];
   for (const answer of answers) assert.deepEqual(answer.followups, []);
   const text = answers.flatMap((answer) => [answer.lead, answer.rest, answer.callout, ...answer.gaps, ...answer.scopes]).join("\n");
   for (const word of banned) assert.equal(text.toLowerCase().includes(word), false, word);

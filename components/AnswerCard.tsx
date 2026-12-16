@@ -1,15 +1,17 @@
+"use client";
+
+import { useState } from "react";
 import Link from "next/link";
 import type { Answer, ListRow, RankRow } from "@/lib/answer";
 
 export function AnswerCard({ answer, base, bare = false, conversation = false }: { answer: Answer; base: string; bare?: boolean; conversation?: boolean }) {
   const date = answer.asOf ? (answer.asOf.startsWith("Each") ? answer.asOf : `As of ${answer.asOf}`) : "";
-  const quiet = [...answer.scopes, date].filter(Boolean).join(" · ");
   return (
     <div className={conversation ? "thread convo" : "thread"}>
       {bare ? null : <p className="bubble">{answer.question}</p>}
       <div className="answer-body">
+        {conversation && answer.sourceLine ? <SourceLine line={answer.sourceLine} rows={answer.evidence} /> : null}
         {answer.lead ? <p className="lead">{conversation ? <Finding text={answer.lead} /> : answer.lead}</p> : null}
-        {conversation && quiet ? <p className="quiet-line">{quiet}</p> : null}
         {answer.rest ? <p className="answer-more">{answer.rest}</p> : null}
         {conversation ? null : (
           answer.scopes.map((scope) => (
@@ -38,14 +40,36 @@ export function AnswerCard({ answer, base, bare = false, conversation = false }:
             {gap}
           </p>
         ))}
-        {answer.evidence.length > 0 ? (
-          <details className={conversation ? "evidence" : "card evidence"}>
+        {!conversation && answer.evidence.length > 0 ? (
+          <details className="card evidence">
             <summary>Records behind this</summary>
             <RecordTable rows={answer.evidence} />
           </details>
         ) : null}
       </div>
     </div>
+  );
+}
+
+function SourceLine({ line, rows }: { line: string; rows: ListRow[] }) {
+  const [open, setOpen] = useState(false);
+  if (rows.length === 0) return <p className="quiet-line source-line">{line}</p>;
+  return (
+    <div className="source-block">
+      <button type="button" className="source-line" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
+        <span>{line}</span>
+        <Chevron open={open} />
+      </button>
+      {open ? <RecordTable rows={rows} /> : null}
+    </div>
+  );
+}
+
+function Chevron({ open }: { open: boolean }) {
+  return (
+    <svg className={open ? "chevron open" : "chevron"} width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+      <path d="M3 5.25 7 9.25 11 5.25" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
   );
 }
 

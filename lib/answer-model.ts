@@ -152,6 +152,7 @@ function quiet(question: string): Answer {
     rest: "",
     scopes: [],
     asOf: "",
+    sourceLine: "",
     visual: "none",
     cardTitle: "",
     list: [],
