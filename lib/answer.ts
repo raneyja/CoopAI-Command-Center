@@ -104,7 +104,24 @@ export function sentenceOk(text: string, allowed: number[]) {
 
 export function answerFromPlans(projects: Project[], question: string, plans: Plan[]): Answer {
   const asked = question.trim();
-  return compose(asked, plans.map((plan) => run(projects, plan)));
+  return compose(asked, plans.map((plan) => run(projects, keepNamed(asked, plan))));
+}
+
+function keepNamed(question: string, plan: Plan): Plan {
+  const next = { ...plan };
+  const whole = folded(question);
+  const own = folded(plan.text);
+  const taken = own.length > 0 && whole.includes(own);
+  for (const key of ["place", "trade", "company", "project"] as const) {
+    const name = folded(next[key]);
+    if (!name) continue;
+    if (!taken || !whole.includes(name) || !own.includes(name)) next[key] = "";
+  }
+  return next;
+}
+
+function folded(value: string) {
+  return value.replace(/\s+/g, " ").trim().toLowerCase();
 }
 
 export function suggestions(projects: Project[]) {

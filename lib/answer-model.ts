@@ -2,17 +2,17 @@ import { answerFromPlans, sentenceOk, type Answer, type Plan, type PlanAsk } fro
 import type { Meaning, Project } from "./types";
 import { PRESET_IDS } from "./types";
 
-export const PLAN_PROMPT = `Split the question into parts. Each part keeps only the filters that part asked for. Do not copy a filter from one part onto another.
+export const PLAN_PROMPT = `Split the question into parts. Return JSON with a parts array. Each part has text, ask (list, count, group, trend, or missing), meaning (open, closed, draft, unknown, or any), overdue (true or false), olderThanDays (a number or null), limit (a number or null), sort (count, oldest, or overdue), source (procore-rfi, procore-punch, acc-issues, cxalloy-issues, issues, or empty), place, trade, company, project, groupBy (place, trade, company, project, source, or empty), and missing (a short name when ask is missing, otherwise empty).
 
-Return JSON with a parts array. Each part has text, ask (list, count, group, trend, or missing), meaning (open, closed, draft, unknown, or any), overdue (true or false), olderThanDays (a number or null), limit (a number or null), sort (count, oldest, or overdue), source (procore-rfi, procore-punch, acc-issues, cxalloy-issues, issues, or empty), place, trade, company, project, groupBy (place, trade, company, project, source, or empty), and missing (a short name such as "A schedule" when ask is missing, otherwise empty).
+A part sets a place, trade, company, or project only when that part's own words name it. A missing part does not narrow another part. A part sets meaning to open, closed, or draft only when that part asks about that status. "Still outstanding" asks for what is still open. Leave meaning as any when the part does not ask about a status.
 
-A part that asks to see records uses list. A part with no data source here uses missing. Use only names from the project notes.`;
+A part that asks to see records uses list. A part with no data source here uses missing.`;
 
 export const WRITE_PROMPT = `Write the answer from the tool results only. Return JSON with lead, rest, callout, gaps, and followups. lead is one sentence with the finding. rest is another finding sentence or empty. gaps is one plain sentence for each part that has no data. callout names one record from the results or is empty. followups has two or three next questions that name a place, trade, company, project, or record from the results. Every number must appear in the results. Do not use these words: catalog, lookup, partial, register, field, publication, not established.`;
 
 export async function answerFor(projects: Project[], question: string): Promise<Answer> {
   if (!process.env.OPENAI_API_KEY) {
-    return { ...quiet(question), lead: "Answers need a model connected. Import and dashboards still work." };
+    return { ...quiet(question), lead: "A model needs to be connected." };
   }
   const planned = await modelPlans(question, notes(projects));
   if (!planned) {
@@ -61,6 +61,10 @@ function notes(projects: Project[]) {
       return `${project.name}. Places: ${project.locations.map((place) => place.name).join(", ") || "none"}. Trades: ${project.trades.join(", ") || "none"}. Companies: ${project.companies.join(", ") || "none"}. Sources: ${sources || "none"}.`;
     })
     .join("\n");
+}
+
+export async function plansFor(projects: Project[], question: string) {
+  return modelPlans(question, notes(projects));
 }
 
 async function modelPlans(question: string, context: string) {
