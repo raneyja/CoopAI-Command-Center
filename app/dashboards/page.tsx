@@ -1,0 +1,61 @@
+import Link from "next/link";
+import { createBoard } from "@/app/dashboard-actions";
+import { first, Notice } from "@/components/Notice";
+import { Shell } from "@/components/Shell";
+import { findMember } from "@/lib/members";
+import { portfolioDashboards } from "@/lib/store";
+import { visibleProjects } from "@/lib/project-page";
+
+export default async function PortfolioDashboardsPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const query = await searchParams;
+  const { viewer, projects } = await visibleProjects();
+  if (!viewer) {
+    return (
+      <Shell viewerName="" projects={[]}>
+        <h1>Sign in to open dashboards.</h1>
+      </Shell>
+    );
+  }
+  const boards = portfolioDashboards(viewer.stage);
+  const canSave = projects.some((project) => {
+    const member = findMember(project.members, viewer);
+    return member && member.role !== "viewer";
+  });
+  return (
+    <Shell viewerName={viewer.name} projects={projects.map((project) => ({ id: project.id, name: project.name }))}>
+      <Notice n={first(query.n)} name={first(query.name)} child={first(query.child)} parent={first(query.parent)} structure={first(query.structure)} />
+      <h1>Dashboards</h1>
+      <p className="sub">Across the projects you can open</p>
+      {boards.length === 0 ? <p>No dashboards yet.</p> : null}
+      <div className="preset-grid">
+        {boards.map((dashboard) => (
+          <Link key={dashboard.id} className="card preset" href={`/dashboards/${dashboard.id}`}>
+            <strong>{dashboard.name}</strong>
+            <span>
+              {dashboard.charts.length === 1 ? "1 chart" : `${dashboard.charts.length} charts`} · {dashboard.owner}
+            </span>
+          </Link>
+        ))}
+      </div>
+      {canSave ? (
+        <form action={createBoard} className="card save-chart">
+          <h2>New dashboard</h2>
+          <input type="hidden" name="projectId" value="" />
+          <label className="entry">
+            <span>Name</span>
+            <input name="name" required maxLength={80} />
+          </label>
+          <button className="primary" type="submit">
+            Create dashboard
+          </button>
+        </form>
+      ) : (
+        <p className="hint">A viewer reads dashboards. An admin or a member saves one.</p>
+      )}
+    </Shell>
+  );
+}

@@ -1,11 +1,13 @@
 import { createProject } from "@/app/actions";
 import { askQuestion } from "@/app/ask-actions";
 import { AnswerCard } from "@/components/AnswerCard";
+import { SaveChart } from "@/components/SaveChart";
 import { first, Notice } from "@/components/Notice";
 import { Shell } from "@/components/Shell";
 import { suggestions } from "@/lib/answer";
 import { answerFor } from "@/lib/answer-model";
-import { portfolioQuestions } from "@/lib/store";
+import { findMember } from "@/lib/members";
+import { portfolioDashboards, portfolioQuestions } from "@/lib/store";
 import { visibleProjects } from "@/lib/project-page";
 import { STRUCTURES } from "@/lib/setup";
 
@@ -20,6 +22,13 @@ export default async function ProjectsPage({
   const answer = viewer && question ? await answerFor(projects, question) : null;
   const ideas = viewer ? suggestions(projects) : [];
   const recent = viewer ? portfolioQuestions(viewer.stage).slice(0, 6) : [];
+  const boards = viewer ? portfolioDashboards(viewer.stage) : [];
+  const canSave = viewer
+    ? projects.some((project) => {
+        const member = findMember(project.members, viewer);
+        return member && member.role !== "viewer";
+      })
+    : false;
   const donors = projects.filter((project) => project.trades.length > 0 || project.companies.length > 0);
   const count =
     projects.length === 0 ? "No projects yet" : projects.length === 1 ? "1 project" : `${projects.length} projects`;
@@ -49,6 +58,7 @@ export default async function ProjectsPage({
             </button>
           </form>
           {answer ? <AnswerCard answer={answer} base="/" /> : null}
+          {answer && question && canSave ? <SaveChart projectId="" question={question} dashboards={boards} /> : null}
           {!answer && ideas.length > 0 ? (
             <div className="followups">
               {ideas.map((line) => (

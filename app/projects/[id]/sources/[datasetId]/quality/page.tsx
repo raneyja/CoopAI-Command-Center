@@ -73,7 +73,19 @@ export default async function QualityPage({
             ))}
           </ul>
         ) : null}
-        {placed ? <p>The current import uses this match. No charts use it yet.</p> : null}
+        {placed && project.dashboards.every((dashboard) => dashboard.charts.length === 0) ? (
+          <p>The current import uses this match. No charts use it yet.</p>
+        ) : null}
+        {placed && project.dashboards.some((dashboard) => dashboard.charts.length > 0) ? (
+          <p>
+            The current import uses this match. This updates{" "}
+            {project.dashboards
+              .filter((dashboard) => dashboard.charts.length > 0)
+              .map((dashboard) => dashboard.name)
+              .join(", ")}
+            .
+          </p>
+        ) : null}
         {canImport && unmatched.length > 0 ? (
           <form action={savePlaceMatches}>
             <input type="hidden" name="projectId" value={project.id} />

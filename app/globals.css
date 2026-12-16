@@ -454,3 +454,7 @@ fieldset.entry legend { font-size: 13px; color: var(--muted); }
 @media (max-width: 800px) {
   .ask { grid-template-columns: 1fr; }
 }
+
+.chart-grid { display: grid; gap: 16px; }
+.save-chart { margin-top: 16px; }
+.chart-tile h2 { margin-top: 0; }

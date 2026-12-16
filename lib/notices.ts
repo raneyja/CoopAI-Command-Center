@@ -122,6 +122,20 @@ export function noticeText(input: {
       return "That company is already on this project.";
     case "too-many-names":
       return "This list already has 200 names.";
+    case "need-dashboard-name":
+      return "Name the dashboard.";
+    case "dup-dashboard":
+      return "That dashboard is already there.";
+    case "missing-dashboard":
+      return "That dashboard is not here.";
+    case "dashboard-role":
+      return "A viewer reads dashboards. An admin or a member saves one.";
+    case "too-many-dashboards":
+      return "There are already 30 dashboards here.";
+    case "too-many-charts":
+      return "This dashboard already has 12 charts.";
+    case "need-chart":
+      return "Name the chart.";
     default:
       return "";
   }

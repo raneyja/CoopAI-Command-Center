@@ -131,6 +131,19 @@ export type Dataset = {
   rejections: RejectedImport[];
 };
 
+export type SavedChart = {
+  id: string;
+  title: string;
+  question: string;
+};
+
+export type Dashboard = {
+  id: string;
+  name: string;
+  owner: string;
+  charts: SavedChart[];
+};
+
 export type Project = {
   id: string;
   name: string;
@@ -144,6 +157,7 @@ export type Project = {
   companies: string[];
   questions: string[];
   datasets: Dataset[];
+  dashboards: Dashboard[];
   draft: ImportDraft | null;
 };
 
