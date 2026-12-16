@@ -1,5 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import path from "node:path";
+import type { Answer } from "./answer";
 import { sql, transaction } from "./db";
 import { addPlace, cleanName, cleanProjectName, removePlace, renamePlace } from "./locations";
 import {
@@ -29,7 +30,9 @@ import type {
   Rank,
 } from "./types";
 
-type StoreFile = { projects: Project[]; questions?: string[]; dashboards?: Dashboard[] };
+type StoredTurn = { question: string; answer: Answer };
+type StoredChat = { id: string; projectId: string; owner: string; turns: StoredTurn[] };
+type StoreFile = { projects: Project[]; questions?: string[]; dashboards?: Dashboard[]; chats?: StoredChat[] };
 
 export async function listProjects(stage: DataStage, person: Person) {
   return (await read(stage))
@@ -58,7 +61,35 @@ export async function rememberQuestion(stage: DataStage, person: Person, project
 }
 
 function remember(current: string[], question: string) {
-  return [question, ...current.filter((item) => item !== question)].slice(0, 8);
+  const line = question.replace(/\s+/g, " ").trim();
+  return [line, ...current.filter((item) => item !== line)].slice(0, 8);
+}
+
+export async function readChat(stage: DataStage, person: Person, chatId: string) {
+  const chat = (await read(stage)).chats?.find((item) => item.id === chatId && item.owner === person.sub);
+  return chat ? structuredClone(chat) : null;
+}
+
+export async function writeTurn(
+  stage: DataStage,
+  person: Person,
+  input: { chatId: string; projectId: string; question: string; answer: Answer; prior: StoredTurn[] },
+): Promise<string> {
+  let id = "";
+  await update(stage, (store) => {
+    if (!store.chats) store.chats = [];
+    const owned = store.chats.find((chat) => chat.id === input.chatId && chat.owner === person.sub && chat.projectId === input.projectId);
+    if (owned) {
+      owned.turns = [...owned.turns, { question: input.question, answer: input.answer }].slice(-40);
+      id = owned.id;
+      return { ok: true };
+    }
+    id = crypto.randomUUID();
+    const turns = [...input.prior, { question: input.question, answer: input.answer }].filter((turn) => turn.question).slice(-40);
+    store.chats = [{ id, projectId: input.projectId, owner: person.sub, turns }, ...store.chats].slice(0, 30);
+    return { ok: true };
+  });
+  return id;
 }
 
 export async function projectFor(stage: DataStage, id: string, person: Person) {
@@ -646,6 +677,7 @@ function normalize(value: unknown): StoreFile {
   if (!parsed || !Array.isArray(parsed.projects)) return { projects: [] };
   if (!Array.isArray(parsed.questions)) parsed.questions = [];
   if (!Array.isArray(parsed.dashboards)) parsed.dashboards = [];
+  if (!Array.isArray(parsed.chats)) parsed.chats = [];
   for (const project of parsed.projects) {
     if (!Array.isArray(project.members)) project.members = [];
     if (!Array.isArray(project.questions)) project.questions = [];

@@ -475,6 +475,8 @@ fieldset.entry legend { font-size: 13px; color: var(--muted); }
 .composer-fit { margin-top: 16px; }
 
 .convo { gap: 0; margin-top: 0; }
+.turn + .turn { margin-top: 28px; }
+.convo .bubble { white-space: pre-wrap; }
 .convo .bubble {
   justify-self: end;
   width: fit-content;

@@ -1,9 +1,9 @@
-import { AnswerCard } from "@/components/AnswerCard";
-import { Composer } from "@/components/Composer";
+import { Conversation } from "@/components/Conversation";
 import { first } from "@/components/Notice";
 import { answerFor } from "@/lib/answer-model";
 import { longDate } from "@/lib/import";
 import { openProject } from "@/lib/project-page";
+import { readChat } from "@/lib/store";
 
 export default async function AssistantPage({
   params,
@@ -18,7 +18,10 @@ export default async function AssistantPage({
   if (!opened) return null;
   const { project, role } = opened;
   const question = first(query.q) ?? "";
-  const answer = question ? await answerFor([project], question) : null;
+  const chatId = first(query.chat) ?? "";
+  const savedChat = await readChat(opened.viewer.stage, opened.viewer, chatId);
+  const saved = savedChat && savedChat.projectId === project.id ? savedChat.turns : [];
+  const turns = saved.length > 0 ? saved : question ? [{ question, answer: await answerFor([project], question) }] : [];
   const sources = project.datasets.flatMap((dataset) => {
     const current = dataset.versions.find((version) => version.current);
     return current ? [`${dataset.name} · ${longDate(current.exportDate)}`] : [];
@@ -26,25 +29,16 @@ export default async function AssistantPage({
   const canSave = role === "admin" || role === "member";
 
   return (
-    <div className="talk">
-      <div className="talk-scroll">
-        <div className="talk-column">
-          {answer ? <AnswerCard answer={answer} base={`/projects/${project.id}/assistant`} conversation /> : null}
-        </div>
-      </div>
-      {!question ? (
-        <div className="talk-column talk-above">
-          <p className="quiet-line">{sources.length > 0 ? sources.join(" · ") : "Import a file to ask about it."}</p>
-        </div>
-      ) : null}
-      <Composer
-        projectId={project.id}
-        placeholder="Ask about this project"
-        clearHref={`/projects/${project.id}/assistant`}
-        canSave={canSave}
-        question={question}
-        dashboards={project.dashboards}
-      />
-    </div>
+    <Conversation
+      projectId={project.id}
+      placeholder="Ask about this project"
+      clearHref={`/projects/${project.id}/assistant`}
+      canSave={canSave}
+      dashboards={project.dashboards}
+      turns={turns}
+      chatId={saved.length > 0 ? chatId : ""}
+      base={`/projects/${project.id}/assistant`}
+      sourcesLine={sources.length > 0 ? sources.join(" · ") : "Import a file to ask about it."}
+    />
   );
 }
