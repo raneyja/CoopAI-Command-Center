@@ -3,6 +3,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { noticeText } from "../lib/notices";
 
 const dir = mkdtempSync(path.join(tmpdir(), "coopai-"));
 process.env.COOPAI_STORE = path.join(dir, "store.json");
@@ -55,5 +56,22 @@ test("places stay on their own project, and a copy does not bring places across"
   assert.equal(source?.locations.length, 1);
   assert.equal(next?.locations.length, 1);
   assert.notEqual(source?.locations[0].id, next?.locations[0].id);
+});
+
+test("a write that cannot be saved stays a notice", async () => {
+  const store = await import("../lib/store");
+  const saved = process.env.COOPAI_STORE;
+  process.env.COOPAI_STORE = "/dev/null/store.json";
+  const result = store.createProjectRecord("production", {
+    name: "Blocked",
+    structureId: "hall-level",
+    copyFromId: "",
+    person: { sub: "user:ada", email: "ada@example.com", name: "Ada" },
+  });
+  process.env.COOPAI_STORE = saved;
+  assert.equal(result.ok, false);
+  if (result.ok) return;
+  assert.equal(result.code, "not-created");
+  assert.equal(noticeText({ n: "not-created" }), "The project was not created.");
 });
 

@@ -3,7 +3,10 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   experimental: {
-    serverActions: { bodySizeLimit: "8mb" },
+    serverActions: {
+      bodySizeLimit: "8mb",
+      allowedOrigins: ["*.apps.grok.bot"],
+    },
   },
   async headers() {
     return [

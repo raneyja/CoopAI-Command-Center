@@ -85,43 +85,47 @@ export function createProjectRecord(
   const structure = structureById(input.structureId);
   if (!structure) return { ok: false, code: "need-structure" };
 
-  return update(stage, (store) => {
-    let trades: string[] = [];
-    let companies: string[] = [];
-    if (input.copyFromId) {
-      const source = store.projects.find((project) => project.id === input.copyFromId);
-      if (!source || !findMember(source.members, input.person)) return { ok: false, code: "missing-project" };
-      trades = stringList(source.trades);
-      companies = stringList(source.companies);
-    }
-    const id = crypto.randomUUID();
-    const name = displayName(input.person);
-    store.projects.push({
-      id,
-      name: cleanName(input.name),
-      owner: name.slice(0, 80),
-      timeZone: DEFAULT_TIME_ZONE,
-      structureId: structure.id,
-      ranks: [...structure.ranks],
-      locations: [],
-      datasets: [],
-      draft: null,
-      members: [
-        {
-          id: crypto.randomUUID(),
-          sub: input.person.sub,
-          email: input.person.email,
-          name,
-          role: "admin",
-        },
-      ],
-      trades,
-      companies,
-      questions: [],
-      dashboards: [],
+  try {
+    return update(stage, (store) => {
+      let trades: string[] = [];
+      let companies: string[] = [];
+      if (input.copyFromId) {
+        const source = store.projects.find((project) => project.id === input.copyFromId);
+        if (!source || !findMember(source.members, input.person)) return { ok: false, code: "missing-project" };
+        trades = stringList(source.trades);
+        companies = stringList(source.companies);
+      }
+      const id = crypto.randomUUID();
+      const name = displayName(input.person);
+      store.projects.push({
+        id,
+        name: cleanName(input.name),
+        owner: name.slice(0, 80),
+        timeZone: DEFAULT_TIME_ZONE,
+        structureId: structure.id,
+        ranks: [...structure.ranks],
+        locations: [],
+        datasets: [],
+        draft: null,
+        members: [
+          {
+            id: crypto.randomUUID(),
+            sub: input.person.sub,
+            email: input.person.email,
+            name,
+            role: "admin",
+          },
+        ],
+        trades,
+        companies,
+        questions: [],
+        dashboards: [],
+      });
+      return { ok: true, id };
     });
-    return { ok: true, id };
-  });
+  } catch {
+    return { ok: false, code: "not-created" };
+  }
 }
 
 export function updateProjectRecord(
