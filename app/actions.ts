@@ -22,12 +22,12 @@ import { currentViewer, type Viewer } from "@/lib/viewer";
 export async function createProject(formData: FormData) {
   const viewer = await currentViewer();
   if (!viewer) redirect(`/?${failQuery({ ok: false, code: "sign-in" })}`);
-  const result = createProjectRecord(viewer.stage, {
+  const result = (await createProjectRecord(viewer.stage, {
     name: String(formData.get("name") ?? ""),
     structureId: String(formData.get("structure") ?? ""),
     copyFromId: String(formData.get("copyFrom") ?? ""),
     person: asPerson(viewer),
-  });
+  }));
   revalidatePath("/", "layout");
   if (!result.ok) redirect(`/?${failQuery(result)}`);
   redirect(`/projects/${result.id}/settings/locations`);
@@ -37,11 +37,11 @@ export async function updateProject(formData: FormData) {
   const id = String(formData.get("projectId") ?? "");
   const back = `/projects/${id}/settings`;
   const viewer = await requireViewer(back);
-  const result = updateProjectRecord(viewer.stage, asPerson(viewer), id, {
+  const result = (await updateProjectRecord(viewer.stage, asPerson(viewer), id, {
     name: String(formData.get("name") ?? ""),
     owner: String(formData.get("owner") ?? ""),
     timeZone: String(formData.get("timeZone") ?? ""),
-  });
+  }));
   revalidatePath("/", "layout");
   if (!result.ok) redirect(`${back}?${failQuery(result)}`);
   redirect(back);
@@ -51,7 +51,7 @@ export async function deleteProject(formData: FormData) {
   const id = String(formData.get("projectId") ?? "");
   const back = `/projects/${id}/settings`;
   const viewer = await requireViewer(back);
-  const result = deleteProjectRecord(viewer.stage, asPerson(viewer), id, String(formData.get("confirm") ?? ""));
+  const result = (await deleteProjectRecord(viewer.stage, asPerson(viewer), id, String(formData.get("confirm") ?? "")));
   revalidatePath("/", "layout");
   if (!result.ok) redirect(`${back}?${failQuery(result)}`);
   redirect("/");
@@ -61,11 +61,11 @@ export async function addPlace(formData: FormData) {
   const id = String(formData.get("projectId") ?? "");
   const back = `/projects/${id}/settings/locations`;
   const viewer = await requireViewer(back);
-  const result = addPlaceRecord(viewer.stage, asPerson(viewer), id, {
+  const result = (await addPlaceRecord(viewer.stage, asPerson(viewer), id, {
     name: String(formData.get("name") ?? ""),
     rank: String(formData.get("rank") ?? ""),
     parentId: String(formData.get("parentId") ?? ""),
-  });
+  }));
   revalidatePath(back);
   if (!result.ok) redirect(`${back}?${failQuery(result)}`);
   redirect(back);
@@ -75,13 +75,13 @@ export async function renamePlaceAction(formData: FormData) {
   const id = String(formData.get("projectId") ?? "");
   const back = `/projects/${id}/settings/locations`;
   const viewer = await requireViewer(back);
-  const result = renamePlaceRecord(
+  const result = (await renamePlaceRecord(
     viewer.stage,
     asPerson(viewer),
     id,
     String(formData.get("placeId") ?? ""),
     String(formData.get("name") ?? ""),
-  );
+  ));
   revalidatePath(back);
   if (!result.ok) redirect(`${back}?${failQuery(result)}`);
   redirect(back);
@@ -91,7 +91,7 @@ export async function removePlaceAction(formData: FormData) {
   const id = String(formData.get("projectId") ?? "");
   const back = `/projects/${id}/settings/locations`;
   const viewer = await requireViewer(back);
-  const result = removePlaceRecord(viewer.stage, asPerson(viewer), id, String(formData.get("placeId") ?? ""));
+  const result = (await removePlaceRecord(viewer.stage, asPerson(viewer), id, String(formData.get("placeId") ?? "")));
   revalidatePath(back);
   if (!result.ok) redirect(`${back}?${failQuery(result)}`);
   redirect(back);
@@ -108,7 +108,7 @@ export async function addCompany(formData: FormData) {
 async function addNamed(formData: FormData, list: "trades" | "companies", back: string) {
   const id = String(formData.get("projectId") ?? "");
   const viewer = await requireViewer(back);
-  const result = addProjectName(viewer.stage, asPerson(viewer), id, list, String(formData.get("name") ?? ""));
+  const result = (await addProjectName(viewer.stage, asPerson(viewer), id, list, String(formData.get("name") ?? "")));
   revalidatePath(back);
   if (!result.ok) redirect(`${back}?${failQuery(result)}`);
   redirect(back);
@@ -118,11 +118,11 @@ export async function invitePerson(formData: FormData) {
   const id = String(formData.get("projectId") ?? "");
   const back = `/projects/${id}/settings/members`;
   const viewer = await requireViewer(back);
-  const result = inviteMemberRecord(viewer.stage, asPerson(viewer), id, {
+  const result = (await inviteMemberRecord(viewer.stage, asPerson(viewer), id, {
     name: String(formData.get("personName") ?? ""),
     email: String(formData.get("email") ?? ""),
     role: String(formData.get("role") ?? ""),
-  });
+  }));
   revalidatePath(back);
   if (!result.ok) redirect(`${back}?${failQuery(result)}`);
   redirect(back);
@@ -132,10 +132,10 @@ export async function changeRole(formData: FormData) {
   const id = String(formData.get("projectId") ?? "");
   const back = `/projects/${id}/settings/members`;
   const viewer = await requireViewer(back);
-  const result = setMemberRoleRecord(viewer.stage, asPerson(viewer), id, {
+  const result = (await setMemberRoleRecord(viewer.stage, asPerson(viewer), id, {
     memberId: String(formData.get("memberId") ?? ""),
     role: String(formData.get("role") ?? ""),
-  });
+  }));
   revalidatePath("/", "layout");
   if (!result.ok) redirect(`${back}?${failQuery(result)}`);
   redirect(back);
@@ -146,10 +146,10 @@ export async function removePerson(formData: FormData) {
   const memberId = String(formData.get("memberId") ?? "");
   const back = `/projects/${id}/settings/members`;
   const viewer = await requireViewer(back);
-  const result = removeMemberRecord(viewer.stage, asPerson(viewer), id, memberId);
+  const result = (await removeMemberRecord(viewer.stage, asPerson(viewer), id, memberId));
   revalidatePath("/", "layout");
   if (!result.ok) redirect(`${back}?${failQuery(result)}`);
-  const still = projectFor(viewer.stage, id, asPerson(viewer));
+  const still = (await projectFor(viewer.stage, id, asPerson(viewer)));
   redirect(still ? back : "/");
 }
 

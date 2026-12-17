@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { askQuestion } from "@/app/ask-actions";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { SaveChart } from "@/components/SaveChart";
 import type { Dashboard } from "@/lib/types";
 
@@ -13,6 +12,8 @@ export function Composer({
   question,
   dashboards,
   fit = false,
+  sending = false,
+  onSend,
 }: {
   projectId: string;
   placeholder: string;
@@ -21,9 +22,12 @@ export function Composer({
   question: string;
   dashboards: Dashboard[];
   fit?: boolean;
+  sending?: boolean;
+  onSend: (question: string) => Promise<void>;
 }) {
   const [text, setText] = useState("");
   const [open, setOpen] = useState(false);
+  const areaRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -37,13 +41,32 @@ export function Composer({
     area.style.height = `${Math.min(area.scrollHeight, line * 6)}px`;
   }
 
+  function submit() {
+    const value = text.replace(/\r\n/g, "\n").trim();
+    if (!value || sending) return;
+    setText("");
+    if (areaRef.current) areaRef.current.style.height = "auto";
+    void onSend(value);
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    submit();
+  }
+
+  function onSubmit(event: FormEvent) {
+    event.preventDefault();
+    submit();
+  }
+
   return (
     <div className={fit ? "composer-fit" : "talk-dock"}>
       <div className={fit ? undefined : "talk-column"}>
         {open && canSave ? <SaveChart projectId={projectId} question={question} dashboards={dashboards} /> : null}
-        <form action={askQuestion} className="composer">
-          <input type="hidden" name="projectId" value={projectId} />
+        <form className="composer" onSubmit={onSubmit}>
           <textarea
+            ref={areaRef}
             name="question"
             rows={1}
             maxLength={240}
@@ -54,6 +77,7 @@ export function Composer({
               setText(event.target.value);
               grow(event.target);
             }}
+            onKeyDown={onKeyDown}
           />
           <div className="composer-controls">
             <div className="composer-left">
@@ -67,7 +91,7 @@ export function Composer({
                 </button>
               ) : null}
             </div>
-            <button className="ask-send" type="submit" aria-label="Ask" disabled={text.trim().length === 0}>
+            <button className="ask-send" type="submit" aria-label="Ask" disabled={sending || text.trim().length === 0}>
               <ArrowIcon />
             </button>
           </div>

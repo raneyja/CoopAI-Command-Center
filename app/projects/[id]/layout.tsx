@@ -20,9 +20,9 @@ export default async function ProjectLayout({
       </Shell>
     );
   }
-  const project = projectFor(viewer.stage, id, viewer);
+  const project = (await projectFor(viewer.stage, id, viewer));
   if (!project) notFound();
-  const projects = listProjects(viewer.stage, viewer);
+  const projects = (await listProjects(viewer.stage, viewer));
   const role = findMember(project.members, viewer)?.role;
   return (
     <Shell

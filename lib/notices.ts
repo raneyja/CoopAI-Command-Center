@@ -27,6 +27,8 @@ export function noticeText(input: {
   switch (input.n) {
     case "need-project-name":
       return "Name the project.";
+    case "not-created":
+      return "The project was not created.";
     case "need-place-name":
       return "Name the place.";
     case "short-name":

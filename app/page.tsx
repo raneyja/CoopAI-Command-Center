@@ -1,11 +1,10 @@
 import { createProject } from "@/app/actions";
-import { AnswerCard } from "@/components/AnswerCard";
-import { Composer } from "@/components/Composer";
+import { Conversation } from "@/components/Conversation";
+import { answerFor } from "@/lib/answer-model";
 import { first, Notice } from "@/components/Notice";
 import { Shell } from "@/components/Shell";
-import { answerFor } from "@/lib/answer-model";
 import { findMember } from "@/lib/members";
-import { portfolioDashboards, portfolioQuestions } from "@/lib/store";
+import { portfolioDashboards, portfolioQuestions, readChat } from "@/lib/store";
 import { visibleProjects } from "@/lib/project-page";
 import { STRUCTURES } from "@/lib/setup";
 
@@ -16,10 +15,13 @@ export default async function ProjectsPage({
 }) {
   const query = await searchParams;
   const { viewer, projects } = await visibleProjects();
-  const question = first(query.q);
-  const answer = viewer && question ? await answerFor(projects, question) : null;
-  const recent = viewer ? portfolioQuestions(viewer.stage).slice(0, 6) : [];
-  const boards = viewer ? portfolioDashboards(viewer.stage) : [];
+  const question = first(query.q) ?? "";
+  const chatId = first(query.chat) ?? "";
+  const savedChat = viewer && chatId ? await readChat(viewer.stage, viewer, chatId) : null;
+  const saved = savedChat && savedChat.projectId === "" ? savedChat.turns : [];
+  const turns = saved.length > 0 ? saved : viewer && question ? [{ question, answer: await answerFor(projects, question) }] : [];
+  const recent = viewer ? (await portfolioQuestions(viewer.stage)).slice(0, 6) : [];
+  const boards = viewer ? (await portfolioDashboards(viewer.stage)) : [];
   const canSave = viewer
     ? projects.some((project) => {
         const member = findMember(project.members, viewer);
@@ -47,7 +49,17 @@ export default async function ProjectsPage({
       {viewer ? (
         <section className="card ask-card">
           <h2>Ask across these projects</h2>
-          {answer ? <AnswerCard answer={answer} base="/" conversation /> : null}
+          <Conversation
+            fit
+            projectId=""
+            placeholder="Ask across your projects"
+            clearHref="/"
+            canSave={canSave}
+            dashboards={boards}
+            turns={turns}
+            chatId={saved.length > 0 ? chatId : ""}
+            base="/"
+          />
           {recent.length > 0 ? (
             <p className="hint">
               {recent.map((line) => (
@@ -57,15 +69,6 @@ export default async function ProjectsPage({
               ))}
             </p>
           ) : null}
-          <Composer
-            fit
-            projectId=""
-            placeholder="Ask across your projects"
-            clearHref="/"
-            canSave={canSave}
-            question={question ?? ""}
-            dashboards={boards}
-          />
         </section>
       ) : null}
       <div className="home-grid">

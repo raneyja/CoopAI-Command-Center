@@ -13,7 +13,7 @@ export async function requireProject(id: string): Promise<Project | null> {
 export async function openProject(id: string): Promise<{ project: Project; role: Role; viewer: Viewer } | null> {
   const viewer = await currentViewer();
   if (!viewer) return null;
-  const project = projectFor(viewer.stage, id, viewer);
+  const project = (await projectFor(viewer.stage, id, viewer));
   if (!project) notFound();
   const member = findMember(project.members, viewer);
   if (!member) notFound();
@@ -23,5 +23,5 @@ export async function openProject(id: string): Promise<{ project: Project; role:
 export async function visibleProjects() {
   const viewer = await currentViewer();
   if (!viewer) return { viewer: null, projects: [] as Project[] };
-  return { viewer, projects: listProjects(viewer.stage, viewer) };
+  return { viewer, projects: (await listProjects(viewer.stage, viewer)) };
 }

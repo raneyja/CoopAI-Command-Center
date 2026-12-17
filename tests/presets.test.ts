@@ -156,12 +156,12 @@ test("ACC issue type and CxAlloy discipline are not a trade, and a person is not
 
 test("a preset file is labeled before it is accepted, and the next file keeps that preset", async () => {
   const store = await import("../lib/store");
-  const created = store.createProjectRecord("production", {
+  const created = (await store.createProjectRecord("production", {
     name: "Preset job",
     structureId: "hall",
     copyFromId: "",
     person: ada,
-  });
+  }));
   assert.equal(created.ok, true);
   if (!created.ok) return;
 
@@ -169,33 +169,33 @@ test("a preset file is labeled before it is accepted, and the next file keeps th
     ["1", "Work Required", "Electrical"],
     ["2", "Closed", "Electrical"],
   ]);
-  assert.equal(store.beginImport("production", ada, created.id, punch).ok, true);
-  const unlabeled = store.acceptImport("production", ada, created.id);
+  assert.equal((await store.beginImport("production", ada, created.id, punch)).ok, true);
+  const unlabeled = (await store.acceptImport("production", ada, created.id));
   assert.equal(unlabeled.ok, false);
   if (!unlabeled.ok) assert.equal(unlabeled.code, "need-label");
-  assert.equal(store.acceptImport("production", ada, created.id, { oneTrade: true }).ok, true);
+  assert.equal((await store.acceptImport("production", ada, created.id, { oneTrade: true })).ok, true);
 
   const acc = file("acc-issues", ["Issue ID", "Status", "Trade"], [
     ["9", "Open", "Electrical"],
   ]);
   acc.datasetName = "ACC issues";
-  assert.equal(store.beginImport("production", ada, created.id, acc).ok, true);
-  const needsScope = store.acceptImport("production", ada, created.id, { oneTrade: true });
+  assert.equal((await store.beginImport("production", ada, created.id, acc)).ok, true);
+  const needsScope = (await store.acceptImport("production", ada, created.id, { oneTrade: true }));
   assert.equal(needsScope.ok, false);
   if (!needsScope.ok) assert.equal(needsScope.code, "need-label");
-  assert.equal(store.acceptImport("production", ada, created.id, { scope: "capped", oneTrade: true }).ok, true);
+  assert.equal((await store.acceptImport("production", ada, created.id, { scope: "capped", oneTrade: true })).ok, true);
 
   const other = file("", ["Item #", "Status", "Trade"], [["3", "Open", "Electrical"]]);
   other.datasetName = "Other file";
-  assert.equal(store.beginImport("production", ada, created.id, other).ok, true);
-  assert.equal(store.acceptImport("production", ada, created.id).ok, true);
+  assert.equal((await store.beginImport("production", ada, created.id, other)).ok, true);
+  assert.equal((await store.acceptImport("production", ada, created.id)).ok, true);
 
   const again = file("procore-punch", ["Item #", "Status", "Trade"], [["4", "Ready for Review", "Electrical"]]);
   again.exportDate = "2026-12-16";
-  assert.equal(store.beginImport("production", ada, created.id, again).ok, true);
-  assert.equal(store.acceptImport("production", ada, created.id, { oneTrade: true }).ok, true);
+  assert.equal((await store.beginImport("production", ada, created.id, again)).ok, true);
+  assert.equal((await store.acceptImport("production", ada, created.id, { oneTrade: true })).ok, true);
 
-  const loaded = store.projectFor("production", created.id, ada);
+  const loaded = (await store.projectFor("production", created.id, ada));
   const punchSet = loaded?.datasets.find((item) => item.name === "Procore punch");
   const accSet = loaded?.datasets.find((item) => item.name === "ACC issues");
   assert.equal(punchSet?.preset, "procore-punch");
