@@ -30,11 +30,11 @@ export async function uploadFile(formData: FormData) {
   const named = datasetName(String(formData.get("datasetName") ?? ""));
   if (!named.ok) redirect(`${back}?${failQuery(named)}`);
   const bytes = Buffer.from(await file.arrayBuffer());
-  const table = readTable(file.name, bytes, order);
-  if ("code" in table) redirect(`${back}?${failQuery({ ok: false, code: table.code })}`);
   const project = (await projectFor(viewer.stage, id, viewer));
   const saved = project?.datasets.find((item) => item.name.toLowerCase() === named.name.toLowerCase()) ?? null;
   const preset = asPreset(String(formData.get("preset") ?? "")) || saved?.preset || "";
+  const table = readTable(file.name, bytes, order, preset === "acc-issues" ? "Issues" : "");
+  if ("code" in table) redirect(`${back}?${failQuery({ ok: false, code: table.code })}`);
   const result = (await beginImport(viewer.stage, viewer, id, {
     datasetName: named.name,
     preset,

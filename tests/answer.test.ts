@@ -43,7 +43,7 @@ test("a hand-written plan counts open punch, and a missing part stays beside tha
   assert.equal((await store.addPlaceRecord("production", ada, created.id, { name: "West", rank: "Hall", parentId: "" })).ok, true);
   assert.equal((await store.addProjectName("production", ada, created.id, "trades", "Electrical")).ok, true);
   assert.equal((await store.addProjectName("production", ada, created.id, "trades", "Plumbing")).ok, true);
-  const headers = ["Item #", "Title", "Status", "Location", "Trade", "Due Date", "Date Created", "Ball In Court"];
+  const headers = ["#", "Title", "Status", "Location", "Trade", "Due Date", "Date Created", "Ball In Court"];
   const punch = draft("procore-punch", "Procore punch", headers, [
     ["11", "Door", "Work Required", "East", "Electrical", "2026-12-01", "2026-11-01", "Ada Ruiz"],
     ["12", "Paint", "Closed", "East", "Electrical", "2026-12-20", "2026-11-02", ""],
@@ -52,10 +52,10 @@ test("a hand-written plan counts open punch, and a missing part stays beside tha
   ]);
   assert.equal((await store.beginImport("production", ada, created.id, punch)).ok, true);
   assert.equal((await store.acceptImport("production", ada, created.id)).ok, true);
-  const rfiHeaders = ["RFI #", "Subject", "Status", "Location", "Due Date"];
+  const rfiHeaders = ["Number", "Subject", "Status", "Due Date"];
   const rfi = draft("procore-rfi", "Procore RFIs", rfiHeaders, [
-    ["21", "Tray", "Open", "East", "2026-12-10"],
-    ["22", "Pad", "Closed", "East", "2026-12-20"],
+    ["21", "Tray", "Open", "2026-12-10"],
+    ["22", "Pad", "Closed", "2026-12-20"],
   ]);
   assert.equal((await store.beginImport("production", ada, created.id, rfi)).ok, true);
   assert.equal((await store.acceptImport("production", ada, created.id)).ok, true);
@@ -63,7 +63,7 @@ test("a hand-written plan counts open punch, and a missing part stays beside tha
   const other = (await store.createProjectRecord("production", { name: "Hidden Job", structureId: "hall", copyFromId: "", person: sam }));
   assert.equal(other.ok, true);
   if (!other.ok) return;
-  const hidden = draft("procore-punch", "Procore punch", ["Item #", "Status"], [["99", "Work Required"]]);
+  const hidden = draft("procore-punch", "Procore punch", ["#", "Status"], [["99", "Work Required"]]);
   assert.equal((await store.beginImport("production", sam, other.id, hidden)).ok, true);
   assert.equal((await store.acceptImport("production", sam, other.id)).ok, true);
 
