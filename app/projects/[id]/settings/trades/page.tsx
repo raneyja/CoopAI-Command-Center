@@ -17,7 +17,7 @@ export default async function TradesPage({
   const { project, role } = opened;
   return (
     <SettingsFrame projectId={project.id} projectName={project.name} tab="trades">
-      <Notice n={first(query.n)} name={first(query.name)} child={first(query.child)} parent={first(query.parent)} structure={first(query.structure)} />
+      <Notice n={first(query.n)} name={first(query.name)} child={first(query.child)} parent={first(query.parent)} structure={first(query.structure)} added={first(query.added)} skipped={first(query.skipped)} what={first(query.what)} />
       <section className="card">
         <h2>Trades</h2>
         {project.trades.length === 0 ? (
@@ -32,12 +32,13 @@ export default async function TradesPage({
           </ul>
         )}
         {role === "admin" ? (
-          <form action={addTrade} className="add-place">
+          <form action={addTrade} className="add-place stack">
             <input type="hidden" name="projectId" value={project.id} />
-            <label className="entry">
+            <label className="entry wide">
               <span>Trade</span>
-              <input name="name" required maxLength={80} />
+              <textarea name="name" required rows={3} />
             </label>
+            <p className="hint">A comma or a new line separates names.</p>
             <div className="form-actions">
               <button className="primary">Add</button>
             </div>

@@ -2,12 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { failQuery } from "@/lib/notices";
+import { addedQuery, failQuery } from "@/lib/notices";
 import {
   addPlaceRecord,
   createProjectRecord,
   deleteProjectRecord,
-  inviteMemberRecord,
+  invitePeopleRecord,
   removeMemberRecord,
   projectFor,
   removePlaceRecord,
@@ -16,7 +16,7 @@ import {
   updateProjectRecord,
   addProjectName,
 } from "@/lib/store";
-import type { Fail, Person } from "@/lib/types";
+import type { Added, Fail, Person } from "@/lib/types";
 import { currentViewer, type Viewer } from "@/lib/viewer";
 
 export async function createProject(formData: FormData) {
@@ -67,8 +67,7 @@ export async function addPlace(formData: FormData) {
     parentId: String(formData.get("parentId") ?? ""),
   }));
   revalidatePath(back);
-  if (!result.ok) redirect(`${back}?${failQuery(result)}`);
-  redirect(back);
+  finish(back, "place", result);
 }
 
 export async function renamePlaceAction(formData: FormData) {
@@ -110,22 +109,24 @@ async function addNamed(formData: FormData, list: "trades" | "companies", back: 
   const viewer = await requireViewer(back);
   const result = (await addProjectName(viewer.stage, asPerson(viewer), id, list, String(formData.get("name") ?? "")));
   revalidatePath(back);
+  finish(back, list === "trades" ? "trade" : "company", result);
+}
+
+function finish(back: string, what: "trade" | "company" | "place" | "person", result: Added | Fail): never {
   if (!result.ok) redirect(`${back}?${failQuery(result)}`);
-  redirect(back);
+  redirect(`${back}?${addedQuery(what, result)}`);
 }
 
 export async function invitePerson(formData: FormData) {
   const id = String(formData.get("projectId") ?? "");
   const back = `/projects/${id}/settings/members`;
   const viewer = await requireViewer(back);
-  const result = (await inviteMemberRecord(viewer.stage, asPerson(viewer), id, {
-    name: String(formData.get("personName") ?? ""),
-    email: String(formData.get("email") ?? ""),
+  const result = (await invitePeopleRecord(viewer.stage, asPerson(viewer), id, {
+    people: String(formData.get("people") ?? ""),
     role: String(formData.get("role") ?? ""),
   }));
   revalidatePath(back);
-  if (!result.ok) redirect(`${back}?${failQuery(result)}`);
-  redirect(back);
+  finish(back, "person", result);
 }
 
 export async function changeRole(formData: FormData) {

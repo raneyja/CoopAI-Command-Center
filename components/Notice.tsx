@@ -6,14 +6,20 @@ export function Notice({
   child,
   parent,
   structure,
+  added,
+  skipped,
+  what,
 }: {
   n?: string;
   name?: string;
   child?: string;
   parent?: string;
   structure?: string;
+  added?: string;
+  skipped?: string;
+  what?: string;
 }) {
-  const text = noticeText({ n, name, child, parent, structure });
+  const text = noticeText({ n, name, child, parent, structure, added, skipped, what });
   if (!text) return null;
   return (
     <p className="notice" role="alert">

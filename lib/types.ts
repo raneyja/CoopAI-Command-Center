@@ -172,4 +172,6 @@ export type Fail = {
 
 export type Ok = { ok: true };
 
+export type Added = { ok: true; added: number; skipped: number };
+
 export type Created = { ok: true; id: string };

@@ -323,7 +323,7 @@ select {
 .role-form select { width: auto; min-width: 120px; }
 .invite-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.4fr) 150px auto;
+  grid-template-columns: minmax(0, 1fr) 180px auto;
   gap: 12px;
   align-items: end;
   margin-top: 18px;
@@ -346,6 +346,19 @@ select {
 .add-place .entry { margin-top: 0; }
 .add-place .form-actions { margin-top: 0; }
 .add-place .hint { grid-column: 1 / -1; margin: 0; }
+.add-place.stack { grid-template-columns: minmax(0, 1fr) auto; }
+.add-place .wide, .invite-grid .wide { grid-column: 1 / -1; }
+.entry textarea {
+  width: 100%;
+  min-height: 76px;
+  background: #141414;
+  border: 1px solid #3a3a3a;
+  border-radius: 8px;
+  padding: 10px 12px;
+  color: var(--text);
+  font: inherit;
+  resize: vertical;
+}
 
 .members-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
 .import-grid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(240px, 0.7fr); gap: 16px; align-items: start; }

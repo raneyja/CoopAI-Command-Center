@@ -37,6 +37,9 @@ export default async function MembersPage({
         child={first(query.child)}
         parent={first(query.parent)}
         structure={first(query.structure)}
+        added={first(query.added)}
+        skipped={first(query.skipped)}
+        what={first(query.what)}
       />
       <section className="card">
         <p className="hint">{count}</p>
@@ -96,13 +99,10 @@ export default async function MembersPage({
         {canManage ? (
           <form action={invitePerson} className="invite-grid">
             <input type="hidden" name="projectId" value={project.id} />
-            <label className="entry">
-              <span>Name</span>
-              <input name="personName" required maxLength={80} autoComplete="off" />
-            </label>
-            <label className="entry">
-              <span>Email</span>
-              <input name="email" type="email" required maxLength={120} autoComplete="off" />
+            <label className="entry wide">
+              <span>People</span>
+              <textarea name="people" required rows={3} autoComplete="off" />
+              <span className="hint">One person on each line. The email follows the last comma.</span>
             </label>
             <label className="entry">
               <span>Role</span>

@@ -1,5 +1,5 @@
 import { structureById } from "./setup";
-import type { Fail, Rank } from "./types";
+import type { Added, Fail, Rank } from "./types";
 import { RANK_CHAIN } from "./types";
 
 const RANKS = new Set<string>(RANK_CHAIN);
@@ -14,12 +14,24 @@ export function failQuery(fail: Fail) {
   return query.toString();
 }
 
+export function addedQuery(what: "trade" | "company" | "place" | "person", result: Added) {
+  const query = new URLSearchParams();
+  query.set("n", "added");
+  query.set("added", String(result.added));
+  query.set("skipped", String(result.skipped));
+  query.set("what", what);
+  return query.toString();
+}
+
 export function noticeText(input: {
   n?: string;
   name?: string;
   child?: string;
   parent?: string;
   structure?: string;
+  added?: string;
+  skipped?: string;
+  what?: string;
 }) {
   const name = plain(input.name);
   const child = rankOf(input.child);
@@ -138,9 +150,30 @@ export function noticeText(input: {
       return "This dashboard already has 12 charts.";
     case "need-chart":
       return "Name the chart.";
+    case "added":
+      return addedSentence(input.added, input.skipped, input.what);
     default:
       return "";
   }
+}
+
+function addedSentence(addedRaw: string | undefined, skippedRaw: string | undefined, what: string | undefined) {
+  const added = Number(addedRaw);
+  const skipped = Number(skippedRaw);
+  if (!Number.isInteger(added) || added < 1 || added > 400) return "";
+  if (!Number.isInteger(skipped) || skipped < 0 || skipped > 400) return "";
+  const words: Record<string, [string, string]> = {
+    trade: ["trade", "trades"],
+    company: ["company", "companies"],
+    place: ["place", "places"],
+    person: ["person", "people"],
+  };
+  const pair = what ? words[what] : undefined;
+  if (!pair) return "";
+  const head = added === 1 ? `1 ${pair[0]} was added` : `${added} ${pair[1]} were added`;
+  if (skipped === 0) return `${head}.`;
+  const tail = skipped === 1 ? "1 was skipped" : `${skipped} were skipped`;
+  return `${head}, and ${tail}.`;
 }
 
 function plain(value: string | undefined) {

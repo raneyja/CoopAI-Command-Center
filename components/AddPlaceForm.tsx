@@ -27,9 +27,9 @@ export function AddPlaceForm({
   return (
     <form action={addPlace} className="add-place">
       <input type="hidden" name="projectId" value={projectId} />
-      <label className="entry">
+      <label className="entry wide">
         <span>Name</span>
-        <input name="name" required maxLength={80} autoComplete="off" />
+        <textarea name="name" required rows={3} autoComplete="off" />
       </label>
       <label className="entry">
         <span>Kind</span>
@@ -55,7 +55,7 @@ export function AddPlaceForm({
       ) : (
         <input type="hidden" name="parentId" value="" />
       )}
-      {blocked ? <p className="hint">Add a {above?.toLowerCase()} first.</p> : null}
+      {blocked ? <p className="hint">Add a {above?.toLowerCase()} first.</p> : <p className="hint">A comma or a new line separates names.</p>}
       <div className="form-actions">
         <button className="primary" disabled={blocked}>
           Add place

@@ -7,6 +7,13 @@ export function cleanName(value: string) {
   return value.replace(/[\u0000-\u001F\u007F]/g, "").replace(/\s+/g, " ").trim();
 }
 
+export function listPieces(value: string) {
+  return value
+    .split(/[,\r\n]+/)
+    .map(cleanName)
+    .filter((name) => name.length > 0);
+}
+
 export function structureHelp(ranks: Rank[]) {
   if (ranks.length === 1) {
     return `Every place is a ${ranks[0].toLowerCase()}.`;
