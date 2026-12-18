@@ -86,10 +86,14 @@ export async function saveColumnMap(formData: FormData) {
   const viewer = await requireViewer(back);
   const project = (await projectFor(viewer.stage, id, viewer));
   const headers = project?.draft?.headers ?? [];
-  const columns: ColumnChoice[] = headers.map((header, index) => ({
-    header,
-    use: String(formData.get(`use-${index}`) ?? "") as ColumnChoice["use"],
-  }));
+  const columns: ColumnChoice[] = headers.map((header, index) => {
+    const posted = formData.get(`use-${index}`);
+    const kept = project?.draft?.columns[index]?.use ?? "";
+    return {
+      header,
+      use: (posted == null ? kept : String(posted)) as ColumnChoice["use"],
+    };
+  });
   const result = (await saveColumns(viewer.stage, viewer, id, columns));
   revalidatePath(back);
   if (!result.ok) redirect(`${back}?${failQuery(result)}`);

@@ -65,6 +65,10 @@ test("the three known exports ask for no column choices", () => {
   for (const file of [rfi, punch, issues]) {
     assert.equal(file.columns.some((column) => column.use === ""), false, file.fileName);
   }
+  assert.equal(rfi.columns.filter((column) => column.use !== "skip").length, 9);
+  assert.equal(rfi.columns.filter((column) => column.use === "skip").length, 11);
+  assert.equal(punch.columns.filter((column) => column.use !== "skip").length, 10);
+  assert.equal(issues.columns.filter((column) => column.use !== "skip").length, 8);
 
   assert.equal(rfi.columns.find((column) => column.header === "Number")?.use, "number");
   assert.equal(rfi.columns.find((column) => column.header === "Assigned Id")?.use, "skip");

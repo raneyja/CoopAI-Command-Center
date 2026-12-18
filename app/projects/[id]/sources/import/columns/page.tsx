@@ -3,6 +3,7 @@ import { saveColumnMap } from "@/app/import-actions";
 import { first, Notice } from "@/components/Notice";
 import { columnCounts, useLabel } from "@/lib/import";
 import { openProject } from "@/lib/project-page";
+import { presetUse } from "@/lib/presets";
 import { COLUMN_USES } from "@/lib/types";
 
 export default async function ColumnsPage({
@@ -28,6 +29,9 @@ export default async function ColumnsPage({
     );
   }
   const counts = columnCounts(draft.columns);
+  const leftOut = draft.columns.filter((column) => presetUse(column.header, draft.preset || "") === "skip").length;
+  const leftOutLine =
+    leftOut === 1 ? "1 column from the file is not used." : `${leftOut} columns from the file are not used.`;
   return (
     <>
       <h1>Match columns</h1>
@@ -39,8 +43,8 @@ export default async function ColumnsPage({
         <p className="hint">
           {counts.matched} matched
           {counts.needs ? ` · ${counts.needs} ${counts.needs === 1 ? "needs" : "need"} a choice` : ""}
-          {counts.unused ? ` · ${counts.unused} not used` : ""}
         </p>
+        {leftOut ? <p className="hint">{leftOutLine}</p> : null}
         <form action={saveColumnMap}>
           <input type="hidden" name="projectId" value={project.id} />
           <table className="sheet">
@@ -54,6 +58,7 @@ export default async function ColumnsPage({
             </thead>
             <tbody>
               {draft.columns.map((column, index) => {
+                if (presetUse(column.header, draft.preset || "") === "skip") return null;
                 const example = draft.rows.map((row) => (row[index] ?? "").trim()).find(Boolean) || "—";
                 const pill = column.use === "" ? "warn" : column.use === "skip" ? "muted" : "ok";
                 const pillText = column.use === "" ? "Needs a choice" : column.use === "skip" ? "Not used" : "Matched";
