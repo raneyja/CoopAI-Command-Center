@@ -13,6 +13,23 @@ export function usableEmail(value: string) {
   return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(emailKey(value));
 }
 
+export function personLines(value: string) {
+  const lines: { name: string; email: string }[] = [];
+  for (const line of value.split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    const at = line.lastIndexOf(",");
+    if (at < 0) {
+      lines.push({ name: cleanName(line), email: "" });
+      continue;
+    }
+    lines.push({
+      name: cleanName(line.slice(0, at)),
+      email: cleanEmail(line.slice(at + 1)),
+    });
+  }
+  return lines;
+}
+
 export function isRole(value: string): value is Role {
   return value === "admin" || value === "member" || value === "viewer";
 }

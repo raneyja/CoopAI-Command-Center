@@ -26,6 +26,9 @@ export default async function LocationsPage({
         child={first(query.child)}
         parent={first(query.parent)}
         structure={first(query.structure)}
+        added={first(query.added)}
+        skipped={first(query.skipped)}
+        what={first(query.what)}
       />
       <section className="card">
         <h2>Places</h2>

@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import path from "node:path";
 import type { Answer } from "./answer";
 import { sql, transaction } from "./db";
-import { addPlace, cleanName, cleanProjectName, removePlace, renamePlace } from "./locations";
+import { addPlace, cleanName, cleanProjectName, listPieces, removePlace, renamePlace } from "./locations";
 import {
   columnGate,
   datasetName,
@@ -14,11 +14,12 @@ import {
   savedChoices,
   valueRows,
 } from "./import";
-import { displayName, findMember, inviteMember, removeMember, requireAdmin, requireImporter, setMemberRole } from "./members";
+import { displayName, findMember, inviteMember, isRole, personLines, removeMember, requireAdmin, requireImporter, setMemberRole } from "./members";
 import { asPreset, distinctTrades, scopeGate, scopeLabel } from "./presets";
 import { DEFAULT_TIME_ZONE, isTimeZone, structureById } from "./setup";
 import type {
   ColumnChoice,
+  Added,
   Created,
   Dashboard,
   DataStage,
@@ -200,18 +201,60 @@ export async function addPlaceRecord(
   person: Person,
   projectId: string,
   input: { name: string; rank: string; parentId: string },
-): Promise<Ok | Fail> {
+): Promise<Added | Fail> {
+  const pieces = listPieces(input.name);
+  if (pieces.length === 0) return { ok: false, code: "need-place-name" };
   return update(stage, (store) => {
     const project = store.projects.find((item) => item.id === projectId);
     if (!project) return { ok: false, code: "missing-project" };
     const gate = requireAdmin(project, person);
     if (!gate.ok) return gate;
-    return addPlace(project, {
-      id: crypto.randomUUID(),
-      name: input.name,
-      rank: input.rank as Rank,
-      parentId: input.parentId || null,
-    });
+    let added = 0;
+    let skipped = 0;
+    let sawDup = false;
+    let sawLong = false;
+    let sawFull = false;
+    for (const name of pieces) {
+      if (name.length > 80) {
+        skipped += 1;
+        sawLong = true;
+        continue;
+      }
+      const result = addPlace(project, {
+        id: crypto.randomUUID(),
+        name,
+        rank: input.rank as Rank,
+        parentId: input.parentId || null,
+      });
+      if (result.ok) {
+        added += 1;
+        continue;
+      }
+      if (result.code === "dup-place") {
+        skipped += 1;
+        sawDup = true;
+        continue;
+      }
+      if (result.code === "short-name") {
+        skipped += 1;
+        sawLong = true;
+        continue;
+      }
+      if (result.code === "too-many") {
+        sawFull = true;
+        skipped += 1;
+        continue;
+      }
+      if (added > 0) return { ok: false, code: result.code, name: result.name, child: result.child, parent: result.parent, structureId: result.structureId };
+      return result;
+    }
+    if (added === 0) {
+      if (sawDup) return { ok: false, code: "dup-place", name: pieces.length === 1 ? pieces[0] : undefined };
+      if (sawFull) return { ok: false, code: "too-many" };
+      if (sawLong) return { ok: false, code: "short-name" };
+      return { ok: false, code: "need-place-name" };
+    }
+    return { ok: true, added, skipped };
   });
 }
 
@@ -271,6 +314,59 @@ export async function inviteMemberRecord(
     const project = store.projects.find((item) => item.id === projectId);
     if (!project) return { ok: false, code: "missing-project" };
     return inviteMember(project, { ...input, id: crypto.randomUUID(), actor: person });
+  });
+}
+
+export async function invitePeopleRecord(
+  stage: DataStage,
+  person: Person,
+  projectId: string,
+  input: { people: string; role: string },
+): Promise<Added | Fail> {
+  return update(stage, (store) => {
+    const project = store.projects.find((item) => item.id === projectId);
+    if (!project) return { ok: false, code: "missing-project" };
+    const gate = requireAdmin(project, person);
+    if (!gate.ok) return gate;
+    if (!isRole(input.role)) return { ok: false, code: "bad-role" };
+    const lines = personLines(input.people);
+    if (lines.length === 0) return { ok: false, code: "need-person-name" };
+    let added = 0;
+    let skipped = 0;
+    let sawName = false;
+    let sawLong = false;
+    let sawEmail = false;
+    let sawBad = false;
+    let sawDup = false;
+    for (const line of lines) {
+      const result = inviteMember(project, {
+        id: crypto.randomUUID(),
+        name: line.name,
+        email: line.email,
+        role: input.role,
+        actor: person,
+      });
+      if (result.ok) {
+        added += 1;
+        continue;
+      }
+      if (result.code === "need-person-name") sawName = true;
+      else if (result.code === "short-name") sawLong = true;
+      else if (result.code === "need-email") sawEmail = true;
+      else if (result.code === "bad-email") sawBad = true;
+      else if (result.code === "dup-person") sawDup = true;
+      else return result;
+      skipped += 1;
+    }
+    if (added === 0) {
+      if (sawDup) return { ok: false, code: "dup-person" };
+      if (sawBad) return { ok: false, code: "bad-email" };
+      if (sawEmail) return { ok: false, code: "need-email" };
+      if (sawLong) return { ok: false, code: "short-name" };
+      if (sawName) return { ok: false, code: "need-person-name" };
+      return { ok: false, code: "need-person-name" };
+    }
+    return { ok: true, added, skipped };
   });
 }
 
@@ -501,22 +597,48 @@ export async function addProjectName(
   projectId: string,
   list: "trades" | "companies",
   value: string,
-): Promise<Ok | Fail> {
-  const name = cleanName(value);
-  if (!name) return { ok: false, code: list === "trades" ? "need-trade-name" : "need-company-name" };
-  if (name.length > 80) return { ok: false, code: "short-name" };
+): Promise<Added | Fail> {
+  const pieces = listPieces(value);
+  const empty = list === "trades" ? "need-trade-name" : "need-company-name";
+  const dup = list === "trades" ? "dup-trade" : "dup-company";
+  if (pieces.length === 0) return { ok: false, code: empty };
   return update(stage, (store) => {
     const project = store.projects.find((item) => item.id === projectId);
     if (!project) return { ok: false, code: "missing-project" };
     const gate = requireAdmin(project, person);
     if (!gate.ok) return gate;
     const names = project[list];
-    if (names.some((item) => item.toLowerCase() === name.toLowerCase())) {
-      return { ok: false, code: list === "trades" ? "dup-trade" : "dup-company" };
+    let added = 0;
+    let skipped = 0;
+    let sawDup = false;
+    let sawLong = false;
+    let sawFull = false;
+    for (const name of pieces) {
+      if (name.length > 80) {
+        skipped += 1;
+        sawLong = true;
+        continue;
+      }
+      if (names.some((item) => item.toLowerCase() === name.toLowerCase())) {
+        skipped += 1;
+        sawDup = true;
+        continue;
+      }
+      if (names.length >= 200) {
+        skipped += 1;
+        sawFull = true;
+        continue;
+      }
+      names.push(name);
+      added += 1;
     }
-    if (names.length >= 200) return { ok: false, code: "too-many-names" };
-    names.push(name);
-    return { ok: true };
+    if (added === 0) {
+      if (sawDup) return { ok: false, code: dup };
+      if (sawFull) return { ok: false, code: "too-many-names" };
+      if (sawLong) return { ok: false, code: "short-name" };
+      return { ok: false, code: empty };
+    }
+    return { ok: true, added, skipped };
   });
 }
 
