@@ -52,8 +52,8 @@ function file(preset: ImportDraft["preset"], headers: string[], rows: string[][]
   };
 }
 
-test("punch is open unless the file says closed or draft, and an RFI is open only when it says open", () => {
-  const headers = ["Item #", "Status", "Title"];
+test("punch is open unless the file says closed, and an RFI is open only when it says open", () => {
+  const headers = ["#", "Status", "Title"];
   const punch = reviewImport(
     project(),
     file("procore-punch", headers, [
@@ -70,16 +70,16 @@ test("punch is open unless the file says closed or draft, and an RFI is open onl
   const meaning = (key: string) => punch.records.find((record) => record.key === key)?.meaning;
   assert.equal(meaning("1"), "open");
   assert.equal(meaning("2"), "closed");
-  assert.equal(meaning("3"), "draft");
+  assert.equal(meaning("3"), "open");
   assert.equal(meaning("4"), "open");
   assert.equal(meaning("5"), "open");
   assert.equal(meaning("6"), "open");
   assert.equal(meaning("7"), "open");
-  assert.equal(punch.open, 5);
+  assert.equal(punch.open, 6);
 
   const rfi = reviewImport(
     project(),
-    file("procore-rfi", ["RFI #", "Status", "Subject"], [
+    file("procore-rfi", ["Number", "Status", "Subject"], [
       ["1", "Open", "Missing spec"],
       ["2", "Work Required", "Door"],
       ["3", "Closed", "Paint"],
@@ -93,7 +93,7 @@ test("punch is open unless the file says closed or draft, and an RFI is open onl
 });
 
 test("a saved status choice wins, and confirming values does not invent an open punch item", () => {
-  const headers = ["Item #", "Status"];
+  const headers = ["#", "Status"];
   const draft = file("procore-punch", headers, [["1", "Work Required"]]);
   const saved: Dataset = {
     id: "set",
@@ -101,7 +101,7 @@ test("a saved status choice wins, and confirming values does not invent an open 
     preset: "procore-punch",
     dateOrder: "mdy",
     columns: [
-      { header: "Item #", use: "number" },
+      { header: "#", use: "number" },
       { header: "Status", use: "status" },
     ],
     places: [],
@@ -121,18 +121,18 @@ test("a saved status choice wins, and confirming values does not invent an open 
 
 test("ACC issue type and CxAlloy discipline are not a trade, and a person is not a company", () => {
   const acc = columnsFor(
-    ["Issue ID", "Title", "Status", "Issue Type", "Assigned Company", "Assignee", "Priority", "Subtype", "Asset", "Cost Code"],
+    ["ID", "Title", "Status", "Type", "Category", "Issue Type", "Assigned to", "Company", "Created on", "Extra"],
     null,
     "acc-issues",
   );
-  assert.equal(acc.find((column) => column.header === "Issue ID")?.use, "number");
+  assert.equal(acc.find((column) => column.header === "ID")?.use, "number");
+  assert.equal(acc.find((column) => column.header === "Type")?.use, "skip");
+  assert.equal(acc.find((column) => column.header === "Category")?.use, "skip");
   assert.equal(acc.find((column) => column.header === "Issue Type")?.use, "");
-  assert.equal(acc.find((column) => column.header === "Assigned Company")?.use, "company");
-  assert.equal(acc.find((column) => column.header === "Assignee")?.use, "ball");
-  assert.equal(acc.find((column) => column.header === "Priority")?.use, "");
-  assert.equal(acc.find((column) => column.header === "Subtype")?.use, "");
-  assert.equal(acc.find((column) => column.header === "Asset")?.use, "");
-  assert.equal(acc.find((column) => column.header === "Cost Code")?.use, "");
+  assert.equal(acc.find((column) => column.header === "Assigned to")?.use, "ball");
+  assert.equal(acc.find((column) => column.header === "Company")?.use, "company");
+  assert.equal(acc.find((column) => column.header === "Created on")?.use, "created");
+  assert.equal(acc.find((column) => column.header === "Extra")?.use, "");
 
   const cx = columnsFor(["Issue Number", "Status", "Discipline", "Punch Item Manager"], null, "cxalloy-issues");
   assert.equal(cx.find((column) => column.header === "Issue Number")?.use, "number");
@@ -144,14 +144,16 @@ test("ACC issue type and CxAlloy discipline are not a trade, and a person is not
 
   const accStatus = reviewImport(
     project(),
-    file("acc-issues", ["Issue ID", "Status"], [
+    file("acc-issues", ["ID", "Status"], [
       ["A-1", "Open"],
-      ["A-2", "In Progress"],
+      ["A-2", "In Review"],
+      ["A-3", "In Progress"],
     ]),
     null,
   );
   assert.equal(accStatus.records.find((record) => record.key === "A-1")?.meaning, "open");
-  assert.equal(accStatus.records.find((record) => record.key === "A-2")?.meaning, "unknown");
+  assert.equal(accStatus.records.find((record) => record.key === "A-2")?.meaning, "open");
+  assert.equal(accStatus.records.find((record) => record.key === "A-3")?.meaning, "unknown");
 });
 
 test("a preset file is labeled before it is accepted, and the next file keeps that preset", async () => {
@@ -165,7 +167,7 @@ test("a preset file is labeled before it is accepted, and the next file keeps th
   assert.equal(created.ok, true);
   if (!created.ok) return;
 
-  const punch = file("procore-punch", ["Item #", "Status", "Trade"], [
+  const punch = file("procore-punch", ["#", "Status", "Trade"], [
     ["1", "Work Required", "Electrical"],
     ["2", "Closed", "Electrical"],
   ]);
@@ -175,8 +177,8 @@ test("a preset file is labeled before it is accepted, and the next file keeps th
   if (!unlabeled.ok) assert.equal(unlabeled.code, "need-label");
   assert.equal((await store.acceptImport("production", ada, created.id, { oneTrade: true })).ok, true);
 
-  const acc = file("acc-issues", ["Issue ID", "Status", "Trade"], [
-    ["9", "Open", "Electrical"],
+  const acc = file("acc-issues", ["ID", "Status"], [
+    ["9", "Open"],
   ]);
   acc.datasetName = "ACC issues";
   assert.equal((await store.beginImport("production", ada, created.id, acc)).ok, true);
@@ -190,7 +192,7 @@ test("a preset file is labeled before it is accepted, and the next file keeps th
   assert.equal((await store.beginImport("production", ada, created.id, other)).ok, true);
   assert.equal((await store.acceptImport("production", ada, created.id)).ok, true);
 
-  const again = file("procore-punch", ["Item #", "Status", "Trade"], [["4", "Ready for Review", "Electrical"]]);
+  const again = file("procore-punch", ["#", "Status", "Trade"], [["4", "Ready for Review", "Electrical"]]);
   again.exportDate = "2026-12-16";
   assert.equal((await store.beginImport("production", ada, created.id, again)).ok, true);
   assert.equal((await store.acceptImport("production", ada, created.id, { oneTrade: true })).ok, true);

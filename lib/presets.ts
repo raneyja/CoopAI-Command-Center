@@ -22,7 +22,7 @@ export const PRESETS: Preset[] = [
   {
     id: "procore-punch",
     label: "Procore punch",
-    blurb: "One punch item per row. Open unless the file says Closed or Draft.",
+    blurb: "One punch item per row. Open unless the file says Closed.",
     steps: [
       "Open the punch list in the Procore project.",
       "Export a CSV with every column.",
@@ -63,12 +63,108 @@ export function headerKey(header: string) {
   return header.trim().toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim();
 }
 
+const LOCKED: Record<"procore-rfi" | "procore-punch" | "acc-issues", { use: Record<string, ColumnPick>; ignore: Set<string> }> = {
+  "procore-rfi": {
+    use: {
+      number: "number",
+      subject: "title",
+      status: "status",
+      "initiated at": "created",
+      "due date": "due",
+      "responsible contractor id": "company",
+      "ball in court": "ball",
+      "location id": "location",
+      "closed date": "closed",
+    },
+    ignore: new Set([
+      "revision",
+      "received from id",
+      "rfi manager",
+      "assigned id",
+      "schedule impact",
+      "cost impact",
+      "cost code",
+      "sub job",
+      "rfi stage",
+      "distribution list",
+      "private",
+    ]),
+  },
+  "procore-punch": {
+    use: {
+      title: "title",
+      status: "status",
+      "date created": "created",
+      "due date": "due",
+      location: "location",
+      trade: "trade",
+      "assignee company": "company",
+      "ball in court": "ball",
+      "date closed": "closed",
+    },
+    ignore: new Set([
+      "type",
+      "description",
+      "assignee name",
+      "assignee response",
+      "closed by",
+      "date notified",
+      "date resolved",
+      "punch item manager",
+      "final approver",
+      "creator",
+      "reference",
+      "priority",
+      "cost code",
+      "cost impact",
+      "cost impact amount",
+      "schedule impact",
+      "schedule impact days",
+    ]),
+  },
+  "acc-issues": {
+    use: {
+      id: "number",
+      title: "title",
+      status: "status",
+      "created on": "created",
+      "due date": "due",
+      "assigned to": "ball",
+      company: "company",
+      location: "location",
+    },
+    ignore: new Set([
+      "category",
+      "type",
+      "description",
+      "watchers",
+      "created by",
+      "start date",
+      "location details",
+      "placement",
+      "root cause",
+      "published",
+      "updated by",
+      "updated on",
+      "closed by",
+      "comments",
+    ]),
+  },
+};
+
 export function presetUse(header: string, preset: PresetId): ColumnPick | null | undefined {
+  if (preset === "procore-rfi" || preset === "procore-punch" || preset === "acc-issues") {
+    if (preset === "procore-punch" && header.trim() === "#") return "number";
+    const locked = LOCKED[preset];
+    const key = headerKey(header);
+    if (locked.use[key]) return locked.use[key];
+    if (locked.ignore.has(key)) return "skip";
+    return null;
+  }
   const key = headerKey(header);
   if (["discipline", "issue type", "subtype", "asset", "cost code", "priority", "punch item manager", "type"].includes(key)) {
     return null;
   }
-  if (preset === "acc-issues" && (key === "id" || key === "issue id")) return "number";
   if (preset === "cxalloy-issues" && (key === "issue id" || key === "issue number")) return "number";
   return undefined;
 }
@@ -78,10 +174,15 @@ export function presetMeaning(preset: PresetId, raw: string): Meaning | "" {
   if (!key) return "";
   if (preset === "procore-punch") {
     if (key === "closed") return "closed";
-    if (key === "draft") return "draft";
     return "open";
   }
-  if (preset === "procore-rfi" || preset === "acc-issues" || preset === "cxalloy-issues") {
+  if (preset === "acc-issues") {
+    if (key === "open" || key === "in review") return "open";
+    if (key === "closed") return "closed";
+    if (key === "draft") return "draft";
+    return "";
+  }
+  if (preset === "procore-rfi" || preset === "cxalloy-issues") {
     if (key === "open") return "open";
     if (key === "closed") return "closed";
     if (key === "draft") return "draft";

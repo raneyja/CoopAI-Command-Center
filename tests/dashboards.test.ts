@@ -14,7 +14,7 @@ const ada: Person = { sub: "user:ada", email: "ada@example.com", name: "Ada" };
 const sam: Person = { sub: "user:sam", email: "sam@example.com", name: "Sam" };
 
 function punch(rows: string[][], date: string): ImportDraft {
-  const headers = ["Item #", "Title", "Status"];
+  const headers = ["#", "Title", "Status"];
   return {
     datasetName: "Procore punch",
     preset: "procore-punch",

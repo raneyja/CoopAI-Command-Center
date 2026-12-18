@@ -30,11 +30,11 @@ export async function uploadFile(formData: FormData) {
   const named = datasetName(String(formData.get("datasetName") ?? ""));
   if (!named.ok) redirect(`${back}?${failQuery(named)}`);
   const bytes = Buffer.from(await file.arrayBuffer());
-  const table = readTable(file.name, bytes, order);
-  if ("code" in table) redirect(`${back}?${failQuery({ ok: false, code: table.code })}`);
   const project = (await projectFor(viewer.stage, id, viewer));
   const saved = project?.datasets.find((item) => item.name.toLowerCase() === named.name.toLowerCase()) ?? null;
   const preset = asPreset(String(formData.get("preset") ?? "")) || saved?.preset || "";
+  const table = readTable(file.name, bytes, order, preset === "acc-issues" ? "Issues" : "");
+  if ("code" in table) redirect(`${back}?${failQuery({ ok: false, code: table.code })}`);
   const result = (await beginImport(viewer.stage, viewer, id, {
     datasetName: named.name,
     preset,
@@ -86,10 +86,14 @@ export async function saveColumnMap(formData: FormData) {
   const viewer = await requireViewer(back);
   const project = (await projectFor(viewer.stage, id, viewer));
   const headers = project?.draft?.headers ?? [];
-  const columns: ColumnChoice[] = headers.map((header, index) => ({
-    header,
-    use: String(formData.get(`use-${index}`) ?? "") as ColumnChoice["use"],
-  }));
+  const columns: ColumnChoice[] = headers.map((header, index) => {
+    const posted = formData.get(`use-${index}`);
+    const kept = project?.draft?.columns[index]?.use ?? "";
+    return {
+      header,
+      use: (posted == null ? kept : String(posted)) as ColumnChoice["use"],
+    };
+  });
   const result = (await saveColumns(viewer.stage, viewer, id, columns));
   revalidatePath(back);
   if (!result.ok) redirect(`${back}?${failQuery(result)}`);

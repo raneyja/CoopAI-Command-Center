@@ -9,13 +9,18 @@ const MAX_COLUMNS = 200;
 
 export type Table = { sheetName: string; headers: string[]; rows: string[][] };
 
-export function readTable(fileName: string, bytes: Buffer, order: DateOrder): Table | { ok: false; code: string } {
+export function readTable(
+  fileName: string,
+  bytes: Buffer,
+  order: DateOrder,
+  sheetName = "",
+): Table | { ok: false; code: string } {
   if (bytes.length === 0) return { ok: false, code: "empty-file" };
   if (bytes.length > MAX_BYTES) return { ok: false, code: "big-file" };
   const lower = fileName.toLowerCase();
   try {
     if (lower.endsWith(".csv")) return limit(parseCsv(bytes.toString("utf8")));
-    if (lower.endsWith(".xlsx")) return limit(parseXlsx(bytes));
+    if (lower.endsWith(".xlsx")) return limit(parseXlsx(bytes, sheetName));
   } catch {
     return { ok: false, code: "bad-file" };
   }
@@ -75,11 +80,11 @@ export function parseCsv(text: string): Table {
   return gridToTable("CSV", grid);
 }
 
-function parseXlsx(bytes: Buffer): Table {
+function parseXlsx(bytes: Buffer, preferred = ""): Table {
   const files = unzip(bytes);
   const workbook = text(files, "xl/workbook.xml");
   const rels = text(files, "xl/_rels/workbook.xml.rels");
-  const sheet = firstSheet(workbook, rels);
+  const sheet = chosenSheet(workbook, rels, preferred);
   const shared = sharedStrings(text(files, "xl/sharedStrings.xml"));
   const dates = dateStyles(text(files, "xl/styles.xml"));
   const grid = sheetGrid(text(files, sheet.path), shared, dates);
@@ -114,10 +119,18 @@ function pad(row: string[], width: number) {
   return next;
 }
 
-function firstSheet(workbook: string, rels: string) {
-  const sheet = /<sheet\b[^>]*name="([^"]*)"[^>]*r:id="([^"]+)"/.exec(workbook);
-  const name = sheet ? decodeXml(sheet[1]) : "Sheet";
-  const id = sheet?.[2] ?? "";
+function chosenSheet(workbook: string, rels: string, preferred: string) {
+  const sheets = [...workbook.matchAll(/<sheet\b([^>]*)\/?>/g)].map((match) => {
+    const attrs = match[1];
+    return {
+      name: decodeXml(/name="([^"]*)"/.exec(attrs)?.[1] ?? "Sheet"),
+      id: /r:id="([^"]+)"/.exec(attrs)?.[1] ?? "",
+    };
+  });
+  const sheet =
+    sheets.find((item) => preferred && item.name.toLowerCase() === preferred.toLowerCase()) ?? sheets[0];
+  const name = sheet?.name ?? "Sheet";
+  const id = sheet?.id ?? "";
   const rel = new RegExp(`Id="${id}"[^>]*Target="([^"]+)"`).exec(rels);
   const target = rel?.[1] ?? "worksheets/sheet1.xml";
   const path = target.startsWith("/") ? target.slice(1) : `xl/${target.replace(/^\.\.\//, "")}`;
