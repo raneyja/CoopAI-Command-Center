@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { saveValueMap } from "@/app/import-actions";
-import { meaningLabel, placeOptions, valueRows } from "@/lib/import";
+import { PlaceMenus } from "@/components/PlaceMenus";
+import { meaningLabel, valueRows } from "@/lib/import";
 import { openProject } from "@/lib/project-page";
 import type { Meaning } from "@/lib/types";
 
@@ -24,7 +25,6 @@ export default async function ValuesPage({ params }: { params: Promise<{ id: str
   const statuses = valueRows(draft, project, saved, "statuses");
   const trades = valueRows(draft, project, saved, "trades");
   const companies = valueRows(draft, project, saved, "companies");
-  const options = placeOptions(project);
   const count = (rows: { needs: boolean }[]) => rows.filter((row) => row.needs).length;
 
   return (
@@ -42,15 +42,35 @@ export default async function ValuesPage({ params }: { params: Promise<{ id: str
         <section className="card value-block" id="locations">
           <h2>Locations</h2>
           {places.length === 0 ? <p className="hint">No location values in this file.</p> : null}
-          {places.length > 0 && options.length === 0 ? <p>Add places in settings, then match them here.</p> : null}
+          {places.length > 0 && project.locations.length === 0 ? <p>Add places in settings, then match them here.</p> : null}
           {places.length > 0 ? (
-            <ValueTable
-              rows={places}
-              prefix="place"
-              label="Project location"
-              empty="Leave unmatched"
-              choices={options.map((option) => ({ value: option.id, label: option.label }))}
-            />
+            <table className="sheet">
+              <thead>
+                <tr>
+                  <th>Value in your file</th>
+                  <th>Records</th>
+                  <th>Project location</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {places.map((row) => (
+                  <tr key={row.raw}>
+                    <td data-label="Value in your file">
+                      <strong>{row.raw}</strong>
+                      <input type="hidden" name="placeRaw" value={row.raw} />
+                    </td>
+                    <td data-label="Records">{row.count}</td>
+                    <td data-label="Project location">
+                      <PlaceMenus raw={row.raw} ranks={project.ranks} places={project.locations} resolved={row.resolved} />
+                    </td>
+                    <td data-label="">
+                      <span className={row.needs ? "pill warn" : "pill ok"}>{row.needs ? "Needs a match" : "Matched"}</span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           ) : null}
         </section>
         <section className="card value-block" id="statuses">
