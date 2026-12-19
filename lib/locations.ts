@@ -125,6 +125,38 @@ export function cleanProjectName(value: string): Ok | Fail {
   return { ok: true };
 }
 
+export function ancestorIds(nodes: LocationNode[], id: string) {
+  const byId = new Map(nodes.map((node) => [node.id, node]));
+  const ids: string[] = [];
+  const seen = new Set<string>();
+  let current = byId.get(id);
+  while (current && !seen.has(current.id)) {
+    seen.add(current.id);
+    ids.push(current.id);
+    current = current.parentId ? byId.get(current.parentId) : undefined;
+  }
+  return ids.reverse();
+}
+
+export function placesUnder(nodes: LocationNode[], rank: Rank, parentId: string | null) {
+  return nodes
+    .filter((node) => node.rank === rank && node.parentId === parentId)
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+}
+
+export function chosenPlaceId(ids: string[]) {
+  for (let index = ids.length - 1; index >= 0; index -= 1) {
+    if (ids[index]) return ids[index];
+  }
+  return "";
+}
+
+export function chooseRank(current: string[], index: number, value: string) {
+  const next = current.slice(0, index);
+  next[index] = value;
+  return next;
+}
+
 function rankAbove(ranks: Rank[], child: Rank): Rank | null {
   const index = ranks.indexOf(child);
   if (index <= 0) return null;
