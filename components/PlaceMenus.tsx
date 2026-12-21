@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ancestorIds, chooseRank, chosenPlaceId, placesUnder } from "@/lib/locations";
+import { ancestorIds, chooseRank, chosenPlaceId, fillPlace, placesUnder } from "@/lib/locations";
 import type { LocationNode, Rank } from "@/lib/types";
 
 export function PlaceMenus({
@@ -15,7 +15,9 @@ export function PlaceMenus({
   places: LocationNode[];
   resolved: string;
 }) {
-  const [chosen, setChosen] = useState<string[]>(() => (resolved ? ancestorIds(places, resolved) : []));
+  const filled = resolved ? ancestorIds(places, resolved) : fillPlace(raw, places).ids;
+  const [chosen, setChosen] = useState<string[]>(() => filled);
+  const [picked, setPicked] = useState(Boolean(resolved));
   const menus: { rank: Rank; options: LocationNode[]; value: string }[] = [];
   for (let index = 0; index < ranks.length; index += 1) {
     const parentId = index === 0 ? null : chosen[index - 1] || null;
@@ -27,7 +29,7 @@ export function PlaceMenus({
 
   return (
     <div className="place-menus">
-      <input type="hidden" name="placeTo" value={chosenPlaceId(chosen)} />
+      <input type="hidden" name="placeTo" value={picked ? chosenPlaceId(chosen) : ""} />
       {menus.map((menu, index) => (
         <select
           key={menu.rank}
@@ -35,6 +37,7 @@ export function PlaceMenus({
           aria-label={`${menu.rank} for ${raw}`}
           onChange={(event) => {
             const value = event.target.value;
+            setPicked(true);
             setChosen((current) => chooseRank(current, index, value));
           }}
         >

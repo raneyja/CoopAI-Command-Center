@@ -157,6 +157,54 @@ export function chooseRank(current: string[], index: number, value: string) {
   return next;
 }
 
+export function fillPlace(raw: string, nodes: LocationNode[]) {
+  const pieces = locationPieces(raw);
+  let chosen = "";
+  let ids: string[] = [];
+  let matchedLast = false;
+  for (let index = 0; index < pieces.length; index += 1) {
+    const piece = pieces[index];
+    if (!piece) break;
+    const hits = nodes.filter((node) => placeKey(node.name) === placeKey(piece) && underPlace(nodes, node, chosen));
+    if (hits.length !== 1) break;
+    chosen = hits[0].id;
+    ids = ancestorIds(nodes, chosen);
+    matchedLast = index === pieces.length - 1;
+  }
+  return { ids, placeId: matchedLast ? chosen : "" };
+}
+
+export function matchCompany(raw: string, companies: string[]) {
+  const key = placeKey(raw);
+  if (!key) return "";
+  const hits = companies.filter((company) => placeKey(company) === key);
+  return hits.length === 1 ? hits[0] : "";
+}
+
+function locationPieces(raw: string) {
+  const text = raw.trim();
+  if (!text) return [];
+  if (!text.includes(">")) return [text];
+  return text.split(">").map((piece) => piece.trim());
+}
+
+function placeKey(value: string) {
+  return value.replace(/\s+/g, " ").trim().toLowerCase();
+}
+
+function underPlace(nodes: LocationNode[], node: LocationNode, ancestorId: string) {
+  if (!ancestorId) return true;
+  const byId = new Map(nodes.map((item) => [item.id, item]));
+  const seen = new Set<string>();
+  let current = node.parentId ? byId.get(node.parentId) : undefined;
+  while (current && !seen.has(current.id)) {
+    if (current.id === ancestorId) return true;
+    seen.add(current.id);
+    current = current.parentId ? byId.get(current.parentId) : undefined;
+  }
+  return false;
+}
+
 function rankAbove(ranks: Rank[], child: Rank): Rank | null {
   const index = ranks.indexOf(child);
   if (index <= 0) return null;
