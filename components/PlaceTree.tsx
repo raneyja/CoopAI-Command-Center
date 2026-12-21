@@ -44,7 +44,7 @@ function Branch({
                 action={renamePlaceAction}
                 fields={{ projectId, placeId: place.id }}
                 canEdit={!readOnly}
-                label={<span className="rank">{place.rank}</span>}
+                label={place.rank}
               />
               {readOnly ? null : (
                 <form action={removePlaceAction}>

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { addPlace, removePlace, structureHelp, summarizePlaces } from "../lib/locations";
+import { addPlace, placePath, removePlace, structureHelp, summarizePlaces } from "../lib/locations";
 import { noticeText } from "../lib/notices";
 import type { Project, Rank } from "../lib/types";
 
@@ -61,6 +61,22 @@ test("a shorter structure rejects a rank it does not use", () => {
   assert.equal(addPlace(job, { id: "h", name: "Hall A", rank: "Hall", parentId: null }).ok, true);
   assert.equal(addPlace(job, { id: "l", name: "Level 1", rank: "Level", parentId: "h" }).ok, true);
   assert.match(structureHelp(job.ranks), /Hall → Level/);
+});
+
+test("inside names a hall by the building it sits in, and a new level stays under that hall", () => {
+  const job = project(["Building", "Hall", "Level", "Zone"]);
+  assert.equal(addPlace(job, { id: "b1", name: "CoopAI demo - Building 1", rank: "Building", parentId: null }).ok, true);
+  assert.equal(addPlace(job, { id: "b2", name: "Data Center Demo 2025", rank: "Building", parentId: null }).ok, true);
+  assert.equal(addPlace(job, { id: "h1", name: "Hall A", rank: "Hall", parentId: "b1" }).ok, true);
+  assert.equal(addPlace(job, { id: "h2", name: "Hall A", rank: "Hall", parentId: "b2" }).ok, true);
+  assert.equal(addPlace(job, { id: "f", name: "Floor 1", rank: "Level", parentId: "h2" }).ok, true);
+  assert.equal(placePath(job.locations, "h1"), "CoopAI demo - Building 1 · Hall A");
+  assert.equal(placePath(job.locations, "h2"), "Data Center Demo 2025 · Hall A");
+  assert.equal(placePath(job.locations, "b2"), "Data Center Demo 2025");
+  assert.equal(placePath(job.locations, "f"), "Data Center Demo 2025 · Hall A · Floor 1");
+  assert.equal(addPlace(job, { id: "l", name: "Floor 2", rank: "Level", parentId: "h2" }).ok, true);
+  assert.equal(job.locations.filter((place) => place.name === "Hall A").length, 2);
+  assert.equal(job.locations.find((place) => place.id === "l")?.parentId, "h2");
 });
 
 test("notices stay in plain words", () => {

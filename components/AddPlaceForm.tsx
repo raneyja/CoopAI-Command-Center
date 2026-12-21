@@ -2,9 +2,10 @@
 
 import { useState } from "react";
 import { addPlace } from "@/app/actions";
+import { placePath } from "@/lib/locations";
 import type { Rank } from "@/lib/types";
 
-type Place = { id: string; name: string; rank: Rank };
+type Place = { id: string; name: string; rank: Rank; parentId: string | null };
 
 export function AddPlaceForm({
   projectId,
@@ -20,7 +21,8 @@ export function AddPlaceForm({
   const parents = above
     ? places
         .filter((place) => place.rank === above)
-        .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }))
+        .map((place) => ({ id: place.id, label: placePath(places, place.id) }))
+        .sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: "base" }))
     : [];
   const blocked = Boolean(above) && parents.length === 0;
 
@@ -47,7 +49,7 @@ export function AddPlaceForm({
           <select name="parentId" disabled={blocked}>
             {parents.map((place) => (
               <option key={place.id} value={place.id}>
-                {place.name}
+                {place.label}
               </option>
             ))}
           </select>
