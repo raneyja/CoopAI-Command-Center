@@ -361,6 +361,10 @@ tr:hover .edit-quiet,
 
 .add-place .entry { margin-top: 0; }
 .add-place .form-actions { margin-top: 0; }
+.add-place:not(.stack) .form-actions {
+  grid-column: 1 / -1;
+  justify-content: flex-start;
+}
 .add-place .hint { grid-column: 1 / -1; margin: 0; }
 .add-place.stack { grid-template-columns: minmax(0, 1fr) auto; }
 .add-place .wide, .invite-grid .wide { grid-column: 1 / -1; }
