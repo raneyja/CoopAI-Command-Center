@@ -27,7 +27,7 @@ export default async function CompaniesPage({
           <EditScope>
             <ul className="tree">
               {project.companies.map((company) => (
-                <li className="place" key={company} tabIndex={role === "admin" ? 0 : undefined}>
+                <li className="place" key={company}>
                   <NameEdit
                     id={company}
                     name={company}
