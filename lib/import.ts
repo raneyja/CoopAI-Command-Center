@@ -1,4 +1,4 @@
-import { cleanName } from "./locations";
+import { cleanName, fillPlace, matchCompany } from "./locations";
 import { presetMeaning, presetUse } from "./presets";
 import type {
   ColumnChoice,
@@ -405,9 +405,9 @@ function resolveOne(
   if (kept) return kept;
   if (posted?.to) return posted.to;
   if (kind === "statuses") return presetMeaning(draft.preset || "", raw) || exactMeaning(raw) || "";
-  if (kind === "places") return matchPlace(raw, options) ?? "";
+  if (kind === "places") return fillPlace(raw, project.locations).placeId;
   if (kind === "trades") return matchList(raw, project.trades) ?? "";
-  return matchList(raw, project.companies) ?? "";
+  return matchCompany(raw, project.companies);
 }
 
 function cell(row: string[] | undefined, index: number | undefined) {
@@ -456,14 +456,6 @@ function exactMeaning(raw: string): Meaning | null {
   if (key === "closed") return "closed";
   if (key === "draft") return "draft";
   return null;
-}
-
-function matchPlace(raw: string, options: PlaceOption[]) {
-  const key = squash(raw);
-  const exact = options.filter((option) => squash(option.label) === key);
-  if (exact.length === 1) return exact[0].id;
-  const leaf = options.filter((option) => squash(option.label.split(" · ").at(-1) ?? "") === key);
-  return leaf.length === 1 ? leaf[0].id : null;
 }
 
 function matchList(raw: string, list: string[]) {
