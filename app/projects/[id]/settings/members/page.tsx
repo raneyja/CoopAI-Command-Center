@@ -1,4 +1,5 @@
-import { changeRole, invitePerson, removePerson } from "@/app/actions";
+import { changeRole, invitePerson, removePerson, renamePerson } from "@/app/actions";
+import { EditScope, NameEdit } from "@/components/NameEdit";
 import { first, Notice } from "@/components/Notice";
 import { SettingsFrame } from "@/components/SettingsFrame";
 import { findMember, roleLabel } from "@/lib/members";
@@ -43,6 +44,7 @@ export default async function MembersPage({
       />
       <section className="card">
         <p className="hint">{count}</p>
+        <EditScope>
         <table className="sheet">
           <thead>
             <tr>
@@ -56,10 +58,16 @@ export default async function MembersPage({
               const isYou = member.id === you?.id;
               const onlyAdmin = isYou && member.role === "admin" && admins === 1;
               return (
-                <tr key={member.id}>
+                <tr key={member.id} tabIndex={canManage ? 0 : undefined}>
                   <td data-label="Name">
                     <div className="name-block">
-                      <strong>{member.name}</strong>
+                      <NameEdit
+                        id={member.id}
+                        name={member.name}
+                        action={renamePerson}
+                        fields={{ projectId: project.id, memberId: member.id }}
+                        canEdit={canManage}
+                      />
                       {member.email ? <div className="person-email">{member.email}</div> : null}
                       {isYou ? <div className="person-email">You</div> : null}
                     </div>
@@ -96,6 +104,7 @@ export default async function MembersPage({
             })}
           </tbody>
         </table>
+        </EditScope>
         {canManage ? (
           <form action={invitePerson} className="invite-grid">
             <input type="hidden" name="projectId" value={project.id} />

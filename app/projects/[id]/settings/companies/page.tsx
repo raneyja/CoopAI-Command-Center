@@ -1,4 +1,5 @@
-import { addCompany } from "@/app/actions";
+import { addCompany, renameCompany } from "@/app/actions";
+import { EditScope, NameEdit } from "@/components/NameEdit";
 import { first, Notice } from "@/components/Notice";
 import { SettingsFrame } from "@/components/SettingsFrame";
 import { openProject } from "@/lib/project-page";
@@ -23,13 +24,21 @@ export default async function CompaniesPage({
         {project.companies.length === 0 ? (
           <p>No companies on this project.</p>
         ) : (
-          <ul className="tree">
-            {project.companies.map((company) => (
-              <li className="place" key={company}>
-                <strong>{company}</strong>
-              </li>
-            ))}
-          </ul>
+          <EditScope>
+            <ul className="tree">
+              {project.companies.map((company) => (
+                <li className="place" key={company} tabIndex={role === "admin" ? 0 : undefined}>
+                  <NameEdit
+                    id={company}
+                    name={company}
+                    action={renameCompany}
+                    fields={{ projectId: project.id, from: company }}
+                    canEdit={role === "admin"}
+                  />
+                </li>
+              ))}
+            </ul>
+          </EditScope>
         )}
         {role === "admin" ? (
           <form action={addCompany} className="add-place stack">

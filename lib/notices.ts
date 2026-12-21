@@ -90,6 +90,8 @@ export function noticeText(input: {
       return "Choose admin, member, or viewer.";
     case "dup-person":
       return "That person is already on this project.";
+    case "dup-member-name":
+      return "That name is already on this project.";
     case "missing-person":
       return "That person is not on this project.";
     case "need-admin":

@@ -1,4 +1,5 @@
-import { addTrade } from "@/app/actions";
+import { addTrade, renameTrade } from "@/app/actions";
+import { EditScope, NameEdit } from "@/components/NameEdit";
 import { first, Notice } from "@/components/Notice";
 import { SettingsFrame } from "@/components/SettingsFrame";
 import { openProject } from "@/lib/project-page";
@@ -23,13 +24,21 @@ export default async function TradesPage({
         {project.trades.length === 0 ? (
           <p>No trades on this project.</p>
         ) : (
-          <ul className="tree">
-            {project.trades.map((trade) => (
-              <li className="place" key={trade}>
-                <strong>{trade}</strong>
-              </li>
-            ))}
-          </ul>
+          <EditScope>
+            <ul className="tree">
+              {project.trades.map((trade) => (
+                <li className="place" key={trade} tabIndex={role === "admin" ? 0 : undefined}>
+                  <NameEdit
+                    id={trade}
+                    name={trade}
+                    action={renameTrade}
+                    fields={{ projectId: project.id, from: trade }}
+                    canEdit={role === "admin"}
+                  />
+                </li>
+              ))}
+            </ul>
+          </EditScope>
         )}
         {role === "admin" ? (
           <form action={addTrade} className="add-place stack">

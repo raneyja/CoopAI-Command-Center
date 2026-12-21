@@ -12,6 +12,8 @@ import {
   projectFor,
   removePlaceRecord,
   renamePlaceRecord,
+  renameMemberRecord,
+  renameProjectName,
   setMemberRoleRecord,
   updateProjectRecord,
   addProjectName,
@@ -91,6 +93,43 @@ export async function removePlaceAction(formData: FormData) {
   const back = `/projects/${id}/settings/locations`;
   const viewer = await requireViewer(back);
   const result = (await removePlaceRecord(viewer.stage, asPerson(viewer), id, String(formData.get("placeId") ?? "")));
+  revalidatePath(back);
+  if (!result.ok) redirect(`${back}?${failQuery(result)}`);
+  redirect(back);
+}
+
+export async function renameTrade(formData: FormData) {
+  await renameNamed(formData, "trades", `/projects/${String(formData.get("projectId") ?? "")}/settings/trades`);
+}
+
+export async function renameCompany(formData: FormData) {
+  await renameNamed(formData, "companies", `/projects/${String(formData.get("projectId") ?? "")}/settings/companies`);
+}
+
+async function renameNamed(formData: FormData, list: "trades" | "companies", back: string) {
+  const id = String(formData.get("projectId") ?? "");
+  const viewer = await requireViewer(back);
+  const result = (await renameProjectName(
+    viewer.stage,
+    asPerson(viewer),
+    id,
+    list,
+    String(formData.get("from") ?? ""),
+    String(formData.get("name") ?? ""),
+  ));
+  revalidatePath(back);
+  if (!result.ok) redirect(`${back}?${failQuery(result)}`);
+  redirect(back);
+}
+
+export async function renamePerson(formData: FormData) {
+  const id = String(formData.get("projectId") ?? "");
+  const back = `/projects/${id}/settings/members`;
+  const viewer = await requireViewer(back);
+  const result = (await renameMemberRecord(viewer.stage, asPerson(viewer), id, {
+    memberId: String(formData.get("memberId") ?? ""),
+    name: String(formData.get("name") ?? ""),
+  }));
   revalidatePath(back);
   if (!result.ok) redirect(`${back}?${failQuery(result)}`);
   redirect(back);
