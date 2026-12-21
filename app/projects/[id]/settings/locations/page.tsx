@@ -1,4 +1,5 @@
 import { AddPlaceForm } from "@/components/AddPlaceForm";
+import { EditScope } from "@/components/NameEdit";
 import { first, Notice } from "@/components/Notice";
 import { PlaceTree } from "@/components/PlaceTree";
 import { SettingsFrame } from "@/components/SettingsFrame";
@@ -42,7 +43,9 @@ export default async function LocationsPage({
         ) : (
           <p>An admin changes the places on this project.</p>
         )}
-        <PlaceTree projectId={project.id} places={project.locations} readOnly={!canManage} />
+        <EditScope>
+          <PlaceTree projectId={project.id} places={project.locations} readOnly={!canManage} />
+        </EditScope>
       </section>
     </SettingsFrame>
   );

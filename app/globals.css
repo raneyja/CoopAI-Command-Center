@@ -299,9 +299,26 @@ select {
 .place-name strong { font-weight: 650; }
 .rank { color: var(--muted); font-size: 12px; }
 
-.rename summary { cursor: pointer; color: var(--soft); font-size: 13px; }
-.rename form { display: flex; gap: 8px; margin-top: 8px; }
-.rename input { width: 180px; }
+.name-row { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; }
+.edit-quiet {
+  margin-left: auto;
+  border: 0;
+  background: transparent;
+  color: var(--soft);
+  font-size: 13px;
+  padding: 0;
+  cursor: pointer;
+  opacity: 0;
+}
+.place:hover .edit-quiet,
+.place:focus-within .edit-quiet,
+tr:hover .edit-quiet,
+tr:focus-within .edit-quiet { opacity: 1; }
+.name-edit { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; flex: 1; }
+.name-edit input { width: 180px; }
+@media (max-width: 800px) {
+  .edit-quiet { opacity: 1; }
+}
 
 .check { display: flex; gap: 8px; align-items: center; margin: 8px 0 12px; color: var(--soft); font-size: 14px; }
 .check input { accent-color: var(--text); }

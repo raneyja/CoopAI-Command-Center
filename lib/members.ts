@@ -74,6 +74,25 @@ export function inviteMember(
   return { ok: true };
 }
 
+export function renameMember(
+  project: Project,
+  input: { memberId: string; name: string; actor: Person },
+): Ok | Fail {
+  const gate = requireAdmin(project, input.actor);
+  if (!gate.ok) return gate;
+  const member = project.members.find((item) => item.id === input.memberId);
+  if (!member) return { ok: false, code: "missing-person" };
+  const name = cleanName(input.name);
+  if (!name) return { ok: false, code: "need-person-name" };
+  if (name.length > 80) return { ok: false, code: "short-name" };
+  const taken = project.members.some(
+    (item) => item.id !== member.id && cleanName(item.name).toLowerCase() === name.toLowerCase(),
+  );
+  if (taken) return { ok: false, code: "dup-member-name" };
+  member.name = name;
+  return { ok: true };
+}
+
 export function setMemberRole(
   project: Project,
   input: { memberId: string; role: string; actor: Person },

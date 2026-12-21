@@ -1,4 +1,5 @@
 import { removePlaceAction, renamePlaceAction } from "@/app/actions";
+import { NameEdit } from "@/components/NameEdit";
 import type { LocationNode } from "@/lib/types";
 
 export function PlaceTree({
@@ -36,28 +37,21 @@ function Branch({
         const hasChildren = places.some((item) => item.parentId === place.id);
         return (
           <li key={place.id}>
-            <div className="place">
-              <div className="place-name">
-                <strong>{place.name}</strong>
-                <span className="rank">{place.rank}</span>
-              </div>
+            <div className="place" tabIndex={readOnly ? undefined : 0}>
+              <NameEdit
+                id={place.id}
+                name={place.name}
+                action={renamePlaceAction}
+                fields={{ projectId, placeId: place.id }}
+                canEdit={!readOnly}
+                label={<span className="rank">{place.rank}</span>}
+              />
               {readOnly ? null : (
-                <>
-                  <details className="rename">
-                    <summary>Rename</summary>
-                    <form action={renamePlaceAction}>
-                      <input type="hidden" name="projectId" value={projectId} />
-                      <input type="hidden" name="placeId" value={place.id} />
-                      <input name="name" defaultValue={place.name} aria-label={`New name for ${place.name}`} maxLength={80} />
-                      <button className="ghost">Save</button>
-                    </form>
-                  </details>
-                  <form action={removePlaceAction}>
-                    <input type="hidden" name="projectId" value={projectId} />
-                    <input type="hidden" name="placeId" value={place.id} />
-                    <button className="ghost">{hasChildren ? "Remove branch" : "Remove"}</button>
-                  </form>
-                </>
+                <form action={removePlaceAction}>
+                  <input type="hidden" name="projectId" value={projectId} />
+                  <input type="hidden" name="placeId" value={place.id} />
+                  <button className="ghost">{hasChildren ? "Remove branch" : "Remove"}</button>
+                </form>
               )}
             </div>
             <Branch projectId={projectId} places={places} parentId={place.id} readOnly={readOnly} />

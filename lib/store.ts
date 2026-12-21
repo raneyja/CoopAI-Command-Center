@@ -14,7 +14,7 @@ import {
   savedChoices,
   valueRows,
 } from "./import";
-import { displayName, findMember, inviteMember, isRole, personLines, removeMember, requireAdmin, requireImporter, setMemberRole } from "./members";
+import { displayName, findMember, inviteMember, isRole, personLines, removeMember, renameMember, requireAdmin, requireImporter, setMemberRole } from "./members";
 import { asPreset, distinctTrades, scopeGate, scopeLabel } from "./presets";
 import { DEFAULT_TIME_ZONE, isTimeZone, structureById } from "./setup";
 import type {
@@ -370,6 +370,19 @@ export async function invitePeopleRecord(
   });
 }
 
+export async function renameMemberRecord(
+  stage: DataStage,
+  person: Person,
+  projectId: string,
+  input: { memberId: string; name: string },
+): Promise<Ok | Fail> {
+  return update(stage, (store) => {
+    const project = store.projects.find((item) => item.id === projectId);
+    if (!project) return { ok: false, code: "missing-project" };
+    return renameMember(project, { ...input, actor: person });
+  });
+}
+
 export async function setMemberRoleRecord(
   stage: DataStage,
   person: Person,
@@ -640,6 +653,52 @@ export async function addProjectName(
     }
     return { ok: true, added, skipped };
   });
+}
+
+export async function renameProjectName(
+  stage: DataStage,
+  person: Person,
+  projectId: string,
+  list: "trades" | "companies",
+  from: string,
+  value: string,
+): Promise<Ok | Fail> {
+  const name = cleanName(value);
+  const empty = list === "trades" ? "need-trade-name" : "need-company-name";
+  const dup = list === "trades" ? "dup-trade" : "dup-company";
+  if (!name) return { ok: false, code: empty };
+  if (name.length > 80) return { ok: false, code: "short-name" };
+  return update(stage, (store) => {
+    const project = store.projects.find((item) => item.id === projectId);
+    if (!project) return { ok: false, code: "missing-project" };
+    const gate = requireAdmin(project, person);
+    if (!gate.ok) return gate;
+    const names = project[list];
+    const index = names.findIndex((item) => item === from);
+    if (index < 0) return { ok: false, code: empty };
+    if (names.some((item, at) => at !== index && item.toLowerCase() === name.toLowerCase())) {
+      return { ok: false, code: dup };
+    }
+    names[index] = name;
+    retargetName(project, list, from, name);
+    return { ok: true };
+  });
+}
+
+function retargetName(project: Project, list: "trades" | "companies", from: string, to: string) {
+  const field = list === "trades" ? "trade" : "company";
+  const rewrite = (choices: { raw: string; to: string }[]) => {
+    for (const choice of choices) if (choice.to === from) choice.to = to;
+  };
+  for (const dataset of project.datasets) {
+    rewrite(dataset[list]);
+    for (const version of dataset.versions) {
+      for (const record of version.records) {
+        if (record[field] === from) record[field] = to;
+      }
+    }
+  }
+  if (project.draft) rewrite(project.draft[list]);
 }
 
 export async function matchCurrentPlaces(
