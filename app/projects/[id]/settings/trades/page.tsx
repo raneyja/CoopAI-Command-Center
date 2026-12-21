@@ -27,7 +27,7 @@ export default async function TradesPage({
           <EditScope>
             <ul className="tree">
               {project.trades.map((trade) => (
-                <li className="place" key={trade} tabIndex={role === "admin" ? 0 : undefined}>
+                <li className="place" key={trade}>
                   <NameEdit
                     id={trade}
                     name={trade}

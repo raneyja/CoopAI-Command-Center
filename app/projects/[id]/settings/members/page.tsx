@@ -58,7 +58,7 @@ export default async function MembersPage({
               const isYou = member.id === you?.id;
               const onlyAdmin = isYou && member.role === "admin" && admins === 1;
               return (
-                <tr key={member.id} tabIndex={canManage ? 0 : undefined}>
+                <tr key={member.id}>
                   <td data-label="Name">
                     <div className="name-block">
                       <NameEdit

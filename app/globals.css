@@ -311,9 +311,8 @@ select {
   opacity: 0;
 }
 .place:hover .edit-quiet,
-.place:focus-within .edit-quiet,
 tr:hover .edit-quiet,
-tr:focus-within .edit-quiet { opacity: 1; }
+.edit-quiet:focus { opacity: 1; }
 .name-edit { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; flex: 1; }
 .name-edit input { width: 180px; }
 @media (max-width: 800px) {

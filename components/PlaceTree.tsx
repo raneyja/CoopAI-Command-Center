@@ -37,7 +37,7 @@ function Branch({
         const hasChildren = places.some((item) => item.parentId === place.id);
         return (
           <li key={place.id}>
-            <div className="place" tabIndex={readOnly ? undefined : 0}>
+            <div className="place">
               <NameEdit
                 id={place.id}
                 name={place.name}
