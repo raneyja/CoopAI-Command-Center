@@ -38,7 +38,12 @@ export default async function LocationsPage({
           <AddPlaceForm
             projectId={project.id}
             ranks={project.ranks}
-            places={project.locations.map((place) => ({ id: place.id, name: place.name, rank: place.rank }))}
+            places={project.locations.map((place) => ({
+              id: place.id,
+              name: place.name,
+              rank: place.rank,
+              parentId: place.parentId,
+            }))}
           />
         ) : (
           <p>An admin changes the places on this project.</p>

@@ -125,6 +125,19 @@ export function cleanProjectName(value: string): Ok | Fail {
   return { ok: true };
 }
 
+export function placePath(nodes: { id: string; name: string; parentId: string | null }[], id: string) {
+  const byId = new Map(nodes.map((node) => [node.id, node]));
+  const names: string[] = [];
+  const seen = new Set<string>();
+  let current = byId.get(id);
+  while (current && !seen.has(current.id)) {
+    seen.add(current.id);
+    names.push(current.name);
+    current = current.parentId ? byId.get(current.parentId) : undefined;
+  }
+  return names.reverse().join(" · ");
+}
+
 export function ancestorIds(nodes: LocationNode[], id: string) {
   const byId = new Map(nodes.map((node) => [node.id, node]));
   const ids: string[] = [];

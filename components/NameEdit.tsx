@@ -25,7 +25,7 @@ export function NameEdit({
   action: (formData: FormData) => void | Promise<void>;
   fields: Record<string, string>;
   canEdit: boolean;
-  label?: ReactNode;
+  label?: string;
 }) {
   const scope = useContext(EditContext);
   const editing = scope?.editing === id;
@@ -35,7 +35,7 @@ export function NameEdit({
       <div className="name-row">
         <div className="place-name">
           <strong>{name}</strong>
-          {label}
+          {label ? <span className="rank">{label}</span> : null}
         </div>
       </div>
     );
@@ -46,7 +46,7 @@ export function NameEdit({
       <div className="name-row">
         <div className="place-name">
           <strong>{name}</strong>
-          {label}
+          {label ? <span className="rank">{label}</span> : null}
         </div>
         <button type="button" className="edit-quiet" onClick={() => scope.setEditing(id)}>
           Edit
