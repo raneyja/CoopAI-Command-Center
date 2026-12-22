@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { saveColumnMap } from "@/app/import-actions";
 import { first, Notice } from "@/components/Notice";
+import { RememberStep } from "@/components/RememberStep";
 import { columnCounts, useLabel } from "@/lib/import";
 import { openProject } from "@/lib/project-page";
 import { presetUse } from "@/lib/presets";
@@ -34,6 +35,7 @@ export default async function ColumnsPage({
     leftOut === 1 ? "1 column from the file is not used." : `${leftOut} columns from the file are not used.`;
   return (
     <>
+      <RememberStep projectId={project.id} step="columns" />
       <h1>Match columns</h1>
       <p className="step">
         Step 2 of 3 · {draft.datasetName} · {draft.headers.length} columns in your file

@@ -447,6 +447,7 @@ export async function beginImport(
       datasetName: named.name,
       preset: asPreset(draft.preset || ""),
       valuesConfirmed: false,
+      leftAt: "upload",
     };
     return { ok: true };
   });
@@ -857,6 +858,22 @@ function builder(store: StoreFile, person: Person, projectId: string): Ok | Fail
   if (!member) return { ok: false, code: "missing-project" };
   if (member.role === "viewer") return { ok: false, code: "dashboard-role" };
   return { ok: true };
+}
+
+export async function rememberImportStep(
+  stage: DataStage,
+  person: Person,
+  projectId: string,
+  step: "upload" | "columns" | "values" | "review",
+): Promise<Ok | Fail> {
+  return update(stage, (store) => {
+    const project = store.projects.find((item) => item.id === projectId);
+    if (!project?.draft) return { ok: false, code: "missing-import" };
+    const gate = requireImporter(project, person);
+    if (!gate.ok) return gate;
+    project.draft.leftAt = step;
+    return { ok: true };
+  });
 }
 
 export async function cancelImport(stage: DataStage, person: Person, projectId: string): Promise<Ok | Fail> {

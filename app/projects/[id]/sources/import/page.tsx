@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { cancelFile, continueImport, uploadFile } from "@/app/import-actions";
 import { first, Notice } from "@/components/Notice";
+import { RememberStep } from "@/components/RememberStep";
 import { columnCounts, columnGate, longDate, unresolvedValues } from "@/lib/import";
 import { openProject } from "@/lib/project-page";
 import { PRESETS, presetById } from "@/lib/presets";
@@ -37,6 +38,7 @@ export default async function UploadPage({
 
   return (
     <>
+      {draft && canImport ? <RememberStep projectId={project.id} step="upload" /> : null}
       <h1>{draft ? `Import ${draft.datasetName}` : preset ? preset.label : kind === "other" ? "Other file" : "Import a file"}</h1>
       <p className="step">Step 1 of 3 · Upload</p>
       <Notice n={first(query.n)} name={first(query.name)} child={first(query.child)} parent={first(query.parent)} structure={first(query.structure)} />

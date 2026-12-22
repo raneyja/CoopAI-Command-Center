@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { acceptFile } from "@/app/import-actions";
 import { first, Notice } from "@/components/Notice";
+import { RememberStep } from "@/components/RememberStep";
 import { longDate, meaningLabel, reviewImport, reviewLines } from "@/lib/import";
 import { openProject } from "@/lib/project-page";
 import { distinctTrades } from "@/lib/presets";
@@ -33,6 +34,7 @@ export default async function ReviewPage({
   const lines = reviewLines(review);
   return (
     <>
+      <RememberStep projectId={project.id} step="review" />
       <h1>Review import</h1>
       <p className="step">
         {draft.datasetName}

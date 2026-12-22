@@ -73,6 +73,7 @@ export type ImportDraft = {
   statuses: ValueChoice[];
   trades: ValueChoice[];
   companies: ValueChoice[];
+  leftAt?: "upload" | "columns" | "values" | "review";
 };
 
 export type ImportRecord = {

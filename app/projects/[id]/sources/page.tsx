@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { longDate } from "@/lib/import";
+import { DeleteImport } from "@/components/DeleteImport";
+import { importResumePath, longDate } from "@/lib/import";
 import { openProject } from "@/lib/project-page";
 import { isoToday, sourceState, sourceStateLabel } from "@/lib/quality";
 
@@ -38,10 +39,19 @@ export default async function SourcesPage({ params }: { params: Promise<{ id: st
         ) : null}
       </div>
       {project.draft && canImport ? (
-        <p>
-          An import of {project.draft.datasetName} is in progress.{" "}
-          <Link href={`/projects/${project.id}/sources/import`}>Continue it</Link>
-        </p>
+        <section className="card import-progress">
+          <div>
+            <strong>{project.draft.datasetName}</strong>
+            <p className="hint">{project.draft.exportDate ? longDate(project.draft.exportDate) : "No export date"}</p>
+            <p>In progress</p>
+          </div>
+          <div className="form-actions">
+            <DeleteImport projectId={project.id} />
+            <Link className="primary" href={importResumePath(project.id, project.draft.leftAt)}>
+              Continue
+            </Link>
+          </div>
+        </section>
       ) : null}
       <section className="card">
         {rows.length === 0 ? (

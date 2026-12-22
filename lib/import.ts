@@ -183,6 +183,13 @@ export function parseStoredDate(raw: string, order: DateOrder) {
   return calendar(parts[3], month, day) ? `${parts[3]}-${month.padStart(2, "0")}-${day.padStart(2, "0")}` : null;
 }
 
+export function importResumePath(projectId: string, leftAt?: string) {
+  if (leftAt === "columns") return `/projects/${projectId}/sources/import/columns`;
+  if (leftAt === "values") return `/projects/${projectId}/sources/import/values`;
+  if (leftAt === "review") return `/projects/${projectId}/sources/import/review`;
+  return `/projects/${projectId}/sources/import`;
+}
+
 export function longDate(iso: string) {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
   if (!match) return iso;
