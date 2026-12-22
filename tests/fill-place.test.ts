@@ -97,4 +97,6 @@ test("a saved location match stays, and an unmatched file value stays unmatched"
     rejections: [],
   };
   assert.equal(valueRows(draft, project, saved, "places").find((row) => row.raw.startsWith("Data Center"))?.resolved, "f");
+  draft.companies = [{ raw: "northline electric", to: "" }];
+  assert.equal(valueRows(draft, project, null, "companies").find((row) => row.raw === "northline electric")?.needs, true);
 });

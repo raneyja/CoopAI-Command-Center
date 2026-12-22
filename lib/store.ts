@@ -531,6 +531,37 @@ export async function saveValues(
   });
 }
 
+export async function saveMatchRecord(
+  stage: DataStage,
+  person: Person,
+  projectId: string,
+  kind: "places" | "statuses" | "trades" | "companies",
+  raw: string,
+  to: string,
+): Promise<Ok | Fail> {
+  return update(stage, (store) => {
+    const project = store.projects.find((item) => item.id === projectId);
+    if (!project?.draft) return { ok: false, code: "missing-import" };
+    const gate = requireImporter(project, person);
+    if (!gate.ok) return gate;
+    const saved = project.datasets.find((item) => item.name.toLowerCase() === project.draft?.datasetName.toLowerCase()) ?? null;
+    const rows = valueRows(project.draft, project, saved, kind);
+    if (!rows.some((row) => row.raw === raw)) return { ok: false, code: "missing-import" };
+    const allowed =
+      to === "" ||
+      (kind === "places" && project.locations.some((place) => place.id === to)) ||
+      (kind === "statuses" && isMeaning(to)) ||
+      (kind === "trades" && project.trades.includes(to)) ||
+      (kind === "companies" && project.companies.includes(to));
+    if (!allowed) return { ok: false, code: "missing-import" };
+    const choices = project.draft[kind];
+    const at = choices.findIndex((choice) => choice.raw === raw);
+    if (at < 0) choices.push({ raw, to });
+    else choices[at] = { raw, to };
+    return { ok: true };
+  });
+}
+
 export async function acceptImport(
   stage: DataStage,
   person: Person,

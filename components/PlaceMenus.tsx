@@ -9,11 +9,13 @@ export function PlaceMenus({
   ranks,
   places,
   resolved,
+  onSave,
 }: {
   raw: string;
   ranks: Rank[];
   places: LocationNode[];
   resolved: string;
+  onSave?: (placeId: string) => void;
 }) {
   const filled = resolved ? ancestorIds(places, resolved) : fillPlace(raw, places).ids;
   const [chosen, setChosen] = useState<string[]>(() => filled);
@@ -36,9 +38,10 @@ export function PlaceMenus({
           value={menu.value}
           aria-label={`${menu.rank} for ${raw}`}
           onChange={(event) => {
-            const value = event.target.value;
+            const next = chooseRank(chosen, index, event.target.value);
             setPicked(true);
-            setChosen((current) => chooseRank(current, index, value));
+            setChosen(next);
+            onSave?.(chosenPlaceId(next));
           }}
         >
           <option value="">{index === 0 ? "Leave unmatched" : ""}</option>

@@ -400,10 +400,9 @@ function resolveOne(
   options: PlaceOption[],
 ) {
   const posted = draft[kind].find((choice) => choice.raw === raw);
-  if (draft.valuesConfirmed) return posted?.to ?? "";
+  if (draft.valuesConfirmed || posted) return posted?.to ?? "";
   const kept = saved?.[kind].find((choice) => choice.raw === raw)?.to;
   if (kept) return kept;
-  if (posted?.to) return posted.to;
   if (kind === "statuses") return presetMeaning(draft.preset || "", raw) || exactMeaning(raw) || "";
   if (kind === "places") return fillPlace(raw, project.locations).placeId;
   if (kind === "trades") return matchList(raw, project.trades) ?? "";
