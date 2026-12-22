@@ -4,6 +4,7 @@ import type { DateOrder } from "./types";
 // Excel date cells are stored as YYYY-MM-DD so a later change of date order does not reread them.
 
 const MAX_BYTES = 8 * 1024 * 1024;
+const MAX_UNCOMPRESSED = 32 * 1024 * 1024;
 const MAX_ROWS = 5000;
 const MAX_COLUMNS = 200;
 
@@ -224,6 +225,7 @@ function unzip(bytes: Buffer) {
   const count = bytes.readUInt16LE(end + 10);
   let offset = bytes.readUInt32LE(end + 16);
   const files = new Map<string, Buffer>();
+  let opened = 0;
   for (let i = 0; i < count; i++) {
     if (bytes.readUInt32LE(offset) !== 0x02014b50) throw new Error("zip");
     const method = bytes.readUInt16LE(offset + 10);
@@ -237,7 +239,12 @@ function unzip(bytes: Buffer) {
     const localExtra = bytes.readUInt16LE(local + 28);
     const start = local + 30 + localName + localExtra;
     const compressed = bytes.subarray(start, start + size);
-    files.set(name, method === 0 ? Buffer.from(compressed) : inflateRawSync(compressed));
+    const room = MAX_UNCOMPRESSED - opened;
+    if (room <= 0) throw new Error("zip");
+    const body = method === 0 ? Buffer.from(compressed) : inflateRawSync(compressed, { maxOutputLength: room });
+    opened += body.length;
+    if (opened > MAX_UNCOMPRESSED) throw new Error("zip");
+    files.set(name, body);
     offset += 46 + nameLen + extraLen + commentLen;
   }
   return files;
