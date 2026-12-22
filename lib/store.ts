@@ -778,7 +778,7 @@ export async function createDashboard(stage: DataStage, person: Person, projectI
     if (list.some((item) => item.name.toLowerCase() === named.toLowerCase())) return { ok: false, code: "dup-dashboard" };
     if (list.length >= 30) return { ok: false, code: "too-many-dashboards" };
     const id = crypto.randomUUID();
-    list.push({ id, name: named, owner: displayName(person).slice(0, 80), charts: [] });
+    list.push({ id, name: named, owner: displayName(person).slice(0, 80), ownerSub: person.sub, charts: [] });
     return { ok: true, id };
   });
 }
@@ -811,6 +811,7 @@ export async function removeChart(stage: DataStage, person: Person, projectId: s
     if (!gate.ok) return gate;
     const dashboard = boards(store, projectId)?.find((item) => item.id === dashboardId);
     if (!dashboard) return { ok: false, code: "missing-dashboard" };
+    if (!projectId && !savedBy(dashboard, person)) return { ok: false, code: "dashboard-owner" };
     dashboard.charts = dashboard.charts.filter((chart) => chart.id !== chartId);
     return { ok: true };
   });
@@ -822,6 +823,9 @@ export async function removeDashboard(stage: DataStage, person: Person, projectI
     if (!gate.ok) return gate;
     const list = boards(store, projectId);
     if (!list) return { ok: false, code: "missing-project" };
+    const dashboard = list.find((item) => item.id === dashboardId);
+    if (!dashboard) return { ok: false, code: "missing-dashboard" };
+    if (!projectId && !savedBy(dashboard, person)) return { ok: false, code: "dashboard-owner" };
     const before = list.length;
     const next = list.filter((item) => item.id !== dashboardId);
     if (next.length === before) return { ok: false, code: "missing-dashboard" };
@@ -831,6 +835,11 @@ export async function removeDashboard(stage: DataStage, person: Person, projectI
     } else store.dashboards = next;
     return { ok: true };
   });
+}
+
+export function savedBy(dashboard: Dashboard, person: Person) {
+  if (dashboard.ownerSub) return dashboard.ownerSub === person.sub;
+  return dashboard.owner === displayName(person);
 }
 
 function boards(store: StoreFile, projectId: string): Dashboard[] | null {

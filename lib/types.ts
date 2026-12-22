@@ -142,6 +142,7 @@ export type Dashboard = {
   id: string;
   name: string;
   owner: string;
+  ownerSub?: string;
   charts: SavedChart[];
 };
 

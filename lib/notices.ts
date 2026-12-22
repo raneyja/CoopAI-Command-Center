@@ -146,6 +146,8 @@ export function noticeText(input: {
       return "That dashboard is not here.";
     case "dashboard-role":
       return "A viewer reads dashboards. An admin or a member saves one.";
+    case "dashboard-owner":
+      return "Only the person who saved this dashboard can remove it.";
     case "too-many-dashboards":
       return "There are already 30 dashboards here.";
     case "too-many-charts":
