@@ -57,11 +57,14 @@ export default async function HistoryPage({
           </tbody>
         </table>
         <p className="hint">To fix a file that was not accepted, upload a corrected export. It becomes current once accepted.</p>
-        <p>
-          <Link href={`/projects/${id}/sources/${dataset.id}/quality`}>Check data quality</Link>
-          {" · "}
-          <Link href={`/projects/${id}/sources`}>Back to sources</Link>
-        </p>
+        <div className="form-actions">
+          <Link className="ghost" href={`/projects/${id}/sources/${dataset.id}/quality`}>
+            Check data quality
+          </Link>
+          <Link className="ghost" href={`/projects/${id}/sources`}>
+            Back to sources
+          </Link>
+        </div>
       </section>
     </>
   );

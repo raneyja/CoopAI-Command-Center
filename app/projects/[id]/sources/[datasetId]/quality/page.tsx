@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { savePlaceMatches } from "@/app/import-actions";
 import { first, Notice } from "@/components/Notice";
+import { QualityPill } from "@/components/QualityPill";
 import { longDate, placeOptions } from "@/lib/import";
 import { openProject } from "@/lib/project-page";
 import { qualityReport } from "@/lib/quality";
@@ -56,7 +57,7 @@ export default async function QualityPage({
                   {row.percent}%
                 </td>
                 <td data-label="">
-                  <span className={row.tone === "ok" ? "pill ok" : "pill warn"}>{row.pill}</span>
+                  <QualityPill pill={row.pill} tone={row.tone} note={row.note} />
                 </td>
               </tr>
             ))}
@@ -125,9 +126,11 @@ export default async function QualityPage({
             </div>
           </form>
         ) : null}
-        <p>
-          <Link href={`/projects/${project.id}/sources/${dataset.id}/history`}>Import history</Link>
-        </p>
+        <div className="form-actions">
+          <Link className="ghost" href={`/projects/${project.id}/sources/${dataset.id}/history`}>
+            Import history
+          </Link>
+        </div>
       </section>
     </>
   );
