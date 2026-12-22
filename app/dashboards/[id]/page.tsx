@@ -4,7 +4,7 @@ import { first, Notice } from "@/components/Notice";
 import { Shell } from "@/components/Shell";
 import { answerFor } from "@/lib/answer-model";
 import { findMember } from "@/lib/members";
-import { portfolioDashboards } from "@/lib/store";
+import { portfolioDashboards, savedBy } from "@/lib/store";
 import { visibleProjects } from "@/lib/project-page";
 
 export default async function PortfolioDashboardPage({
@@ -36,7 +36,7 @@ export default async function PortfolioDashboardPage({
   const canSave = projects.some((project) => {
     const member = findMember(project.members, viewer);
     return member && member.role !== "viewer";
-  });
+  }) && savedBy(dashboard, viewer);
   return (
     <Shell viewerName={viewer.name} projects={projects.map((project) => ({ id: project.id, name: project.name }))}>
       <Notice n={first(query.n)} name={first(query.name)} child={first(query.child)} parent={first(query.parent)} structure={first(query.structure)} />

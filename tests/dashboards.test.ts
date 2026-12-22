@@ -85,6 +85,23 @@ test("a portfolio chart ranks only the projects this person can open", async () 
   assert.equal((await store.portfolioDashboards("production")).some((item) => item.name === "Portfolio"), true);
 });
 
+test("only the person who saved a portfolio dashboard can remove it or its charts", async () => {
+  const store = await import("../lib/store");
+  const board = (await store.createDashboard("production", ada, "", "Ada board"));
+  assert.equal(board.ok, true);
+  if (!board.ok) return;
+  assert.equal((await store.saveChart("production", ada, "", board.id, { title: "Open punch", question: "how many punch items are still open?" })).ok, true);
+  const saved = (await store.portfolioDashboards("production")).find((item) => item.id === board.id);
+  assert.ok(saved);
+  const chartId = saved?.charts[0]?.id ?? "";
+  assert.equal((await store.removeChart("production", sam, "", board.id, chartId)).ok, false);
+  assert.equal((await store.removeDashboard("production", sam, "", board.id)).ok, false);
+  assert.equal((await store.portfolioDashboards("production")).find((item) => item.id === board.id)?.charts.length, 1);
+  assert.equal((await store.removeChart("production", ada, "", board.id, chartId)).ok, true);
+  assert.equal((await store.removeDashboard("production", ada, "", board.id)).ok, true);
+  assert.equal((await store.portfolioDashboards("production")).some((item) => item.id === board.id), false);
+});
+
 function openPunch(text: string): Plan {
   return {
     text,
