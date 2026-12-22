@@ -3,7 +3,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { answerFromPlans, sentenceOk, type Plan } from "../lib/answer";
+import { answerFromPlans, holdsEarlier, sentenceOk, type Plan } from "../lib/answer";
 import { columnsFor } from "../lib/import";
 import type { ImportDraft, Person } from "../lib/types";
 
@@ -115,17 +115,70 @@ test("a hand-written plan counts open punch, and a missing part stays beside tha
   assert.equal(listed.sourceLine, "");
   assert.equal(listed.evidence.length, 0);
 
+  const short = answerFromPlans([project], "Open punch sitting in East", [plan("Open punch", { ask: "count", meaning: "open", source: "procore-punch", place: "East" })]);
+  assert.equal(short.lead, "2 punch items are open in East.");
+
+  const counted = answerFromPlans([project], "How many punch items are still open?", [plan("punch items", { ask: "list", meaning: "any", source: "procore-punch" })]);
+  assert.equal(counted.visual, "none");
+  assert.equal(counted.lead, "3 punch items are open.");
+
+  const remain = answerFromPlans([project], "How many punch items remain open?", [plan("punch items", { ask: "count", meaning: "any", source: "procore-punch" })]);
+  assert.equal(remain.lead, "3 punch items are open.");
+
+  const shown = answerFromPlans([project], "Show the open punch items", [plan("open punch", { ask: "count", meaning: "open", source: "procore-punch" })]);
+  assert.equal(shown.visual, "list");
+  assert.equal(shown.lead, "3 punch items are open.");
+  assert.equal(shown.list.length, 3);
+
+  assert.equal(holdsEarlier("Are you sure?", "Open punch sitting in East", ["East", "West"]), true);
+  assert.equal(holdsEarlier("Are you sure? I just looked at the list and there are only 2 in East.", "Open punch sitting in East", ["East", "West"]), true);
+  assert.equal(holdsEarlier("How many punch items are still open?", "Open punch sitting in East", ["East", "West"]), false);
+  assert.equal(holdsEarlier("Count the open punch for Harbor Electric, and count every open punch item", "Show the open punch items in East", ["East", "Harbor Electric"]), false);
+
   const none = answerFromPlans([project], "Open punch in Nowhere", [plan("Open punch in Nowhere", { ask: "count", meaning: "open", source: "procore-punch", place: "Nowhere" })]);
   assert.equal(none.lead, "0 punch items are open in Nowhere.");
   assert.equal(none.sourceLine, "Procore punch · Dec 15, 2026");
   assert.equal(none.evidence.length, 0);
 
-  const answers = [sitting, east, stray, split, jobs, both, listed, none];
+  const answers = [sitting, east, stray, split, jobs, both, listed, short, counted, remain, shown, none];
   for (const answer of answers) assert.deepEqual(answer.followups, []);
   const text = answers.flatMap((answer) => [answer.lead, answer.rest, answer.callout, ...answer.gaps, ...answer.scopes]).join("\n");
   for (const word of banned) assert.equal(text.toLowerCase().includes(word), false, word);
   assert.equal(sentenceOk("99 items are open.", [3]), false);
   assert.equal(sentenceOk("A field is missing.", []), false);
+});
+
+test("a two-part question keeps a company on the part that names it", async () => {
+  const store = await import("../lib/store");
+  const created = await store.createProjectRecord("production", { name: "West Job", structureId: "hall", copyFromId: "", person: ada });
+  assert.equal(created.ok, true);
+  if (!created.ok) return;
+  assert.equal((await store.addProjectName("production", ada, created.id, "companies", "Harbor Electric")).ok, true);
+  assert.equal((await store.addProjectName("production", ada, created.id, "companies", "Ridge Mechanical")).ok, true);
+  const headers = ["#", "Title", "Status", "Location", "Trade", "Assignee Company", "Due Date", "Date Created", "Ball In Court"];
+  const punch = draft("procore-punch", "Procore punch", headers, [
+    ["31", "Panel", "Work Required", "", "", "Harbor Electric", "2026-12-20", "2026-12-01", ""],
+    ["32", "Tray", "Initiated", "", "", "Harbor Electric", "2026-12-20", "2026-12-01", ""],
+    ["33", "Pump", "Ready for Review", "", "", "Ridge Mechanical", "2026-12-20", "2026-12-01", ""],
+    ["34", "Valve", "Closed", "", "", "Ridge Mechanical", "2026-12-20", "2026-12-01", ""],
+  ]);
+  assert.equal((await store.beginImport("production", ada, created.id, punch)).ok, true);
+  assert.equal((await store.acceptImport("production", ada, created.id)).ok, true);
+  const project = (await store.listProjects("production", ada)).find((item) => item.id === created.id);
+  assert.ok(project);
+
+  const named = answerFromPlans([project], "Count the open punch for Harbor Electric", [
+    plan("Count the open punch", { ask: "count", meaning: "open", source: "procore-punch", company: "Harbor Electric" }),
+  ]);
+  assert.equal(named.lead, "2 punch items are open in Harbor Electric.");
+
+  const split = answerFromPlans([project], "Count the open punch for Harbor Electric, and count every open punch item", [
+    plan("open punch for the company", { ask: "count", meaning: "open", source: "procore-punch", company: "Harbor Electric" }),
+    plan("all open punch", { ask: "count", meaning: "open", source: "procore-punch", company: "Harbor Electric" }),
+  ]);
+  assert.equal(split.lead, "2 punch items are open in Harbor Electric.");
+  assert.match(split.rest, /3 punch items are open/);
+  assert.equal(split.scopes.filter((scope) => scope.includes("Harbor Electric")).length, 1);
 });
 
 function plan(text: string, over: Partial<Plan>): Plan {
