@@ -106,9 +106,14 @@ test("quality counts blanks and an unmatched location without banned words", () 
   ]);
   const location = report.rows.find((row) => row.label === "Location");
   assert.equal(location?.percent, 50);
-  assert.equal(location?.pill, "1 not matched");
+  assert.equal(location?.pill, "Incomplete");
+  assert.equal(location?.note, "1 item is blank or incomplete.");
   const due = report.rows.find((row) => row.label === "Due date");
-  assert.equal(due?.pill, "1 blank");
+  assert.equal(due?.pill, "Incomplete");
+  assert.equal(due?.note, "1 item is blank or incomplete.");
+  const status = report.rows.find((row) => row.label === "Status");
+  assert.equal(status?.pill, "Complete");
+  assert.equal(status?.note, "");
   const lines = report.effects.join(" ");
   assert.match(lines, /1 item has a location that is not matched/);
   assert.match(lines, /overdue counts leave it out/);

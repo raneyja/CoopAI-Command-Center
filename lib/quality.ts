@@ -73,6 +73,7 @@ export type QualityRow = {
   percent: number;
   pill: string;
   tone: "ok" | "warn";
+  note: string;
 };
 
 export function qualityReport(records: ImportRecord[]) {
@@ -82,20 +83,19 @@ export function qualityReport(records: ImportRecord[]) {
   if (total === 0) return { rows, effects };
 
   const statusGap = records.filter((record) => record.meaning === "unknown").length;
-  rows.push(row("Status", total - statusGap, total, statusGap ? `${statusGap} unknown` : "Complete"));
+  rows.push(row("Status", total - statusGap, total));
   if (statusGap) effects.push(countLine(statusGap, "item has a status that is not open, closed, or draft.", "items have a status that is not open, closed, or draft."));
 
   if (records.some((record) => record.locationRaw)) {
     const unmatched = records.filter((record) => record.locationRaw && !record.placeId).length;
     const placed = records.filter((record) => record.placeId).length;
-    rows.push(row("Location", placed, total, unmatched ? countWord(unmatched, "not matched") : "Complete"));
+    rows.push(row("Location", placed, total));
     if (unmatched) effects.push(countLine(unmatched, "item has a location that is not matched.", "items have a location that is not matched."));
   }
 
   if (records.some((record) => record.tradeRaw)) {
-    const unmatched = records.filter((record) => record.tradeRaw && !record.trade).length;
     const placed = records.filter((record) => record.trade).length;
-    rows.push(row("Trade", placed, total, unmatched ? countWord(unmatched, "not matched") : "Complete"));
+    rows.push(row("Trade", placed, total));
   }
 
   addDate(rows, effects, records, "Due date", (record) => record.dueRaw, (record) => record.due, true);
@@ -104,7 +104,7 @@ export function qualityReport(records: ImportRecord[]) {
 
   if (records.some((record) => record.ball)) {
     const blank = records.filter((record) => !record.ball).length;
-    rows.push(row("Ball in court", total - blank, total, blank ? countWord(blank, "blank") : "Complete"));
+    rows.push(row("Ball in court", total - blank, total));
     if (blank) effects.push(countLine(blank, "item has no one named, so who owes what leaves it out.", "items have no one named, so who owes what leaves them out."));
   }
 
@@ -124,21 +124,19 @@ function addDate(
   const blank = records.filter((record) => !rawOf(record)).length;
   const unread = records.filter((record) => rawOf(record) && !parsedOf(record)).length;
   const usable = records.filter((record) => parsedOf(record)).length;
-  const pill = unread ? countWord(unread, "not read") : blank ? countWord(blank, "blank") : "Complete";
-  rows.push(row(label, usable, records.length, pill));
+  rows.push(row(label, usable, records.length));
   if (overdue && (blank || unread)) {
     const gap = blank + unread;
     effects.push(countLine(gap, "item has no due date, so overdue counts leave it out.", "items have no due date, so overdue counts leave them out."));
   }
 }
 
-function row(label: string, filled: number, total: number, pill: string): QualityRow {
+function row(label: string, filled: number, total: number): QualityRow {
   const percent = total === 0 ? 0 : Math.round((filled / total) * 100);
-  return { label, percent, pill, tone: percent === 100 ? "ok" : "warn" };
-}
-
-function countWord(count: number, word: string) {
-  return `${count} ${word}`;
+  const gap = total - filled;
+  const pill = filled === total ? "Complete" : filled === 0 ? "Empty" : "Incomplete";
+  const note = gap === 0 ? "" : gap === 1 ? "1 item is blank or incomplete." : `${gap} items are blank or incomplete.`;
+  return { label, percent, pill, tone: pill === "Complete" ? "ok" : "warn", note };
 }
 
 function countLine(count: number, one: string, many: string) {

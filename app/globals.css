@@ -429,6 +429,27 @@ fieldset.entry legend { font-size: 13px; color: var(--muted); }
 }
 .bar span { display: block; height: 100%; background: #c9843a; }
 .pill.muted { color: var(--muted); background: #2a2a2a; }
+.quality-pill { position: relative; display: inline-block; }
+.quality-pill button.pill { border: 0; cursor: pointer; font: inherit; }
+.quality-note {
+  display: none;
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 4;
+  width: max-content;
+  max-width: min(240px, 70vw);
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--text);
+  font-size: 13px;
+  white-space: normal;
+}
+.quality-pill:hover .quality-note,
+.quality-pill:focus-within .quality-note,
+.quality-note.open { display: block; }
 .step { color: var(--muted); margin: -6px 0 14px; }
 .tab-row { display: flex; gap: 16px; flex-wrap: wrap; margin: 0 0 12px; }
 .tab-row a { color: var(--soft); text-decoration: none; }
