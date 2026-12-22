@@ -14,6 +14,7 @@ import {
   projectFor,
   saveColumns,
   saveImportSetup,
+  saveMatchRecord,
   saveValues,
 } from "@/lib/store";
 import type { ColumnChoice, Fail } from "@/lib/types";
@@ -98,6 +99,14 @@ export async function saveColumnMap(formData: FormData) {
   revalidatePath(back);
   if (!result.ok) redirect(`${back}?${failQuery(result)}`);
   redirect(`/projects/${id}/sources/import/values`);
+}
+
+export async function saveMatch(projectId: string, kind: "places" | "statuses" | "trades" | "companies", raw: string, to: string) {
+  const viewer = await currentViewer();
+  if (!viewer) return { ok: false as const, code: "sign-in" as const };
+  const result = await saveMatchRecord(viewer.stage, viewer, projectId, kind, raw, to);
+  revalidatePath(`/projects/${projectId}/sources/import/values`);
+  return result;
 }
 
 export async function saveValueMap(formData: FormData) {
