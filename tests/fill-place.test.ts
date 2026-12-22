@@ -11,6 +11,11 @@ const tree: LocationNode[] = [
   { id: "z", name: "DRY COOLER WEST", rank: "Zone", parentId: "f" },
   { id: "h2", name: "Hall B", rank: "Hall", parentId: "b" },
   { id: "f2", name: "Floor 1", rank: "Level", parentId: "h2" },
+  { id: "z2", name: "Zone A2", rank: "Zone", parentId: "f" },
+  { id: "b2", name: "Building 2", rank: "Building", parentId: null },
+  { id: "h3", name: "Hall A", rank: "Hall", parentId: "b2" },
+  { id: "f3", name: "Floor 2", rank: "Level", parentId: "h3" },
+  { id: "z3", name: "Zone A2", rank: "Zone", parentId: "f3" },
 ];
 
 test("a file location fills each named place, including a rank the file skipped", () => {
@@ -20,11 +25,25 @@ test("a file location fills each named place, including a rank the file skipped"
   assert.equal(fillPlace("demo data center", tree).placeId, "");
   assert.equal(fillPlace("HA-L1-N", tree).placeId, "");
   const stopped = fillPlace("Data Center Demo 2025>Missing room", tree);
-  assert.deepEqual(stopped.ids, ["b"]);
+  assert.deepEqual(stopped.ids, []);
   assert.equal(stopped.placeId, "");
   const twice = fillPlace("Floor 1", tree);
   assert.equal(twice.placeId, "");
   assert.deepEqual(twice.ids, []);
+});
+
+test("a file location fills when every name sits on exactly one path, in any order", () => {
+  const swapped = fillPlace("Data Center Demo 2025>Floor 1>Hall A>Zone A2", tree);
+  assert.deepEqual(swapped.ids, ["b", "h", "f", "z2"]);
+  assert.equal(swapped.placeId, "z2");
+  const ordered = fillPlace("Data Center Demo 2025>Hall A>Floor 1>Zone A2", tree);
+  assert.deepEqual(ordered.ids, ["b", "h", "f", "z2"]);
+  assert.equal(ordered.placeId, "z2");
+  const skipped = fillPlace("Data Center Demo 2025>Floor 1>DRY COOLER WEST", tree);
+  assert.deepEqual(skipped.ids, ["b", "h", "f", "z"]);
+  assert.equal(skipped.placeId, "z");
+  assert.equal(fillPlace("Hall A", tree).placeId, "");
+  assert.equal(fillPlace("Zone A2", tree).placeId, "");
 });
 
 test("a company fills only when exactly one project company has that name", () => {
