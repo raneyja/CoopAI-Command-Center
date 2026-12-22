@@ -172,19 +172,16 @@ export function chooseRank(current: string[], index: number, value: string) {
 
 export function fillPlace(raw: string, nodes: LocationNode[]) {
   const pieces = locationPieces(raw);
-  let chosen = "";
-  let ids: string[] = [];
-  let matchedLast = false;
-  for (let index = 0; index < pieces.length; index += 1) {
-    const piece = pieces[index];
-    if (!piece) break;
-    const hits = nodes.filter((node) => placeKey(node.name) === placeKey(piece) && underPlace(nodes, node, chosen));
-    if (hits.length !== 1) break;
-    chosen = hits[0].id;
-    ids = ancestorIds(nodes, chosen);
-    matchedLast = index === pieces.length - 1;
-  }
-  return { ids, placeId: matchedLast ? chosen : "" };
+  if (pieces.length === 0 || pieces.some((piece) => !piece)) return { ids: [] as string[], placeId: "" };
+  const keys = pieces.map(placeKey);
+  if (keys.some((key) => !nodes.some((node) => placeKey(node.name) === key))) return { ids: [] as string[], placeId: "" };
+  const hits = nodes.filter((node) => {
+    if (!keys.includes(placeKey(node.name))) return false;
+    const path = ancestorIds(nodes, node.id).map((id) => placeKey(nodes.find((item) => item.id === id)?.name ?? ""));
+    return keys.every((key) => path.includes(key));
+  });
+  if (hits.length !== 1) return { ids: [] as string[], placeId: "" };
+  return { ids: ancestorIds(nodes, hits[0].id), placeId: hits[0].id };
 }
 
 export function matchCompany(raw: string, companies: string[]) {
@@ -203,19 +200,6 @@ function locationPieces(raw: string) {
 
 function placeKey(value: string) {
   return value.replace(/\s+/g, " ").trim().toLowerCase();
-}
-
-function underPlace(nodes: LocationNode[], node: LocationNode, ancestorId: string) {
-  if (!ancestorId) return true;
-  const byId = new Map(nodes.map((item) => [item.id, item]));
-  const seen = new Set<string>();
-  let current = node.parentId ? byId.get(node.parentId) : undefined;
-  while (current && !seen.has(current.id)) {
-    if (current.id === ancestorId) return true;
-    seen.add(current.id);
-    current = current.parentId ? byId.get(current.parentId) : undefined;
-  }
-  return false;
 }
 
 function rankAbove(ranks: Rank[], child: Rank): Rank | null {
