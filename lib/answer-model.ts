@@ -1,20 +1,27 @@
-import { answerFromPlans, sentenceOk, type Answer, type Plan, type PlanAsk } from "./answer";
+import { answerFromPlans, holdsEarlier, scopeNames, sentenceOk, type Answer, type Plan, type PlanAsk } from "./answer";
 import type { Meaning, Project } from "./types";
 import { PRESET_IDS } from "./types";
 
 export const PLAN_PROMPT = `Split the question into parts. Return JSON with a parts array. Each part has text, ask (list, count, group, trend, or missing), meaning (open, closed, draft, unknown, or any), overdue (true or false), olderThanDays (a number or null), limit (a number or null), sort (count, oldest, or overdue), source (procore-rfi, procore-punch, acc-issues, cxalloy-issues, issues, or empty), place, trade, company, project, groupBy (place, trade, company, project, source, or empty), and missing (a short name when ask is missing, otherwise empty).
 
-A part sets a place, trade, company, or project only when that part's own words name it. A missing part does not narrow another part. A part sets meaning to open, closed, or draft only when that part asks about that status. "Still outstanding" asks for what is still open. Leave meaning as any when the part does not ask about a status.
+A question keeps a place, trade, company, or project when the question names it. Do not drop that name because the part text is shorter than the question. A two-part question gives each part only the filters that part asked for. A missing part does not narrow another part. A part sets meaning to open, closed, or draft only when that part asks about that status. Words that ask for what is still open ask for open. Leave meaning as any when the part does not ask about a status.
 
-A part that asks to see records uses list. A part with no data source here uses missing.`;
+A part that asks how many uses count. A part that asks to see the records uses list. A part with no data source here uses missing.
+
+When earlier questions are given, plan the new question with those earlier questions. Keep the earlier scope unless the new words change it. A follow-up that only challenges the last answer keeps that answer's scope. When the new question asks how many or asks to see the records, keep a place, trade, company, or project only when that new question names it.`;
 
 export const WRITE_PROMPT = `Write the answer from the tool results only. Return JSON with lead, rest, callout, and gaps. lead is one sentence with the finding. rest is another finding sentence or empty. gaps is one plain sentence for each part that has no data. callout names one record from the results or is empty. Every number must appear in the results. Do not use these words: catalog, lookup, partial, register, field, publication, not established.`;
 
-export async function answerFor(projects: Project[], question: string): Promise<Answer> {
+export async function answerFor(projects: Project[], question: string, earlier: string[] = []): Promise<Answer> {
   if (!process.env.OPENAI_API_KEY) {
     return { ...quiet(question), lead: "A model needs to be connected." };
   }
-  const planned = await modelPlans(question, notes(projects));
+  const prior = earlier.map((item) => item.trim()).filter(Boolean);
+  if (prior.length > 0 && holdsEarlier(question, prior[prior.length - 1], scopeNames(projects))) {
+    const kept = await answerFor(projects, prior[prior.length - 1], prior.slice(0, -1));
+    return { ...kept, question };
+  }
+  const planned = await modelPlans(question, notes(projects), prior);
   if (!planned) {
     return { ...quiet(question), lead: "That question did not come back in a form that can be checked." };
   }
@@ -66,11 +73,12 @@ export async function plansFor(projects: Project[], question: string) {
   return modelPlans(question, notes(projects));
 }
 
-async function modelPlans(question: string, context: string) {
-  const first = await complete(PLAN_PROMPT, `Project notes:\n${context}\n\nQuestion: ${question}`);
+async function modelPlans(question: string, context: string, earlier: string[] = []) {
+  const before = earlier.length ? `Earlier questions:\n${earlier.map((item) => `- ${item}`).join("\n")}\n\n` : "";
+  const first = await complete(PLAN_PROMPT, `Project notes:\n${context}\n\n${before}Question: ${question}`);
   const parsed = parsePlans(first);
   if (parsed) return parsed;
-  const second = await complete(PLAN_PROMPT, `Return JSON only.\n\nQuestion: ${question}\n\n${context}`);
+  const second = await complete(PLAN_PROMPT, `Return JSON only.\n\n${before}Question: ${question}\n\n${context}`);
   return parsePlans(second);
 }
 

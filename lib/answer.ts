@@ -106,20 +106,105 @@ export function sentenceOk(text: string, allowed: number[]) {
 
 export function answerFromPlans(projects: Project[], question: string, plans: Plan[]): Answer {
   const asked = question.trim();
-  return compose(asked, plans.map((plan) => run(projects, keepNamed(asked, plan))));
+  const spans = partSpans(asked, plans);
+  return compose(asked, plans.map((plan, index) => run(projects, keepNamed(asked, plan, plans, spans, index))));
 }
 
-function keepNamed(question: string, plan: Plan): Plan {
+function keepNamed(question: string, plan: Plan, plans: Plan[], spans: { start: number; end: number }[], index: number): Plan {
   const next = { ...plan };
   const whole = folded(question);
-  const own = folded(plan.text);
-  const taken = own.length > 0 && whole.includes(own);
+  const span = spans[index] ?? { start: 0, end: whole.length };
+  const piece = whole.slice(span.start, span.end);
   for (const key of ["place", "trade", "company", "project"] as const) {
     const name = folded(next[key]);
     if (!name) continue;
-    if (!taken || !whole.includes(name) || !own.includes(name)) next[key] = "";
+    if (!whole.includes(name)) {
+      next[key] = "";
+      continue;
+    }
+    if (plans.length === 1) continue;
+    const namedHere = piece.includes(name) || folded(plan.text).includes(name);
+    if (!namedHere) next[key] = "";
   }
+  const words = plans.length === 1 ? whole : piece || folded(plan.text) || whole;
+  const asked = askedKind(words);
+  if (asked && (next.ask === "count" || next.ask === "list")) next.ask = asked;
+  const meaning = askedMeaning(words);
+  if (meaning) next.meaning = meaning;
   return next;
+}
+
+function partSpans(question: string, plans: Plan[]) {
+  const whole = folded(question);
+  const found = plans.map((plan) => {
+    const own = folded(plan.text);
+    const at = own ? whole.indexOf(own) : -1;
+    return at;
+  });
+  if (plans.length > 1 && found.some((at) => at < 0)) {
+    const clauses = clauseSpans(whole);
+    if (clauses.length === plans.length) return clauses;
+  }
+  return plans.map((_, index) => {
+    const start = found[index] >= 0 ? found[index] : index === 0 ? 0 : (found[index - 1] >= 0 ? found[index - 1] : 0);
+    const next = found.slice(index + 1).find((at) => at >= 0);
+    const end = next ?? whole.length;
+    return { start, end: Math.max(start, end) };
+  });
+}
+
+function clauseSpans(whole: string) {
+  const cuts = [0];
+  const split = /,\s*and\s+|\s+and\s+|,\s*plus\s+|\s+plus\s+|;\s+/g;
+  let match = split.exec(whole);
+  while (match) {
+    cuts.push(match.index + match[0].length);
+    match = split.exec(whole);
+  }
+  if (cuts.length === 1) return [{ start: 0, end: whole.length }];
+  return cuts.map((start, index) => ({
+    start,
+    end: index + 1 < cuts.length ? cuts[index + 1] : whole.length,
+  }));
+}
+
+function askedKind(text: string): "count" | "list" | "" {
+  if (/\bhow many\b|\bhow much\b|\bcount\b/.test(text)) return "count";
+  if (/\b(show|list|see the records|which records)\b/.test(text)) return "list";
+  return "";
+}
+
+function askedMeaning(text: string): "open" | "closed" | "draft" | "" {
+  if (/\bclosed\b/.test(text) && !/\bopen\b/.test(text)) return "closed";
+  if (/\bdraft\b/.test(text)) return "draft";
+  if (/\b(open|outstanding)\b/.test(text)) return "open";
+  return "";
+}
+
+export function holdsEarlier(question: string, earlier: string, names: string[]) {
+  const next = folded(question);
+  if (asksNew(next)) return false;
+  const before = folded(earlier);
+  return names.every((name) => {
+    const foldedName = folded(name);
+    if (!foldedName || !next.includes(foldedName)) return true;
+    return before.includes(foldedName);
+  });
+}
+
+function asksNew(text: string) {
+  return !/\b(are you sure|you sure|is that right|that cannot be|that can't be)\b/.test(text);
+}
+
+export function scopeNames(projects: Project[]) {
+  const names = new Set<string>();
+  for (const project of projects) {
+    names.add(project.name);
+    for (const place of project.locations) names.add(place.name);
+    for (const trade of project.trades) names.add(trade);
+    for (const company of project.companies) names.add(company);
+  }
+  return [...names];
 }
 
 function folded(value: string) {
