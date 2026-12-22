@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { saveValueMap } from "@/app/import-actions";
+import { RememberStep } from "@/components/RememberStep";
 import { ValueMatch } from "@/components/ValueMatch";
 import { meaningLabel, valueRows } from "@/lib/import";
 import { openProject } from "@/lib/project-page";
@@ -27,6 +28,7 @@ export default async function ValuesPage({ params }: { params: Promise<{ id: str
   const companies = valueRows(draft, project, saved, "companies");
   return (
     <>
+      <RememberStep projectId={project.id} step="values" />
       <h1>Match values to this project</h1>
       <p className="step">Step 3 of 3 · Values in your file that this project needs to place</p>
       <form action={saveValueMap}>

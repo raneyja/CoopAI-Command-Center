@@ -12,6 +12,7 @@ import {
   cancelImport,
   matchCurrentPlaces,
   projectFor,
+  rememberImportStep,
   saveColumns,
   saveImportSetup,
   saveMatchRecord,
@@ -76,9 +77,22 @@ export async function continueImport(formData: FormData) {
   if (!project || !draft) redirect(`${back}?${failQuery({ ok: false, code: "missing-import" })}`);
   const saved = project.datasets.find((item) => item.name.toLowerCase() === draft.datasetName.toLowerCase()) ?? null;
   revalidatePath(back);
-  if (!columnGate(draft.columns).ok) redirect(`/projects/${id}/sources/import/columns`);
-  if (unresolvedValues(draft, project, saved) > 0) redirect(`/projects/${id}/sources/import/values`);
+  if (!columnGate(draft.columns).ok) {
+    await rememberImportStep(viewer.stage, viewer, id, "columns");
+    redirect(`/projects/${id}/sources/import/columns`);
+  }
+  if (unresolvedValues(draft, project, saved) > 0) {
+    await rememberImportStep(viewer.stage, viewer, id, "values");
+    redirect(`/projects/${id}/sources/import/values`);
+  }
+  await rememberImportStep(viewer.stage, viewer, id, "review");
   redirect(`/projects/${id}/sources/import/review`);
+}
+
+export async function rememberStep(projectId: string, step: "upload" | "columns" | "values" | "review") {
+  const viewer = await currentViewer();
+  if (!viewer) return { ok: false as const, code: "sign-in" as const };
+  return rememberImportStep(viewer.stage, viewer, projectId, step);
 }
 
 export async function saveColumnMap(formData: FormData) {
@@ -98,6 +112,7 @@ export async function saveColumnMap(formData: FormData) {
   const result = (await saveColumns(viewer.stage, viewer, id, columns));
   revalidatePath(back);
   if (!result.ok) redirect(`${back}?${failQuery(result)}`);
+  await rememberImportStep(viewer.stage, viewer, id, "values");
   redirect(`/projects/${id}/sources/import/values`);
 }
 
@@ -121,6 +136,7 @@ export async function saveValueMap(formData: FormData) {
   }));
   revalidatePath(back);
   if (!result.ok) redirect(`${back}?${failQuery(result)}`);
+  await rememberImportStep(viewer.stage, viewer, id, "review");
   redirect(`/projects/${id}/sources/import/review`);
 }
 
