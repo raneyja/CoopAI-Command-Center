@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { DeleteImport } from "@/components/DeleteImport";
+import { DeleteSource } from "@/components/DeleteSource";
 import { importResumePath, longDate } from "@/lib/import";
 import { openProject } from "@/lib/project-page";
 import { isoToday, sourceState, sourceStateLabel } from "@/lib/quality";
@@ -64,6 +65,7 @@ export default async function SourcesPage({ params }: { params: Promise<{ id: st
                 <th>Records</th>
                 <th>As of</th>
                 <th>Status</th>
+                {canImport ? <th /> : null}
               </tr>
             </thead>
             <tbody>
@@ -77,6 +79,11 @@ export default async function SourcesPage({ params }: { params: Promise<{ id: st
                   <td data-label="Status">
                     <span className={row.state === "current" ? "pill ok" : "pill warn"}>{sourceStateLabel(row.state)}</span>
                   </td>
+                  {canImport ? (
+                    <td data-label="">
+                      <DeleteSource projectId={project.id} datasetId={row.id} />
+                    </td>
+                  ) : null}
                 </tr>
               ))}
             </tbody>

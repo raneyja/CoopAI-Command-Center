@@ -334,6 +334,13 @@ tr:hover .edit-quiet,
   .edit-quiet { opacity: 1; }
 }
 
+.source-delete { opacity: 0; }
+tr:hover .source-delete,
+.source-delete:focus-within { opacity: 1; }
+@media (max-width: 800px) {
+  .source-delete { opacity: 1; }
+}
+
 .check { display: flex; gap: 8px; align-items: center; margin: 8px 0 12px; color: var(--soft); font-size: 14px; }
 .check input { accent-color: var(--text); }
 

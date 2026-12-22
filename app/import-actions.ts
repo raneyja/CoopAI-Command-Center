@@ -13,6 +13,7 @@ import {
   matchCurrentPlaces,
   projectFor,
   rememberImportStep,
+  removeDataset,
   saveColumns,
   saveImportSetup,
   saveMatchRecord,
@@ -170,6 +171,16 @@ export async function savePlaceMatches(formData: FormData) {
   revalidatePath(back);
   if (!result.ok) redirect(`${back}?${failQuery(result)}`);
   redirect(`${back}?placed=1`);
+}
+
+export async function deleteSource(formData: FormData) {
+  const id = String(formData.get("projectId") ?? "");
+  const datasetId = String(formData.get("datasetId") ?? "");
+  const back = `/projects/${id}/sources`;
+  const viewer = await requireViewer(back);
+  await removeDataset(viewer.stage, viewer, id, datasetId);
+  revalidatePath(back);
+  redirect(back);
 }
 
 export async function cancelFile(formData: FormData) {

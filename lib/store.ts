@@ -860,6 +860,19 @@ function builder(store: StoreFile, person: Person, projectId: string): Ok | Fail
   return { ok: true };
 }
 
+export async function removeDataset(stage: DataStage, person: Person, projectId: string, datasetId: string): Promise<Ok | Fail> {
+  return update(stage, (store) => {
+    const project = store.projects.find((item) => item.id === projectId);
+    if (!project) return { ok: false, code: "missing-project" };
+    const gate = requireImporter(project, person);
+    if (!gate.ok) return gate;
+    const before = project.datasets.length;
+    project.datasets = project.datasets.filter((dataset) => dataset.id !== datasetId);
+    if (project.datasets.length === before) return { ok: false, code: "missing-project" };
+    return { ok: true };
+  });
+}
+
 export async function rememberImportStep(
   stage: DataStage,
   person: Person,
