@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { DeleteImport } from "@/components/DeleteImport";
-import { DeleteSource } from "@/components/DeleteSource";
+import { SourceGroups } from "@/components/SourceGroups";
 import { importResumePath, longDate } from "@/lib/import";
 import { openProject } from "@/lib/project-page";
-import { isoToday, sourceState, sourceStateLabel } from "@/lib/quality";
+import { isoToday, sourceState } from "@/lib/quality";
+import { groupSources } from "@/lib/sources";
 
 export default async function SourcesPage({ params }: { params: Promise<{ id: string }> }) {
   const opened = await openProject((await params).id);
@@ -19,12 +20,13 @@ export default async function SourcesPage({ params }: { params: Promise<{ id: st
             id: dataset.id,
             name: dataset.name,
             count: current.records.length,
-            date: current.exportDate,
+            acceptedAt: current.acceptedAt,
             state: sourceState(dataset, today),
           }
         : null;
     })
     .filter((row) => row !== null);
+  const groups = groupSources(project.datasets, rows);
 
   return (
     <>
@@ -54,42 +56,13 @@ export default async function SourcesPage({ params }: { params: Promise<{ id: st
           </div>
         </section>
       ) : null}
-      <section className="card">
-        {rows.length === 0 ? (
+      {rows.length === 0 ? (
+        <section className="card">
           <p>{canImport ? "No files accepted yet." : "No files accepted yet. An admin or a member imports a file."}</p>
-        ) : (
-          <table className="sheet">
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Records</th>
-                <th>As of</th>
-                <th>Status</th>
-                {canImport ? <th /> : null}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr key={row.id}>
-                  <td data-label="Name">
-                    <Link href={`/projects/${project.id}/sources/${row.id}/history`}>{row.name}</Link>
-                  </td>
-                  <td data-label="Records">{row.count}</td>
-                  <td data-label="As of">{longDate(row.date)}</td>
-                  <td data-label="Status">
-                    <span className={row.state === "current" ? "pill ok" : "pill warn"}>{sourceStateLabel(row.state)}</span>
-                  </td>
-                  {canImport ? (
-                    <td data-label="">
-                      <DeleteSource projectId={project.id} datasetId={row.id} />
-                    </td>
-                  ) : null}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </section>
+        </section>
+      ) : (
+        <SourceGroups projectId={project.id} timeZone={project.timeZone} canImport={canImport} groups={groups} />
+      )}
     </>
   );
 }
