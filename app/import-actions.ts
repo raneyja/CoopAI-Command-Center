@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { columnGate, columnsFor, datasetName, isDateOrder, unresolvedValues } from "@/lib/import";
+import { columnGate, columnsFor, datasetName, isDateOrder, latestReportDate, unresolvedValues } from "@/lib/import";
 import { failQuery } from "@/lib/notices";
 import { asPreset } from "@/lib/presets";
 import { dateFromFileName, readTable } from "@/lib/sheet";
@@ -19,7 +19,7 @@ import {
   saveMatchRecord,
   saveValues,
 } from "@/lib/store";
-import type { ColumnChoice, Fail } from "@/lib/types";
+import type { ColumnChoice, Fail, ImportDraft } from "@/lib/types";
 import { currentViewer } from "@/lib/viewer";
 
 export async function uploadFile(formData: FormData) {
@@ -36,6 +36,7 @@ export async function uploadFile(formData: FormData) {
   const project = (await projectFor(viewer.stage, id, viewer));
   const saved = project?.datasets.find((item) => item.name.toLowerCase() === named.name.toLowerCase()) ?? null;
   const preset = asPreset(String(formData.get("preset") ?? "")) || saved?.preset || "";
+  if (preset === "cxalloy-issues" && !saved) redirect(`${back}?${failQuery({ ok: false, code: "bad-file" })}`);
   const table = readTable(file.name, bytes, order, preset === "acc-issues" ? "Issues" : "");
   if ("code" in table) redirect(`${back}?${failQuery({ ok: false, code: table.code })}`);
   const result = (await beginImport(viewer.stage, viewer, id, {
@@ -43,7 +44,7 @@ export async function uploadFile(formData: FormData) {
     preset,
     fileName: file.name,
     sheetName: table.sheetName,
-    exportDate: dateFromFileName(file.name, order),
+    exportDate: preset === "doxel-progress" ? latestReportDate({ headers: table.headers, rows: table.rows, columns: columnsFor(table.headers, saved, preset), dateOrder: order } as ImportDraft) || dateFromFileName(file.name, order) : dateFromFileName(file.name, order),
     dateOrder: order,
     headers: table.headers,
     rows: table.rows,
@@ -78,7 +79,7 @@ export async function continueImport(formData: FormData) {
   if (!project || !draft) redirect(`${back}?${failQuery({ ok: false, code: "missing-import" })}`);
   const saved = project.datasets.find((item) => item.name.toLowerCase() === draft.datasetName.toLowerCase()) ?? null;
   revalidatePath(back);
-  if (!columnGate(draft.columns).ok) {
+  if (!columnGate(draft.columns, draft.preset || "").ok) {
     await rememberImportStep(viewer.stage, viewer, id, "columns");
     redirect(`/projects/${id}/sources/import/columns`);
   }

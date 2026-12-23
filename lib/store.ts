@@ -480,7 +480,8 @@ export async function saveColumns(
   columns: ColumnChoice[],
 ): Promise<Ok | Fail> {
   if (columns.some((column) => !isColumnPick(column.use))) return { ok: false, code: "need-choice" };
-  const gate = columnGate(columns);
+  const projectDraft = (await read(stage)).projects.find((item) => item.id === projectId)?.draft;
+  const gate = columnGate(columns, projectDraft?.preset || "");
   if (!gate.ok) return gate;
   return update(stage, (store) => {
     const project = store.projects.find((item) => item.id === projectId);
@@ -574,7 +575,7 @@ export async function acceptImport(
     if (!project?.draft) return { ok: false, code: "missing-import" };
     const gate = requireImporter(project, person);
     if (!gate.ok) return gate;
-    const columns = columnGate(project.draft.columns);
+    const columns = columnGate(project.draft.columns, project.draft.preset || "");
     if (!columns.ok) return columns;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(project.draft.exportDate)) return { ok: false, code: "need-export-date" };
     const preset = project.draft.preset || "";

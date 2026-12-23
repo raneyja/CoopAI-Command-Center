@@ -49,7 +49,19 @@ export const PRESETS: Preset[] = [
       "Upload it here. The next file with the same name uses this match.",
     ],
   },
+  {
+    id: "doxel-progress",
+    label: "Doxel progress",
+    blurb: "One capture, one trade, one category, one floor, and one zone.",
+    steps: [
+      "Export the progress history CSV from Doxel.",
+      "Include every column. Rollup rows stay apart from detail rows.",
+      "Upload it here. The next file with the same name uses this match.",
+    ],
+  },
 ];
+
+export const IMPORT_PRESETS = PRESETS.filter((preset) => preset.id !== "cxalloy-issues");
 
 export function presetById(value: string): Preset | null {
   return PRESETS.find((preset) => preset.id === value) ?? null;
@@ -63,7 +75,7 @@ export function headerKey(header: string) {
   return header.trim().toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim();
 }
 
-const LOCKED: Record<"procore-rfi" | "procore-punch" | "acc-issues", { use: Record<string, ColumnPick>; ignore: Set<string> }> = {
+const LOCKED: Record<"procore-rfi" | "procore-punch" | "acc-issues" | "doxel-progress", { use: Record<string, ColumnPick>; ignore: Set<string> }> = {
   "procore-rfi": {
     use: {
       number: "number",
@@ -150,10 +162,34 @@ const LOCKED: Record<"procore-rfi" | "procore-punch" | "acc-issues", { use: Reco
       "comments",
     ]),
   },
+  "doxel-progress": {
+    use: {
+      "report date": "report",
+      trade: "trade",
+      "progress category name": "category",
+      "floor name": "floor",
+      "zone name": "zone",
+      "quantity installed": "installed",
+      "quantity total": "total",
+      unit: "unit",
+      "percent complete": "percent",
+      "planned percent complete": "planned",
+      "ahead behind days": "ahead",
+    },
+    ignore: new Set([
+      "trade display tag",
+      "start time",
+      "end time",
+      "planned duration",
+      "actual duration",
+      "slip in days",
+      "critical path",
+    ]),
+  },
 };
 
 export function presetUse(header: string, preset: PresetId): ColumnPick | null | undefined {
-  if (preset === "procore-rfi" || preset === "procore-punch" || preset === "acc-issues") {
+  if (preset === "procore-rfi" || preset === "procore-punch" || preset === "acc-issues" || preset === "doxel-progress") {
     if (preset === "procore-punch" && header.trim() === "#") return "number";
     const locked = LOCKED[preset];
     const key = headerKey(header);

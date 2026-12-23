@@ -2,11 +2,11 @@ import { answerFromPlans, holdsEarlier, scopeNames, sentenceOk, type Answer, typ
 import type { Meaning, Project } from "./types";
 import { PRESET_IDS } from "./types";
 
-export const PLAN_PROMPT = `Split the question into parts. Return JSON with a parts array. Each part has text, ask (list, count, group, trend, or missing), meaning (open, closed, draft, unknown, or any), overdue (true or false), olderThanDays (a number or null), limit (a number or null), sort (count, oldest, or overdue), source (procore-rfi, procore-punch, acc-issues, cxalloy-issues, issues, or empty), place, trade, company, project, groupBy (place, trade, company, project, source, or empty), and missing (a short name when ask is missing, otherwise empty).
+export const PLAN_PROMPT = `Split the question into parts. Return JSON with a parts array. Each part has text, ask (list, count, group, trend, or missing), meaning (open, closed, draft, unknown, or any), overdue (true or false), olderThanDays (a number or null), limit (a number or null), sort (count, oldest, or overdue), source (procore-rfi, procore-punch, acc-issues, cxalloy-issues, doxel-progress, issues, or empty), place, trade, company, project, groupBy (place, trade, company, project, source, or empty), and missing (a short name when ask is missing, otherwise empty).
 
 A question keeps a place, trade, company, or project when the question names it. Do not drop that name because the part text is shorter than the question. A two-part question gives each part only the filters that part asked for. A missing part does not narrow another part. A part sets meaning to open, closed, or draft only when that part asks about that status. Words that ask for what is still open ask for open. Leave meaning as any when the part does not ask about a status.
 
-A part that asks how many uses count. A part that asks to see the records uses list. A part with no data source here uses missing.
+A part that asks how many uses count. A part that asks to see the records uses list. A progress question uses source doxel-progress. A part with no data source here uses missing. A critical-path question has no data here.
 
 When earlier questions are given, plan the new question with those earlier questions. Keep the earlier scope unless the new words change it. A follow-up that only challenges the last answer keeps that answer's scope. When the new question asks how many or asks to see the records, keep a place, trade, company, or project only when that new question names it.`;
 

@@ -40,6 +40,16 @@ export const COLUMN_USES = [
   "due",
   "created",
   "closed",
+  "report",
+  "category",
+  "floor",
+  "zone",
+  "installed",
+  "total",
+  "unit",
+  "percent",
+  "planned",
+  "ahead",
 ] as const;
 
 export type ColumnUse = (typeof COLUMN_USES)[number];
@@ -54,7 +64,7 @@ export type ColumnChoice = { header: string; use: ColumnPick };
 
 export type ValueChoice = { raw: string; to: string };
 
-export const PRESET_IDS = ["procore-rfi", "procore-punch", "acc-issues", "cxalloy-issues"] as const;
+export const PRESET_IDS = ["procore-rfi", "procore-punch", "acc-issues", "cxalloy-issues", "doxel-progress"] as const;
 
 export type PresetId = (typeof PRESET_IDS)[number] | "";
 
@@ -96,6 +106,18 @@ export type ImportRecord = {
   closedRaw: string;
   conflicts: string[];
   originals: Record<string, string>[];
+  reportDate?: string | null;
+  category?: string;
+  floorRaw?: string;
+  zoneRaw?: string;
+  floorId?: string | null;
+  zoneId?: string | null;
+  installed?: number | null;
+  total?: number | null;
+  unit?: string;
+  planned?: number | null;
+  aheadBehind?: number | null;
+  rollup?: boolean;
 };
 
 export type ImportVersion = {

@@ -4,7 +4,7 @@ import { first, Notice } from "@/components/Notice";
 import { RememberStep } from "@/components/RememberStep";
 import { columnCounts, columnGate, longDate, unresolvedValues } from "@/lib/import";
 import { openProject } from "@/lib/project-page";
-import { PRESETS, presetById } from "@/lib/presets";
+import { IMPORT_PRESETS, presetById } from "@/lib/presets";
 
 export default async function UploadPage({
   params,
@@ -24,12 +24,13 @@ export default async function UploadPage({
     ? project.datasets.find((item) => item.name.toLowerCase() === draft.datasetName.toLowerCase()) ?? null
     : null;
   const counts = draft ? columnCounts(draft.columns) : null;
-  const ready = draft ? columnGate(draft.columns).ok && unresolvedValues(draft, project, saved) === 0 : false;
+  const ready = draft ? columnGate(draft.columns, draft.preset || "").ok && unresolvedValues(draft, project, saved) === 0 : false;
   const kind = typeof query.kind === "string" ? query.kind : "";
   const preset = presetById(draft?.preset || kind);
-  const chosen = Boolean(draft) || Boolean(preset) || kind === "other";
-  const steps = preset
-    ? preset.steps
+  const offered = preset && (preset.id !== "cxalloy-issues" || draft?.preset === "cxalloy-issues") ? preset : null;
+  const chosen = Boolean(draft) || Boolean(offered) || kind === "other";
+  const steps = offered
+    ? offered.steps
     : [
         "Export a CSV or Excel file from the tool.",
         "Include every column. This import keeps the ones you do not use.",
@@ -39,7 +40,7 @@ export default async function UploadPage({
   return (
     <>
       {draft && canImport ? <RememberStep projectId={project.id} step="upload" /> : null}
-      <h1>{draft ? `Import ${draft.datasetName}` : preset ? preset.label : kind === "other" ? "Other file" : "Import a file"}</h1>
+      <h1>{draft ? `Import ${draft.datasetName}` : offered ? offered.label : kind === "other" ? "Other file" : "Import a file"}</h1>
       <p className="step">Step 1 of 3 · Upload</p>
       <Notice n={first(query.n)} name={first(query.name)} child={first(query.child)} parent={first(query.parent)} structure={first(query.structure)} />
       {!canImport ? (
@@ -96,7 +97,7 @@ export default async function UploadPage({
               </>
             ) : !chosen ? (
               <div className="preset-grid">
-                {PRESETS.map((item) => (
+                {IMPORT_PRESETS.map((item) => (
                   <Link key={item.id} className="card preset" href={`/projects/${project.id}/sources/import?kind=${item.id}`}>
                     <strong>{item.label}</strong>
                     <span>{item.blurb}</span>
@@ -110,10 +111,10 @@ export default async function UploadPage({
             ) : (
               <form action={uploadFile}>
                 <input type="hidden" name="projectId" value={project.id} />
-                <input type="hidden" name="preset" value={preset?.id ?? ""} />
+                <input type="hidden" name="preset" value={offered?.id ?? ""} />
                 <label className="entry">
                   <span>Name</span>
-                  <input name="datasetName" required maxLength={80} defaultValue={preset?.label ?? ""} />
+                  <input name="datasetName" required maxLength={80} defaultValue={offered?.label ?? ""} />
                 </label>
                 <label className="entry">
                   <span>Date format in this file</span>
