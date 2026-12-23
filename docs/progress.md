@@ -11,12 +11,12 @@ Update this file when a step changes. In the status note to the founder, show th
 | 2. People | Members by role: admin, member, viewer | Done |
 | 3. Import | Upload, column match, value match, review, accept | Done |
 | 3. Import | History and data quality | Done |
-| 3. Import | Procore RFIs, Procore punch, ACC issues, CxAlloy issues | Done |
+| 3. Import | Procore RFIs, Procore punch, ACC issues, Doxel progress | Done |
 | 4. Answers | Answer card and evidence | Done |
 | 4. Answers | Fresh wordings checked, including one two-part question | Done |
 | 5. Dashboards | Dashboard library and save from an answer | Done |
 | 5. Dashboards | Portfolio comparison | Done |
 
-Later, not in this build: live API pulls, Doxel, P6, and Touchplan.
+Later, not in this build: live API pulls, P6, and Touchplan.
 
 Status words: Not started, In progress, Done.

@@ -41,6 +41,26 @@ export function useLabel(use: ColumnPick) {
       return "Created date";
     case "closed":
       return "Closed date";
+    case "report":
+      return "Report date";
+    case "category":
+      return "Category";
+    case "floor":
+      return "Floor";
+    case "zone":
+      return "Zone";
+    case "installed":
+      return "Quantity installed";
+    case "total":
+      return "Quantity total";
+    case "unit":
+      return "Unit";
+    case "percent":
+      return "Percent complete";
+    case "planned":
+      return "Planned percent complete";
+    case "ahead":
+      return "Days ahead or behind";
     case "skip":
       return "Not used";
     default:
@@ -96,11 +116,17 @@ export function columnsFor(headers: string[], saved: Dataset | null, preset: Pre
   });
 }
 
-export function columnGate(columns: ColumnChoice[]): Ok | Fail {
+export function columnGate(columns: ColumnChoice[], preset: PresetId = ""): Ok | Fail {
   if (columns.some((column) => column.use === "")) return { ok: false, code: "need-choice" };
   const uses = columns.map((column) => column.use).filter((use) => use !== "skip");
-  if (!uses.includes("number")) return { ok: false, code: "need-number" };
-  if (!uses.includes("status")) return { ok: false, code: "need-status" };
+  if (preset === "doxel-progress") {
+    for (const use of ["report", "trade", "category", "floor", "zone", "installed", "total", "unit", "percent", "planned", "ahead"] as const) {
+      if (!uses.includes(use)) return { ok: false, code: "need-choice" };
+    }
+  } else {
+    if (!uses.includes("number")) return { ok: false, code: "need-number" };
+    if (!uses.includes("status")) return { ok: false, code: "need-status" };
+  }
   const seen = new Set<string>();
   for (const use of uses) {
     if (seen.has(use)) return { ok: false, code: "dup-use", name: useLabel(use) };
@@ -145,13 +171,17 @@ export function valueRows(
   saved: Dataset | null,
   kind: "places" | "statuses" | "trades" | "companies",
 ): ValueRow[] {
-  const use = kind === "places" ? "location" : kind === "statuses" ? "status" : kind === "trades" ? "trade" : "company";
-  const index = draft.columns.findIndex((column) => column.use === use);
   const counts = new Map<string, number>();
-  if (index >= 0) {
+  const indexes =
+    kind === "places" && draft.preset === "doxel-progress"
+      ? draft.columns.flatMap((column, at) => (column.use === "floor" || column.use === "zone" ? [at] : []))
+      : [draft.columns.findIndex((column) => column.use === (kind === "places" ? "location" : kind === "statuses" ? "status" : kind === "trades" ? "trade" : "company"))].filter((at) => at >= 0);
+  for (const index of indexes) {
     for (const row of draft.rows) {
       const raw = (row[index] ?? "").trim();
       if (!raw) continue;
+      if (draft.preset === "doxel-progress" && kind === "places" && rollupName(raw)) continue;
+      if (draft.preset === "doxel-progress" && kind === "trades" && raw.toLowerCase() === "overall") continue;
       counts.set(raw, (counts.get(raw) ?? 0) + 1);
     }
   }
@@ -176,6 +206,14 @@ export function parseStoredDate(raw: string, order: DateOrder) {
   if (!text) return null;
   const iso = /^(\d{4})-(\d{2})-(\d{2})/.exec(text);
   if (iso && calendar(iso[1], iso[2], iso[3])) return `${iso[1]}-${iso[2]}-${iso[3]}`;
+  const named = /^(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})$/.exec(text);
+  if (named) {
+    const months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+    const month = months.indexOf(named[2].toLowerCase()) + 1;
+    if (month > 0 && calendar(named[3], String(month), named[1])) {
+      return `${named[3]}-${String(month).padStart(2, "0")}-${named[1].padStart(2, "0")}`;
+    }
+  }
   const parts = /^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})$/.exec(text);
   if (!parts) return null;
   const month = order === "mdy" ? parts[1] : parts[2];
@@ -255,7 +293,7 @@ export function reviewImport(project: Project, draft: ImportDraft, saved: Datase
     conflicts: records.filter((record) => record.conflicts.length > 0).length,
     blankKeys: records.filter((record) => !record.key).length,
     badDates,
-    noLocationColumn: !draft.columns.some((column) => column.use === "location"),
+    noLocationColumn: !draft.columns.some((column) => column.use === "location" || column.use === "floor" || column.use === "zone"),
     olderThan: older && current ? current.exportDate : null,
     replacesSameDate: same,
     added: current ? added : 0,
@@ -317,6 +355,7 @@ function buildRecords(project: Project, draft: ImportDraft, saved: Dataset | nul
   draft.columns.forEach((column, at) => {
     if (column.use && column.use !== "skip" && !index.has(column.use)) index.set(column.use, at);
   });
+  if (draft.preset === "doxel-progress") return draft.rows.map((row) => doxelRecord(row, draft, saved, project, index));
   const options = placeOptions(project);
   const groups = new Map<string, string[][]>();
   const blanks: string[][] = [];
@@ -414,6 +453,90 @@ function resolveOne(
   if (kind === "places") return fillPlace(raw, project.locations).placeId;
   if (kind === "trades") return matchList(raw, project.trades) ?? "";
   return matchCompany(raw, project.companies);
+}
+
+export function latestReportDate(draft: ImportDraft) {
+  const at = draft.columns.findIndex((column) => column.use === "report");
+  if (at < 0) return "";
+  let latest = "";
+  for (const row of draft.rows) {
+    const date = parseStoredDate(row[at] ?? "", draft.dateOrder);
+    if (date && date > latest) latest = date;
+  }
+  return latest;
+}
+
+export function rollupName(raw: string) {
+  const key = raw.trim().toLowerCase();
+  return key === "" || key === "all";
+}
+
+function doxelRecord(
+  row: string[],
+  draft: ImportDraft,
+  saved: Dataset | null,
+  project: Project,
+  index: Map<ColumnUse, number>,
+): ImportRecord {
+  const rawOf = (use: ColumnUse) => cell(row, index.get(use));
+  const reportRaw = rawOf("report");
+  const reportDate = reportRaw ? parseStoredDate(reportRaw, draft.dateOrder) : null;
+  const tradeRaw = rawOf("trade");
+  const category = rawOf("category");
+  const floorRaw = rawOf("floor");
+  const zoneRaw = rawOf("zone");
+  const floorId = rollupName(floorRaw) ? null : resolveOne(draft, saved, "places", floorRaw, project, []) || null;
+  const zoneId = rollupName(zoneRaw) ? null : resolveOne(draft, saved, "places", zoneRaw, project, []) || null;
+  const trade = tradeRaw.toLowerCase() === "overall" ? "Overall" : tradeRaw ? resolveOne(draft, saved, "trades", tradeRaw, project, []) || null : null;
+  const installed = numberOf(rawOf("installed"));
+  const total = numberOf(rawOf("total"));
+  const planned = numberOf(rawOf("planned"));
+  const aheadBehind = numberOf(rawOf("ahead"));
+  const rollup = rollupName(category) || rollupName(floorRaw) || rollupName(zoneRaw) || tradeRaw.toLowerCase() === "overall";
+  const original: Record<string, string> = {};
+  draft.headers.forEach((header, at) => {
+    original[header] = row[at] ?? "";
+  });
+  const placeRaw = !rollupName(zoneRaw) ? zoneRaw : !rollupName(floorRaw) ? floorRaw : "";
+  return {
+    key: [reportDate ?? reportRaw, tradeRaw, category, floorRaw, zoneRaw].join("|"),
+    title: [tradeRaw, category, floorRaw, zoneRaw].filter(Boolean).join(" · "),
+    statusRaw: "",
+    meaning: "unknown",
+    locationRaw: placeRaw,
+    placeId: zoneId || floorId,
+    tradeRaw,
+    trade,
+    companyRaw: "",
+    company: null,
+    ball: "",
+    due: null,
+    dueRaw: "",
+    created: reportDate,
+    createdRaw: reportRaw,
+    closed: null,
+    closedRaw: "",
+    conflicts: [],
+    originals: [original],
+    reportDate,
+    category,
+    floorRaw,
+    zoneRaw,
+    floorId,
+    zoneId,
+    installed,
+    total,
+    unit: rawOf("unit"),
+    planned,
+    aheadBehind,
+    rollup,
+  };
+}
+
+function numberOf(raw: string) {
+  if (!raw.trim()) return null;
+  const value = Number(raw);
+  return Number.isFinite(value) ? value : null;
 }
 
 function cell(row: string[] | undefined, index: number | undefined) {

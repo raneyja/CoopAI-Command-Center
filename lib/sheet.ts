@@ -4,7 +4,7 @@ import type { DateOrder } from "./types";
 // Excel date cells are stored as YYYY-MM-DD so a later change of date order does not reread them.
 
 const MAX_BYTES = 8 * 1024 * 1024;
-const MAX_ROWS = 5000;
+const MAX_ROWS = 25000;
 const MAX_COLUMNS = 200;
 
 export type Table = { sheetName: string; headers: string[]; rows: string[][] };

@@ -106,8 +106,114 @@ export function sentenceOk(text: string, allowed: number[]) {
 
 export function answerFromPlans(projects: Project[], question: string, plans: Plan[]): Answer {
   const asked = question.trim();
+  const mixed = /\band\b|\bplus\b|\bhow many\b/i.test(asked);
+  if (!mixed && /\bcritical path\b/i.test(asked)) {
+    return progressCard(asked, "Critical path is not available.", "", "");
+  }
+  if (!mixed && asksProgress(asked)) {
+    const progress = progressAnswer(projects, asked);
+    if (progress) return progress;
+  }
   const spans = partSpans(asked, plans);
   return compose(asked, plans.map((plan, index) => run(projects, keepNamed(asked, plan, plans, spans, index))));
+}
+
+function asksProgress(question: string) {
+  return /\b(progress|how far along|percent complete|ahead or behind|behind schedule)\b/i.test(question);
+}
+
+function progressAnswer(projects: Project[], question: string): Answer | null {
+  const rows = projects.flatMap((project) =>
+    project.datasets.flatMap((dataset) => {
+      if (dataset.preset !== "doxel-progress") return [];
+      const version = dataset.versions.find((item) => item.current);
+      if (!version) return [];
+      return version.records.map((record) => ({ project, dataset, version, record }));
+    }),
+  );
+  if (rows.length === 0) return null;
+  const dates = [...new Set(rows.map((row) => row.record.reportDate || "").filter(Boolean))].sort();
+  const latest = dates.at(-1) ?? "";
+  const current = rows.filter((row) => (row.record.reportDate || "") === latest);
+  const trade = namedTrade(question, current.map((row) => row.record.tradeRaw || row.record.trade || ""));
+  const place = namedPlace(question, current.flatMap((row) => [row.record.floorRaw || "", row.record.zoneRaw || ""]));
+  const grain = current.filter((row) => sameGrain(row.record, trade, place));
+  if (/\btrend\b/i.test(question) && dates.length < 3) {
+    return progressCard(question, "There is no trend yet.", latest, rows[0]?.dataset.name ?? "Doxel progress");
+  }
+  if (grain.length !== 1) {
+    return progressCard(question, "That progress is not in the latest capture.", latest, rows[0]?.dataset.name ?? "Doxel progress");
+  }
+  const record = grain[0].record;
+  const installed = record.total ? (record.installed ?? 0) / record.total : null;
+  if (installed === null) return progressCard(question, "That progress is not in the latest capture.", latest, grain[0].dataset.name);
+  const name = trade || "Overall";
+  const planned = record.planned;
+  const days = record.aheadBehind;
+  let lead = `${name} progress is ${pct(installed)} installed`;
+  if (planned === null || planned === undefined) lead += ". The schedule comparison is not available.";
+  else {
+    lead += ` and ${pct(planned)} planned`;
+    if (days === null || days === undefined) lead += ".";
+    else if (days < 0) lead += `, ${Math.abs(days)} days behind.`;
+    else if (days > 0) lead += `, ${days} days ahead.`;
+    else lead += ", even with the plan.";
+  }
+  return progressCard(question, lead, latest, grain[0].dataset.name);
+}
+
+function sameGrain(record: ImportRecord, trade: string, place: string) {
+  const tradeName = (record.tradeRaw || record.trade || "").toLowerCase();
+  const wantTrade = (trade || "Overall").toLowerCase();
+  if (tradeName !== wantTrade) return false;
+  const floor = (record.floorRaw || "").trim();
+  const zone = (record.zoneRaw || "").trim();
+  const category = (record.category || "").trim();
+  if (!place) return category.toLowerCase() === "all" && rollupPlace(floor) && rollupPlace(zone);
+  if (zone.toLowerCase() === place.toLowerCase()) return category.toLowerCase() === "all" || !trade;
+  if (floor.toLowerCase() === place.toLowerCase() && rollupPlace(zone)) return category.toLowerCase() === "all";
+  return false;
+}
+
+function rollupPlace(raw: string) {
+  const key = raw.trim().toLowerCase();
+  return key === "" || key === "all";
+}
+
+function namedTrade(question: string, trades: string[]) {
+  const text = question.toLowerCase();
+  return [...new Set(trades.filter(Boolean))].sort((a, b) => b.length - a.length).find((trade) => trade.toLowerCase() !== "overall" && text.includes(trade.toLowerCase())) ?? "";
+}
+
+function namedPlace(question: string, places: string[]) {
+  const text = question.toLowerCase();
+  return [...new Set(places.filter((place) => place && !rollupPlace(place)))].sort((a, b) => b.length - a.length).find((place) => text.includes(place.toLowerCase())) ?? "";
+}
+
+function pct(value: number) {
+  const rounded = Math.round(value * 1000) / 10;
+  return `${rounded}%`;
+}
+
+function progressCard(question: string, lead: string, asOf: string, source: string): Answer {
+  return {
+    question,
+    lead,
+    rest: "",
+    scopes: [],
+    asOf: asOf ? longDate(asOf) : "",
+    sourceLine: asOf && source ? `${source} · ${longDate(asOf)}` : "",
+    visual: "none",
+    cardTitle: "",
+    list: [],
+    evidence: [],
+    more: 0,
+    rank: [],
+    line: [],
+    callout: "",
+    gaps: [],
+    followups: [],
+  };
 }
 
 function keepNamed(question: string, plan: Plan, plans: Plan[], spans: { start: number; end: number }[], index: number): Plan {
@@ -569,6 +675,7 @@ function sourceName(preset: PresetId, datasetName: string) {
   if (preset === "procore-rfi" || preset === "procore-punch") return "Procore";
   if (preset === "acc-issues") return "ACC";
   if (preset === "cxalloy-issues") return "CxAlloy";
+  if (preset === "doxel-progress") return "Doxel";
   return datasetName;
 }
 
@@ -577,6 +684,7 @@ function sourceLabel(source: Plan["source"]) {
   if (source === "procore-punch") return "Procore punch";
   if (source === "acc-issues") return "ACC issues";
   if (source === "cxalloy-issues") return "CxAlloy issues";
+  if (source === "doxel-progress") return "Doxel progress";
   if (source === "issues") return "Issues";
   return "";
 }

@@ -45,35 +45,44 @@ export default async function ReviewPage({
         <div className="stats">
           <div className="stat">
             <b>{review.items}</b>
-            <span>Items</span>
+            <span>{draft.preset === "doxel-progress" ? "Rows" : "Items"}</span>
           </div>
-          <div className="stat">
-            <b>{review.open}</b>
-            <span>Open</span>
-          </div>
+          {draft.preset === "doxel-progress" ? (
+            <div className="stat">
+              <b>{longDate(draft.exportDate)}</b>
+              <span>Latest capture</span>
+            </div>
+          ) : (
+            <div className="stat">
+              <b>{review.open}</b>
+              <span>Open</span>
+            </div>
+          )}
           <div className={`stat${review.locationMiss ? " warn" : ""}`}>
             <b>{review.locationMiss}</b>
             <span>Location not matched</span>
           </div>
         </div>
-        <table className="sheet">
-          <thead>
-            <tr>
-              <th>Status in the file</th>
-              <th>Counts as</th>
-              <th>Items</th>
-            </tr>
-          </thead>
-          <tbody>
-            {review.statuses.map((row) => (
-              <tr key={`${row.raw}-${row.meaning}`}>
-                <td data-label="Status in the file">{row.raw}</td>
-                <td data-label="Counts as">{meaningLabel(row.meaning)}</td>
-                <td data-label="Items">{row.count}</td>
+        {draft.preset === "doxel-progress" ? null : (
+          <table className="sheet">
+            <thead>
+              <tr>
+                <th>Status in the file</th>
+                <th>Counts as</th>
+                <th>Items</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {review.statuses.map((row) => (
+                <tr key={`${row.raw}-${row.meaning}`}>
+                  <td data-label="Status in the file">{row.raw}</td>
+                  <td data-label="Counts as">{meaningLabel(row.meaning)}</td>
+                  <td data-label="Items">{row.count}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
         {lines.map((line) => (
           <p key={line}>{line}</p>
         ))}
