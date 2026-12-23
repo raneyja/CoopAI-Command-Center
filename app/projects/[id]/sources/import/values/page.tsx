@@ -37,6 +37,7 @@ export default async function ValuesPage({ params }: { params: Promise<{ id: str
       <form action={saveValueMap}>
         <input type="hidden" name="projectId" value={project.id} />
         <ValueMatch
+          key={`${project.locations.map((place) => place.id).join(",")}|${places.map((row) => `${row.raw}:${row.resolved}`).join(",")}`}
           projectId={project.id}
           ranks={project.ranks}
           places={project.locations}
