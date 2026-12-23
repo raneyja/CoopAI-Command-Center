@@ -51,15 +51,8 @@ export function matchDoxelPlace(floor: string, room: string, locations: Location
 
 export function missingDoxelPlaces(draft: ImportDraft, project: Project): MissingPlace[] {
   const pairs = doxelPairs(draft).filter((pair) => pair.room);
-  const floorsByRoom = new Map<string, Set<string>>();
-  for (const pair of pairs) {
-    const floors = floorsByRoom.get(pair.room) ?? new Set<string>();
-    floors.add(pair.floor);
-    floorsByRoom.set(pair.room, floors);
-  }
   const missing: MissingPlace[] = [];
   for (const pair of pairs) {
-    if ((floorsByRoom.get(pair.room)?.size ?? 0) !== 1) continue;
     const floors = project.locations.filter((place) => place.name.trim() === pair.floor);
     if (floors.length !== 1 || !floors[0]) continue;
     const host = floors[0];

@@ -88,7 +88,7 @@ test("a Doxel row matches the room under its floor, and a floor with no room mat
   assert.equal(review.records.find((record) => record.floorRaw === "Floor 2" && record.zoneRaw === "All")?.placeId, "f2");
 });
 
-test("Add missing places keeps a room that sits on one floor, and leaves a room on two floors unmatched", async () => {
+test("Add missing places keeps the floor on the row, including a room name that sits on two floors", async () => {
   const store = await import("../lib/store");
   const created = await store.createProjectRecord("production", {
     name: "Doxel places",
@@ -107,23 +107,38 @@ test("Add missing places keeps a room that sits on one floor, and leaves a room 
   const missing = missingDoxelPlaces(file, before);
   assert.deepEqual(
     missing.map((item) => `${item.room} under ${item.floor}`),
-    ["LVL 1SE STORAGE under Floor 1"],
+    ["LVL 1SE STORAGE under Floor 1", "LVL 2 SE MECH RM under Floor 1", "LVL 2 SE MECH RM under Floor 2"],
   );
   assert.equal((await store.addMissingDoxelPlaces("production", ada, created.id)).ok, true);
   const after = await store.projectFor("production", created.id, ada);
   assert.ok(after?.draft);
-  const added = after.locations.find((place) => place.name === "LVL 1SE STORAGE");
-  assert.equal(added?.name, "LVL 1SE STORAGE");
-  assert.equal(after.locations.some((place) => place.name === "LVL 2 SE MECH RM"), false);
+  const storage = after.locations.find((place) => place.name === "LVL 1SE STORAGE");
+  const floor1 = after.locations.find((place) => place.name === "Floor 1");
+  const floor2 = after.locations.find((place) => place.name === "Floor 2");
+  const roomOnFloor1 = after.locations.find((place) => place.name === "LVL 2 SE MECH RM" && place.parentId === floor1?.id);
+  const roomOnFloor2 = after.locations.find((place) => place.name === "LVL 2 SE MECH RM" && place.parentId === floor2?.id);
+  assert.equal(storage?.name, "LVL 1SE STORAGE");
+  assert.ok(roomOnFloor1);
+  assert.ok(roomOnFloor2);
+  assert.notEqual(roomOnFloor1.id, roomOnFloor2.id);
   const places = valueRows(after.draft, after, null, "places");
-  assert.equal(places.find((row) => row.raw === "Floor 1 · LVL 1SE STORAGE")?.resolved, added?.id);
-  assert.equal(places.find((row) => row.raw === "Floor 2 · LVL 2 SE MECH RM")?.needs, true);
-  assert.equal(places.find((row) => row.raw === "Floor 1 · LVL 2 SE MECH RM")?.needs, true);
+  assert.equal(places.find((row) => row.raw === "Floor 1 · LVL 1SE STORAGE")?.resolved, storage?.id);
+  assert.equal(places.find((row) => row.raw === "Floor 1 · LVL 2 SE MECH RM")?.resolved, roomOnFloor1.id);
+  assert.equal(places.find((row) => row.raw === "Floor 2 · LVL 2 SE MECH RM")?.resolved, roomOnFloor2.id);
   assert.equal((await store.acceptImport("production", ada, created.id, { oneTrade: true })).ok, true);
   assert.equal((await store.beginImport("production", ada, created.id, draft(rows))).ok, true);
   const again = await store.projectFor("production", created.id, ada);
   const saved = again?.datasets.find((dataset) => dataset.name === "Doxel progress") ?? null;
   assert.ok(again?.draft);
   const next = valueRows(again.draft, again, saved, "places");
-  assert.equal(next.find((row) => row.raw === "Floor 1 · LVL 1SE STORAGE")?.resolved, added?.id);
+  assert.equal(next.find((row) => row.raw === "Floor 1 · LVL 1SE STORAGE")?.resolved, storage?.id);
+  assert.equal(next.find((row) => row.raw === "Floor 2 · LVL 2 SE MECH RM")?.resolved, roomOnFloor2.id);
+});
+
+test("a pair stays unmatched when its floor is not on the project", () => {
+  const locations = [{ id: "f1", name: "Floor 1", rank: "Level" as const, parentId: null }];
+  const file = draft([["06 Dec 2026", "Electrical", "Conduit", "Underground", "EXT NE", "4", "10", "LF", "0.4", "1", "-1"]]);
+  const places = valueRows(file, project(locations), null, "places");
+  assert.equal(places.find((row) => row.raw === "Underground · EXT NE")?.needs, true);
+  assert.deepEqual(missingDoxelPlaces(file, project(locations)), []);
 });
