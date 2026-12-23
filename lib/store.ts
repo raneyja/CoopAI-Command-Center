@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import path from "node:path";
 import type { Answer } from "./answer";
 import { sql, transaction } from "./db";
+import { doxelPlaceKey, missingDoxelPlaces } from "./doxel-places";
 import { addPlace, cleanName, cleanProjectName, listPieces, removePlace, renamePlace } from "./locations";
 import {
   columnGate,
@@ -529,6 +530,29 @@ export async function saveValues(
     project.draft.trades = savedChoices(trades, input.trades).filter((choice) => tradeNames.has(choice.to));
     project.draft.companies = savedChoices(companies, input.companies).filter((choice) => companyNames.has(choice.to));
     project.draft.valuesConfirmed = true;
+    return { ok: true };
+  });
+}
+
+export async function addMissingDoxelPlaces(stage: DataStage, person: Person, projectId: string): Promise<Ok | Fail> {
+  return update(stage, (store) => {
+    const project = store.projects.find((item) => item.id === projectId);
+    if (!project?.draft) return { ok: false, code: "missing-import" };
+    const gate = requireImporter(project, person);
+    if (!gate.ok) return gate;
+    if (project.draft.preset !== "doxel-progress") return { ok: false, code: "missing-import" };
+    const missing = missingDoxelPlaces(project.draft, project);
+    for (const item of missing) {
+      const name = item.room.trim();
+      if (!name || name.length > 80 || project.locations.length >= 400) continue;
+      if (project.locations.some((place) => place.parentId === item.floorId && place.name.trim() === name)) continue;
+      const id = crypto.randomUUID();
+      project.locations.push({ id, name, rank: item.rank, parentId: item.floorId });
+      const raw = doxelPlaceKey(item.floor, item.room);
+      const at = project.draft.places.findIndex((choice) => choice.raw === raw);
+      if (at < 0) project.draft.places.push({ raw, to: id });
+      else project.draft.places[at] = { raw, to: id };
+    }
     return { ok: true };
   });
 }

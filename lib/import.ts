@@ -1,3 +1,4 @@
+import { doxelPairs, doxelPlaceKey, matchDoxelPlace } from "./doxel-places";
 import { cleanName, fillPlace, matchCompany } from "./locations";
 import { presetMeaning, presetUse } from "./presets";
 import type {
@@ -163,7 +164,7 @@ export function placeOptions(project: Project): PlaceOption[] {
     .sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: "base" }));
 }
 
-export type ValueRow = { raw: string; count: number; resolved: string; needs: boolean };
+export type ValueRow = { raw: string; label?: string; count: number; resolved: string; needs: boolean };
 
 export function valueRows(
   draft: ImportDraft,
@@ -172,23 +173,27 @@ export function valueRows(
   kind: "places" | "statuses" | "trades" | "companies",
 ): ValueRow[] {
   const counts = new Map<string, number>();
-  const indexes =
-    kind === "places" && draft.preset === "doxel-progress"
-      ? draft.columns.flatMap((column, at) => (column.use === "floor" || column.use === "zone" ? [at] : []))
-      : [draft.columns.findIndex((column) => column.use === (kind === "places" ? "location" : kind === "statuses" ? "status" : kind === "trades" ? "trade" : "company"))].filter((at) => at >= 0);
-  for (const index of indexes) {
-    for (const row of draft.rows) {
-      const raw = (row[index] ?? "").trim();
-      if (!raw) continue;
-      if (draft.preset === "doxel-progress" && kind === "places" && rollupName(raw)) continue;
-      if (draft.preset === "doxel-progress" && kind === "trades" && raw.toLowerCase() === "overall") continue;
-      counts.set(raw, (counts.get(raw) ?? 0) + 1);
+  const labels = new Map<string, string>();
+  if (kind === "places" && draft.preset === "doxel-progress") {
+    for (const pair of doxelPairs(draft)) {
+      counts.set(pair.raw, pair.count);
+      labels.set(pair.raw, pair.label);
+    }
+  } else {
+    const index = draft.columns.findIndex((column) => column.use === (kind === "places" ? "location" : kind === "statuses" ? "status" : kind === "trades" ? "trade" : "company"));
+    if (index >= 0) {
+      for (const row of draft.rows) {
+        const raw = (row[index] ?? "").trim();
+        if (!raw) continue;
+        if (draft.preset === "doxel-progress" && kind === "trades" && raw.toLowerCase() === "overall") continue;
+        counts.set(raw, (counts.get(raw) ?? 0) + 1);
+      }
     }
   }
   const options = placeOptions(project);
   const rows = [...counts.entries()].map(([raw, count]) => {
     const resolved = resolveOne(draft, saved, kind, raw, project, options);
-    return { raw, count, resolved, needs: resolved === "" };
+    return { raw, label: labels.get(raw), count, resolved, needs: resolved === "" };
   });
   rows.sort((a, b) => Number(b.needs) - Number(a.needs) || b.count - a.count || a.raw.localeCompare(b.raw));
   return rows;
@@ -450,6 +455,10 @@ function resolveOne(
   const kept = saved?.[kind].find((choice) => choice.raw === raw)?.to;
   if (kept) return kept;
   if (kind === "statuses") return presetMeaning(draft.preset || "", raw) || exactMeaning(raw) || "";
+  if (kind === "places" && draft.preset === "doxel-progress") {
+    const pair = doxelPairs(draft).find((item) => item.raw === raw);
+    return pair ? matchDoxelPlace(pair.floor, pair.room, project.locations) : "";
+  }
   if (kind === "places") return fillPlace(raw, project.locations).placeId;
   if (kind === "trades") return matchList(raw, project.trades) ?? "";
   return matchCompany(raw, project.companies);
@@ -483,10 +492,13 @@ function doxelRecord(
   const reportDate = reportRaw ? parseStoredDate(reportRaw, draft.dateOrder) : null;
   const tradeRaw = rawOf("trade");
   const category = rawOf("category");
-  const floorRaw = rawOf("floor");
-  const zoneRaw = rawOf("zone");
-  const floorId = rollupName(floorRaw) ? null : resolveOne(draft, saved, "places", floorRaw, project, []) || null;
-  const zoneId = rollupName(zoneRaw) ? null : resolveOne(draft, saved, "places", zoneRaw, project, []) || null;
+  const floorRaw = doxelCell(row, index.get("floor"));
+  const zoneRaw = doxelCell(row, index.get("zone"));
+  const placeKey = rollupName(floorRaw) ? "" : doxelPlaceKey(floorRaw, zoneRaw);
+  const placeId = placeKey ? resolveOne(draft, saved, "places", placeKey, project, []) || null : null;
+  const floorKey = rollupName(floorRaw) ? "" : doxelPlaceKey(floorRaw, "");
+  const floorId = floorKey ? resolveOne(draft, saved, "places", floorKey, project, []) || null : null;
+  const zoneId = rollupName(zoneRaw) || rollupName(floorRaw) ? null : placeId;
   const trade = tradeRaw.toLowerCase() === "overall" ? "Overall" : tradeRaw ? resolveOne(draft, saved, "trades", tradeRaw, project, []) || null : null;
   const installed = numberOf(rawOf("installed"));
   const total = numberOf(rawOf("total"));
@@ -497,14 +509,14 @@ function doxelRecord(
   draft.headers.forEach((header, at) => {
     original[header] = row[at] ?? "";
   });
-  const placeRaw = !rollupName(zoneRaw) ? zoneRaw : !rollupName(floorRaw) ? floorRaw : "";
+  const placeRaw = placeKey;
   return {
     key: [reportDate ?? reportRaw, tradeRaw, category, floorRaw, zoneRaw].join("|"),
     title: [tradeRaw, category, floorRaw, zoneRaw].filter(Boolean).join(" · "),
     statusRaw: "",
     meaning: "unknown",
     locationRaw: placeRaw,
-    placeId: zoneId || floorId,
+    placeId,
     tradeRaw,
     trade,
     companyRaw: "",
@@ -542,6 +554,11 @@ function numberOf(raw: string) {
 function cell(row: string[] | undefined, index: number | undefined) {
   if (!row || index === undefined) return "";
   return (row[index] ?? "").replace(/\s+/g, " ").trim();
+}
+
+function doxelCell(row: string[] | undefined, index: number | undefined) {
+  if (!row || index === undefined) return "";
+  return (row[index] ?? "").trim();
 }
 
 function guessFor(header: string, preset: PresetId): ColumnPick | null {

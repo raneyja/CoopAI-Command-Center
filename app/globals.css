@@ -477,6 +477,8 @@ fieldset.entry legend { font-size: 13px; color: var(--muted); }
 .place-menus { display: flex; flex-wrap: wrap; gap: 8px; }
 .place-menus select { width: auto; min-width: 160px; }
 .value-block { margin-top: 8px; }
+.missing-places { margin: 8px 0 0; padding-left: 18px; }
+.missing-places li { margin: 4px 0; }
 .value-block h2 { font-size: 16px; margin: 18px 0 8px; }
 
 @media (max-width: 800px) {

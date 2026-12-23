@@ -16,6 +16,7 @@ import {
   removeDataset,
   saveColumns,
   saveImportSetup,
+  addMissingDoxelPlaces,
   saveMatchRecord,
   saveValues,
 } from "@/lib/store";
@@ -116,6 +117,16 @@ export async function saveColumnMap(formData: FormData) {
   if (!result.ok) redirect(`${back}?${failQuery(result)}`);
   await rememberImportStep(viewer.stage, viewer, id, "values");
   redirect(`/projects/${id}/sources/import/values`);
+}
+
+export async function addMissingPlaces(formData: FormData) {
+  const id = String(formData.get("projectId") ?? "");
+  const back = `/projects/${id}/sources/import/values`;
+  const viewer = await requireViewer(back);
+  const result = await addMissingDoxelPlaces(viewer.stage, viewer, id);
+  revalidatePath(back);
+  if (!result.ok) redirect(`${back}?${failQuery(result)}`);
+  redirect(back);
 }
 
 export async function saveMatch(projectId: string, kind: "places" | "statuses" | "trades" | "companies", raw: string, to: string) {
