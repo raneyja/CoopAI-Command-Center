@@ -57,7 +57,7 @@ export function ValueMatch({
           <table className="sheet">
             <thead>
               <tr>
-                <th>Value in your file</th>
+                <th>{rows.locations.some((row) => row.label) ? "Floor and room" : "Value in your file"}</th>
                 <th>Records</th>
                 <th>Project location</th>
                 <th />
@@ -66,8 +66,8 @@ export function ValueMatch({
             <tbody>
               {rows.locations.map((row) => (
                 <tr key={row.raw}>
-                  <td data-label="Value in your file">
-                    <strong>{row.raw}</strong>
+                  <td data-label={row.label ? "Floor and room" : "Value in your file"}>
+                    <strong>{row.label ?? row.raw}</strong>
                     <input type="hidden" name="placeRaw" value={row.raw} />
                   </td>
                   <td data-label="Records">{row.count}</td>

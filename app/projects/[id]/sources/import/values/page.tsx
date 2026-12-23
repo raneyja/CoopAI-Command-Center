@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { saveValueMap } from "@/app/import-actions";
+import { AddMissingPlaces } from "@/components/AddMissingPlaces";
 import { RememberStep } from "@/components/RememberStep";
 import { ValueMatch } from "@/components/ValueMatch";
+import { missingDoxelPlaces } from "@/lib/doxel-places";
 import { meaningLabel, valueRows } from "@/lib/import";
 import { openProject } from "@/lib/project-page";
 import type { Meaning } from "@/lib/types";
@@ -31,6 +33,7 @@ export default async function ValuesPage({ params }: { params: Promise<{ id: str
       <RememberStep projectId={project.id} step="values" />
       <h1>Match values to this project</h1>
       <p className="step">Step 3 of 3 · Values in your file that this project needs to place</p>
+      {draft.preset === "doxel-progress" ? <AddMissingPlaces projectId={project.id} places={missingDoxelPlaces(draft, project)} /> : null}
       <form action={saveValueMap}>
         <input type="hidden" name="projectId" value={project.id} />
         <ValueMatch
