@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ancestorIds, chooseRank, chosenPlaceId, fillPlace, placesUnder } from "@/lib/locations";
 import type { LocationNode, Rank } from "@/lib/types";
 
@@ -20,6 +20,12 @@ export function PlaceMenus({
   const filled = resolved ? ancestorIds(places, resolved) : fillPlace(raw, places).ids;
   const [chosen, setChosen] = useState<string[]>(() => filled);
   const [picked, setPicked] = useState(Boolean(resolved));
+  const placeKey = places.map((place) => place.id).join(",");
+  useEffect(() => {
+    const next = resolved ? ancestorIds(places, resolved) : fillPlace(raw, places).ids;
+    setChosen(next);
+    setPicked(Boolean(resolved));
+  }, [resolved, raw, placeKey]);
   const menus: { rank: Rank; options: LocationNode[]; value: string }[] = [];
   for (let index = 0; index < ranks.length; index += 1) {
     const parentId = index === 0 ? null : chosen[index - 1] || null;
