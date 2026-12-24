@@ -33,6 +33,7 @@ export function Conversation({
   const [chatId, setChatId] = useState(initialChatId);
   const [pending, setPending] = useState("");
   const [sending, setSending] = useState(false);
+  const [failed, setFailed] = useState("");
   const endRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -42,14 +43,24 @@ export function Conversation({
   async function send(question: string) {
     setSending(true);
     setPending(question);
-    const result = await continueChat({ projectId, chatId, question, prior: chatId ? [] : turns });
-    setPending("");
-    setSending(false);
-    if (!result.ok) return;
-    setTurns((current) => [...current, { question, answer: result.answer }]);
-    setChatId(result.chatId);
-    const path = projectId ? `/projects/${projectId}/assistant?chat=${result.chatId}` : `/?chat=${result.chatId}`;
-    window.history.replaceState(null, "", path);
+    setFailed("");
+    try {
+      const result = await continueChat({ projectId, chatId, question, prior: chatId ? [] : turns });
+      if (!result.ok) {
+        setFailed("The answer did not come back.");
+        setSending(false);
+        return;
+      }
+      setPending("");
+      setSending(false);
+      setTurns((current) => [...current, { question, answer: result.answer }]);
+      setChatId(result.chatId);
+      const path = projectId ? `/projects/${projectId}/assistant?chat=${result.chatId}` : `/?chat=${result.chatId}`;
+      window.history.replaceState(null, "", path);
+    } catch {
+      setFailed("The answer did not come back.");
+      setSending(false);
+    }
   }
 
   const thread = (
@@ -62,6 +73,7 @@ export function Conversation({
       {pending ? (
         <div className="thread convo">
           <p className="bubble">{pending}</p>
+          {failed ? <p className="lead">{failed}</p> : <p className="quiet-line">Looking through the project…</p>}
         </div>
       ) : null}
       {turns.length === 0 && !pending && sourcesLine ? <p className="quiet-line">{sourcesLine}</p> : null}

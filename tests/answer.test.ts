@@ -146,6 +146,7 @@ test("a hand-written plan counts open punch, and a missing part stays beside tha
   for (const word of banned) assert.equal(text.toLowerCase().includes(word), false, word);
   assert.equal(sentenceOk("99 items are open.", [3]), false);
   assert.equal(sentenceOk("A field is missing.", []), false);
+  assert.equal(sentenceOk("No data available for scopes.", []), false);
 });
 
 test("a two-part question keeps a company on the part that names it", async () => {

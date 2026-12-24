@@ -100,6 +100,15 @@ test("Doxel keeps the latest capture and does not add a rollup to a detail row",
   const electrical = answerFromPlans([project], "What is Electrical progress?", []);
   assert.equal(electrical.lead, "Electrical progress is 86.5% installed and 100% planned, 19 days behind.");
   assert.equal(electrical.lead.includes("126.5"), false);
+  assert.equal(electrical.sourceLine, "Doxel progress · Dec 6, 2026");
+
+  const floor = answerFromPlans([project], "What is Electrical progress on Floor 1?", []);
+  assert.equal(floor.lead, "This capture has no single progress total for Floor 1.");
+  assert.equal(floor.sourceLine, "Doxel progress · Dec 6, 2026");
+  assert.deepEqual(floor.gaps, []);
+
+  const conduit = answerFromPlans([project], "What is Electrical Conduit progress on Floor 1?", []);
+  assert.equal(conduit.lead, "Electrical Conduit progress in Floor 1 is 80% installed and 100% planned, 3 days behind.");
 
   const critical = answerFromPlans([project], "What is on the critical path?", []);
   assert.equal(critical.lead, "Critical path is not available.");
