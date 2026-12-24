@@ -33,11 +33,10 @@ export function Composer({
   const [text, setText] = useState("");
   const [image, setImage] = useState("");
   const [open, setOpen] = useState(false);
-  const [menu, setMenu] = useState(false);
+  const [choosingProject, setChoosingProject] = useState(false);
   const [attachId, setAttachId] = useState(projectId);
   const areaRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const imageRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -72,36 +71,31 @@ export function Composer({
     submit();
   }
 
-  function openMenu() {
-    setAttachId(projectId);
-    setMenu(true);
+  function openPicker(nextProjectId = attachId || projectId) {
+    if (!projectId && !nextProjectId) {
+      setChoosingProject(true);
+      return;
+    }
+    setAttachId(nextProjectId);
+    setChoosingProject(false);
+    fileRef.current?.click();
   }
 
-  function closeMenu() {
-    setMenu(false);
-    setAttachId(projectId);
-  }
-
-  async function onProjectFile(file: File | undefined) {
+  async function onPicked(file: File | undefined) {
     if (!file || !attachId) return;
+    if (file.type.startsWith("image/")) {
+      const next = await imageData(file);
+      if (next) setImage(next);
+      return;
+    }
     const data = new FormData();
     data.set("projectId", attachId);
     data.set("file", file);
     data.set("dateOrder", "mdy");
     data.set("preset", "");
     data.set("datasetName", file.name.replace(/\.[^.]+$/, "").slice(0, 80) || "Imported file");
-    closeMenu();
     await uploadFile(data);
   }
-
-  async function onImage(file: File | undefined) {
-    if (!file) return;
-    const next = await imageData(file);
-    closeMenu();
-    if (next) setImage(next);
-  }
-
-  const choosingProject = menu && !projectId && !attachId;
 
   return (
     <div className={fit ? "composer-fit" : "talk-dock"}>
@@ -116,35 +110,19 @@ export function Composer({
               </button>
             </div>
           ) : null}
-          {menu ? (
-            <div className="attach-menu" role="dialog" aria-label="Attach">
-              {choosingProject ? (
-                <>
-                  <p className="attach-title">Which project?</p>
-                  {attachProjects.map((project) => (
-                    <button key={project.id} type="button" onClick={() => setAttachId(project.id)}>
-                      {project.name}
-                    </button>
-                  ))}
-                </>
-              ) : (
-                <>
-                  <button type="button" onClick={() => fileRef.current?.click()}>
-                    Project file
-                  </button>
-                  <button type="button" onClick={() => imageRef.current?.click()}>
-                    Image
-                  </button>
-                </>
-              )}
-              <button type="button" onClick={closeMenu}>
-                Cancel
-              </button>
+          {choosingProject ? (
+            <div className="attach-menu" role="dialog" aria-label="Which project?">
+              <p className="attach-title">Which project?</p>
+              {attachProjects.map((project) => (
+                <button key={project.id} type="button" onClick={() => openPicker(project.id)}>
+                  {project.name}
+                </button>
+              ))}
             </div>
           ) : null}
           <div className="composer-row">
             {canAttach ? (
-              <button className="icon-hit" type="button" aria-label="Attach" aria-expanded={menu} onClick={() => (menu ? closeMenu() : openMenu())}>
+              <button className="icon-hit" type="button" aria-label="Attach" onClick={() => openPicker()}>
                 <PlusIcon />
               </button>
             ) : null}
@@ -176,22 +154,11 @@ export function Composer({
             ref={fileRef}
             className="attach-input"
             type="file"
-            accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            accept="image/*,.csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             onChange={(event) => {
               const file = event.target.files?.[0];
               event.target.value = "";
-              void onProjectFile(file);
-            }}
-          />
-          <input
-            ref={imageRef}
-            className="attach-input"
-            type="file"
-            accept="image/*"
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              event.target.value = "";
-              void onImage(file);
+              void onPicked(file);
             }}
           />
         </form>

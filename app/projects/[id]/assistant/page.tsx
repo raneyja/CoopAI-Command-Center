@@ -28,7 +28,7 @@ export default async function AssistantPage({
     <Conversation
       key={saved.length > 0 ? chatId : question || "new"}
       projectId={project.id}
-      placeholder="Ask about this project"
+      placeholder="Ask anything..."
       canSave={canSave}
       canAttach={canSave}
       dashboards={project.dashboards}

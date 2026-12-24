@@ -55,7 +55,7 @@ export default async function ProjectsPage({
             key={saved.length > 0 ? chatId : question || "new"}
             fit
             projectId=""
-            placeholder="Ask across your projects"
+            placeholder="Ask anything..."
             canSave={canSave}
             canAttach={canSave}
             attachProjects={attachProjects}

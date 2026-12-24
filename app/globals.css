@@ -722,12 +722,19 @@ p.source-line { display: block; cursor: default; }
   font-size: 16px;
   font-weight: 400;
   line-height: 1.5;
+  letter-spacing: normal;
   padding: 8px 4px;
   max-height: calc(1.5em * 6);
   overflow: auto;
 }
 .composer textarea:focus { outline: none; }
-.composer textarea::placeholder { color: #c4c4c0; }
+.composer textarea::placeholder {
+  color: #8d8d89;
+  font-size: 14px;
+  font-weight: 400;
+  letter-spacing: normal;
+  opacity: 1;
+}
 .composer-preview {
   position: relative;
   width: 72px;
@@ -839,6 +846,6 @@ p.source-line { display: block; cursor: default; }
   .talk-greeting { font-size: 24px; }
   .composer { padding: 6px; }
   .composer .composer-word { display: none; }
-  .composer textarea { min-height: 64px; padding: 8px 2px; }
+  .composer textarea { padding: 8px 2px; }
   .save-plain .entry { display: flex; }
 }
