@@ -97,8 +97,13 @@ type PartResult = {
   rank: RankRow[];
 };
 
+export function asksProgress(question: string) {
+  return /\b(progress|how far along|percent complete|ahead or behind|behind schedule)\b/i.test(question);
+}
+
 export function sentenceOk(text: string, allowed: number[]) {
   const lower = text.toLowerCase();
+  if (lower.includes("no data available")) return false;
   if (BANNED.some((word) => lower.includes(word))) return false;
   const numbers = text.match(/\d+/g)?.map((item) => Number(item)) ?? [];
   return numbers.every((number) => allowed.includes(number));
@@ -118,10 +123,6 @@ export function answerFromPlans(projects: Project[], question: string, plans: Pl
   return compose(asked, plans.map((plan, index) => run(projects, keepNamed(asked, plan, plans, spans, index))));
 }
 
-function asksProgress(question: string) {
-  return /\b(progress|how far along|percent complete|ahead or behind|behind schedule)\b/i.test(question);
-}
-
 function progressAnswer(projects: Project[], question: string): Answer | null {
   const rows = projects.flatMap((project) =>
     project.datasets.flatMap((dataset) => {
@@ -137,20 +138,37 @@ function progressAnswer(projects: Project[], question: string): Answer | null {
   const current = rows.filter((row) => (row.record.reportDate || "") === latest);
   const trade = namedTrade(question, current.map((row) => row.record.tradeRaw || row.record.trade || ""));
   const place = namedPlace(question, current.flatMap((row) => [row.record.floorRaw || "", row.record.zoneRaw || ""]));
-  const grain = current.filter((row) => sameGrain(row.record, trade, place));
+  const category = namedCategory(question, current.map((row) => row.record.category || ""));
+  const source = rows[0]?.dataset.name ?? "Doxel progress";
   if (/\btrend\b/i.test(question) && dates.length < 3) {
-    return progressCard(question, "There is no trend yet.", latest, rows[0]?.dataset.name ?? "Doxel progress");
+    return progressCard(question, "There is no trend yet.", latest, source);
   }
+  if (place) {
+    const placed = current.filter((row) => placeRows(row.record, place, trade, category));
+    if (placed.length === 0) {
+      const known = current.some((row) => placeHit(row.record, place));
+      return progressCard(question, known ? placeGap(place) : "That progress is not in the latest capture.", latest, source);
+    }
+    if (placed.length !== 1 || mixedUnits(placed.map((row) => row.record))) {
+      return progressCard(question, placeGap(place), latest, source);
+    }
+    return progressLead(question, placed[0].record, trade, category, place, latest, placed[0].dataset.name);
+  }
+  const grain = current.filter((row) => sameGrain(row.record, trade, ""));
   if (grain.length !== 1) {
-    return progressCard(question, "That progress is not in the latest capture.", latest, rows[0]?.dataset.name ?? "Doxel progress");
+    return progressCard(question, "That progress is not in the latest capture.", latest, source);
   }
-  const record = grain[0].record;
+  return progressLead(question, grain[0].record, trade, "", "", latest, grain[0].dataset.name);
+}
+
+function progressLead(question: string, record: ImportRecord, trade: string, category: string, place: string, latest: string, source: string): Answer {
   const installed = record.total ? (record.installed ?? 0) / record.total : null;
-  if (installed === null) return progressCard(question, "That progress is not in the latest capture.", latest, grain[0].dataset.name);
-  const name = trade || "Overall";
+  if (installed === null) return progressCard(question, "That progress is not in the latest capture.", latest, source);
+  const name = [trade || (place ? "" : "Overall"), category].filter(Boolean).join(" ") || "Overall";
+  const where = place ? ` in ${place}` : "";
   const planned = record.planned;
   const days = record.aheadBehind;
-  let lead = `${name} progress is ${pct(installed)} installed`;
+  let lead = `${name} progress${where} is ${pct(installed)} installed`;
   if (planned === null || planned === undefined) lead += ". The schedule comparison is not available.";
   else {
     lead += ` and ${pct(planned)} planned`;
@@ -159,7 +177,33 @@ function progressAnswer(projects: Project[], question: string): Answer | null {
     else if (days > 0) lead += `, ${days} days ahead.`;
     else lead += ", even with the plan.";
   }
-  return progressCard(question, lead, latest, grain[0].dataset.name);
+  return progressCard(question, lead, latest, source);
+}
+
+function placeGap(place: string) {
+  return `This capture has no single progress total for ${place}.`;
+}
+
+function placeHit(record: ImportRecord, place: string) {
+  const floor = (record.floorRaw || "").trim();
+  const zone = (record.zoneRaw || "").trim();
+  return zone.toLowerCase() === place.toLowerCase() || floor.toLowerCase() === place.toLowerCase();
+}
+
+function placeRows(record: ImportRecord, place: string, trade: string, category: string) {
+  if (!placeHit(record, place)) return false;
+  const zone = (record.zoneRaw || "").trim();
+  const floor = (record.floorRaw || "").trim();
+  if (floor.toLowerCase() === place.toLowerCase() && !rollupPlace(zone) && zone.toLowerCase() !== place.toLowerCase()) return false;
+  const tradeName = (record.tradeRaw || record.trade || "").toLowerCase();
+  if (trade && tradeName !== trade.toLowerCase()) return false;
+  const rowCategory = (record.category || "").trim();
+  if (category) return rowCategory.toLowerCase() === category.toLowerCase();
+  return rowCategory.toLowerCase() === "all";
+}
+
+function mixedUnits(records: ImportRecord[]) {
+  return new Set(records.map((record) => (record.unit || "").trim().toLowerCase()).filter(Boolean)).size > 1;
 }
 
 function sameGrain(record: ImportRecord, trade: string, place: string) {
@@ -188,6 +232,11 @@ function namedTrade(question: string, trades: string[]) {
 function namedPlace(question: string, places: string[]) {
   const text = question.toLowerCase();
   return [...new Set(places.filter((place) => place && !rollupPlace(place)))].sort((a, b) => b.length - a.length).find((place) => text.includes(place.toLowerCase())) ?? "";
+}
+
+function namedCategory(question: string, categories: string[]) {
+  const text = question.toLowerCase();
+  return [...new Set(categories.filter((category) => category && category.toLowerCase() !== "all"))].sort((a, b) => b.length - a.length).find((category) => text.includes(category.toLowerCase())) ?? "";
 }
 
 function pct(value: number) {
@@ -237,6 +286,8 @@ function keepNamed(question: string, plan: Plan, plans: Plan[], spans: { start: 
   if (asked && (next.ask === "count" || next.ask === "list")) next.ask = asked;
   const meaning = askedMeaning(words);
   if (meaning) next.meaning = meaning;
+  if (/\bpunch\b/.test(words)) next.source = "procore-punch";
+  else if (/\brfis?\b/.test(words)) next.source = "procore-rfi";
   return next;
 }
 

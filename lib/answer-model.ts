@@ -1,4 +1,4 @@
-import { answerFromPlans, holdsEarlier, scopeNames, sentenceOk, type Answer, type Plan, type PlanAsk } from "./answer";
+import { answerFromPlans, asksProgress, holdsEarlier, scopeNames, sentenceOk, type Answer, type Plan, type PlanAsk } from "./answer";
 import type { Meaning, Project } from "./types";
 import { PRESET_IDS } from "./types";
 
@@ -8,9 +8,9 @@ A question keeps a place, trade, company, or project when the question names it.
 
 A part that asks how many uses count. A part that asks to see the records uses list. A progress question uses source doxel-progress. A part with no data source here uses missing. A critical-path question has no data here.
 
-When earlier questions are given, plan the new question with those earlier questions. Keep the earlier scope unless the new words change it. A follow-up that only challenges the last answer keeps that answer's scope. When the new question asks how many or asks to see the records, keep a place, trade, company, or project only when that new question names it.`;
+Plan each new question from its own words. Do not keep a place, trade, company, project, or source from an earlier question. A follow-up that only challenges the last answer keeps that answer's scope. When the new question asks how many or asks to see the records, keep a place, trade, company, or project only when that new question names it.`;
 
-export const WRITE_PROMPT = `Write the answer from the tool results only. Return JSON with lead, rest, callout, and gaps. lead is one sentence with the finding. rest is another finding sentence or empty. gaps is one plain sentence for each part that has no data. callout names one record from the results or is empty. Every number must appear in the results. Do not use these words: catalog, lookup, partial, register, field, publication, not established.`;
+export const WRITE_PROMPT = `Write the answer from the tool results only. Return JSON with lead, rest, callout, and gaps. lead is one sentence with the finding. rest is another finding sentence or empty. gaps is one plain sentence for each part that has no data. An empty list in the results is not a gap. callout names one record from the results or is empty. Every number must appear in the results. Do not use these words: catalog, lookup, partial, register, field, publication, not established.`;
 
 export async function answerFor(projects: Project[], question: string, earlier: string[] = []): Promise<Answer> {
   if (!process.env.OPENAI_API_KEY) {
@@ -21,7 +21,12 @@ export async function answerFor(projects: Project[], question: string, earlier: 
     const kept = await answerFor(projects, prior[prior.length - 1], prior.slice(0, -1));
     return { ...kept, question };
   }
-  const planned = await modelPlans(question, notes(projects), prior);
+  const mixed = /\band\b|\bplus\b|\bhow many\b/i.test(question);
+  if (!mixed && asksProgress(question)) {
+    const local = answerFromPlans(projects, question, []);
+    if (local.lead) return local;
+  }
+  const planned = await modelPlans(question, notes(projects));
   if (!planned) {
     return { ...quiet(question), lead: "That question did not come back in a form that can be checked." };
   }
@@ -32,7 +37,7 @@ export async function answerFor(projects: Project[], question: string, earlier: 
   const lead = sentenceOk(drafted.lead, allowed) ? drafted.lead : local.lead;
   const rest = sentenceOk(drafted.rest, allowed) ? drafted.rest : local.rest;
   const callout = sentenceOk(drafted.callout, allowed) ? drafted.callout : local.callout;
-  const gaps = drafted.gaps.filter((gap) => sentenceOk(gap, allowed));
+  const gaps = local.gaps.length ? drafted.gaps.filter((gap) => sentenceOk(gap, allowed)) : [];
   return {
     ...local,
     lead,
