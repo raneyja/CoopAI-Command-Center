@@ -152,8 +152,11 @@ button, input, select { font: inherit; color: inherit; }
 }
 
 .crumb { color: var(--muted); font-size: 13px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.crumb-phone { display: none; }
+.crumb-desk { display: inline; }
 
-.top-meta { margin-left: auto; display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
+.top-meta { margin-left: auto; display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; flex: none; }
+.viewer-name { white-space: nowrap; }
 
 .help summary { cursor: pointer; list-style: none; }
 .help summary::-webkit-details-marker { display: none; }
@@ -499,7 +502,30 @@ fieldset.entry legend { font-size: 13px; color: var(--muted); }
     z-index: 15;
   }
   .content { padding: 20px 16px 48px; }
-  .topbar { padding: 0 12px; }
+  .topbar {
+    padding: env(safe-area-inset-top, 0px) 12px 0;
+    height: calc(56px + env(safe-area-inset-top, 0px));
+    flex-wrap: nowrap;
+  }
+  .crumb { flex: 1; }
+  .crumb-phone { display: inline; }
+  .crumb-desk { display: none; }
+  body:has(.talk) {
+    height: var(--app-height, 100dvh);
+    overflow: hidden;
+  }
+  body:has(.talk) .shell,
+  body:has(.talk) .main {
+    height: var(--app-height, 100dvh);
+    min-height: 0;
+  }
+  body:has(.talk) .sidebar { height: var(--app-height, 100dvh); }
+  .content:has(.talk) {
+    height: calc(var(--app-height, 100dvh) - 56px - env(safe-area-inset-top, 0px));
+    max-height: calc(var(--app-height, 100dvh) - 56px - env(safe-area-inset-top, 0px));
+  }
+  .talk-scroll { padding: 16px 0 12px; }
+  .talk-dock { padding: 0 0 calc(12px + env(safe-area-inset-bottom, 0px)); }
   .home-grid, .settings-grid { grid-template-columns: 1fr; }
   .settings-grid .wide { grid-column: auto; }
   .add-place, .invite-grid, .import-grid { grid-template-columns: 1fr; }
@@ -710,6 +736,5 @@ p.source-line { display: block; cursor: default; }
 
 @media (max-width: 800px) {
   .talk-column { width: calc(100% - 32px); }
-  .composer-word { display: none; }
   .save-plain .entry { display: flex; }
 }

@@ -25,6 +25,23 @@ export function Shell({
     if (box) box.checked = false;
   }, [path]);
 
+  useEffect(() => {
+    const root = document.documentElement;
+    const sync = () => {
+      const height = window.visualViewport?.height ?? window.innerHeight;
+      root.style.setProperty("--app-height", `${Math.round(height)}px`);
+    };
+    sync();
+    window.visualViewport?.addEventListener("resize", sync);
+    window.visualViewport?.addEventListener("scroll", sync);
+    window.addEventListener("resize", sync);
+    return () => {
+      window.visualViewport?.removeEventListener("resize", sync);
+      window.visualViewport?.removeEventListener("scroll", sync);
+      window.removeEventListener("resize", sync);
+    };
+  }, []);
+
   const section = sectionName(path);
   const crumb = project ? crumbFor(project.name, path) : "Projects";
 
@@ -99,13 +116,22 @@ export function Shell({
             <span />
             <span />
           </label>
-          <div className="crumb">{crumb}</div>
+          <div className="crumb">
+            {project ? (
+              <>
+                <span className="crumb-phone">{project.name}</span>
+                <span className="crumb-desk">{crumb}</span>
+              </>
+            ) : (
+              crumb
+            )}
+          </div>
           <div className="top-meta">
             <details className="help">
               <summary>Help</summary>
               <p>Portfolio lists every project. Open one for its places, questions, and dashboards.</p>
             </details>
-            {viewerName ? <span>{viewerName}</span> : null}
+            {viewerName ? <span className="viewer-name">{viewerName}</span> : null}
           </div>
         </header>
         <div className="content">{children}</div>
