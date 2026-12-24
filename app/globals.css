@@ -198,6 +198,33 @@ h1 { margin: 0; font-size: 28px; font-weight: 650; letter-spacing: -0.03em; }
   align-items: start;
 }
 
+.project-home { margin-top: 8px; }
+.projects-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 4px;
+  flex-wrap: wrap;
+}
+.projects-head .new-project { flex: 1 0 100%; }
+.projects-head h2 { margin: 0; font-size: 16px; font-weight: 650; }
+.project-list { list-style: none; margin: 0; padding: 0; }
+.project-row {
+  display: block;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+  text-decoration: none;
+}
+.project-row strong { display: block; font-weight: 650; }
+.project-row span { display: block; margin-top: 2px; color: var(--muted); font-size: 13px; }
+.new-project {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.new-project h2 { margin: 0 0 8px; font-size: 16px; font-weight: 650; }
+
 .settings-grid .wide { grid-column: 1 / -1; }
 
 .card {

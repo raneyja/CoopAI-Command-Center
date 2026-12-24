@@ -1,13 +1,15 @@
-import { createProject } from "@/app/actions";
 import { Conversation } from "@/components/Conversation";
+import { NewProjectForm } from "@/components/NewProjectForm";
 import { answerFor } from "@/lib/answer-model";
 import { first, Notice } from "@/components/Notice";
 import { Shell } from "@/components/Shell";
 import { openingGreeting } from "@/lib/greeting";
+import { longDate } from "@/lib/import";
 import { findMember } from "@/lib/members";
 import { portfolioDashboards, portfolioQuestions, readChat } from "@/lib/store";
 import { visibleProjects } from "@/lib/project-page";
 import { STRUCTURES } from "@/lib/setup";
+import type { Project } from "@/lib/types";
 
 export default async function ProjectsPage({
   searchParams,
@@ -76,74 +78,42 @@ export default async function ProjectsPage({
           ) : null}
         </section>
       ) : null}
-      <div className="home-grid">
-        <section className="card">
+      <section className="project-home">
+        <div className="projects-head">
           <h2>Your projects</h2>
-          {projects.length === 0 ? (
-            <p className="hint">No projects yet.</p>
-          ) : (
-            <table className="sheet">
-              <thead>
-                <tr>
-                  <th>Project</th>
-                  <th>Sources</th>
-                  <th>Last refresh</th>
-                </tr>
-              </thead>
-              <tbody>
-                {projects.map((project) => (
-                  <tr key={project.id}>
-                    <td data-label="Project">
-                      <a href={`/projects/${project.id}/assistant`}>{project.name}</a>
-                    </td>
-                    <td data-label="Sources">0</td>
-                    <td data-label="Last refresh">—</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </section>
-        {viewer ? (
-          <section className="card">
-            <h2>New project</h2>
-            <form action={createProject}>
-              <label className="entry">
-                <span>Project name</span>
-                <input name="name" required maxLength={80} autoComplete="off" />
-              </label>
-              <label className="entry">
-                <span>Location structure</span>
-                <select name="structure" defaultValue={STRUCTURES[0].id}>
-                  {STRUCTURES.map((structure) => (
-                    <option key={structure.id} value={structure.id}>
-                      {structure.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="entry">
-                <span>Start from</span>
-                <select name="copyFrom" defaultValue="">
-                  <option value="">Blank</option>
-                  {donors.map((project) => (
-                    <option key={project.id} value={project.id}>
-                      Copy trades and companies from {project.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <p className="hint">Add places once the project is created.</p>
-              <div className="form-actions">
-                <button className="ghost" type="reset">
-                  Cancel
-                </button>
-                <button className="primary">Create project</button>
-              </div>
-            </form>
-          </section>
-        ) : null}
-      </div>
+          {viewer ? (
+            <NewProjectForm
+              structures={STRUCTURES.map((structure) => ({ id: structure.id, label: structure.label }))}
+              donors={donors.map((project) => ({ id: project.id, name: project.name }))}
+            />
+          ) : null}
+        </div>
+        {projects.length === 0 ? (
+          <p className="hint">No projects yet.</p>
+        ) : (
+          <ul className="project-list">
+            {projects.map((project) => (
+              <li key={project.id}>
+                <a className="project-row" href={`/projects/${project.id}/assistant`}>
+                  <strong>{project.name}</strong>
+                  <span>{projectLine(project)}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
     </Shell>
   );
+}
+
+function projectLine(project: Project) {
+  const sources = project.datasets.length;
+  const sourceText = sources === 1 ? "1 source" : `${sources} sources`;
+  const dates = project.datasets
+    .map((dataset) => dataset.versions.find((version) => version.current)?.exportDate ?? "")
+    .filter(Boolean)
+    .sort();
+  const latest = dates.at(-1);
+  return latest ? `${sourceText} · ${longDate(latest)}` : `${sourceText} · No files yet`;
 }
