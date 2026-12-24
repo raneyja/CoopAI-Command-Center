@@ -3,6 +3,7 @@ import { Conversation } from "@/components/Conversation";
 import { answerFor } from "@/lib/answer-model";
 import { first, Notice } from "@/components/Notice";
 import { Shell } from "@/components/Shell";
+import { openingGreeting } from "@/lib/greeting";
 import { findMember } from "@/lib/members";
 import { portfolioDashboards, portfolioQuestions, readChat } from "@/lib/store";
 import { visibleProjects } from "@/lib/project-page";
@@ -22,12 +23,13 @@ export default async function ProjectsPage({
   const turns = saved.length > 0 ? saved : viewer && question ? [{ question, answer: await answerFor(projects, question) }] : [];
   const recent = viewer ? (await portfolioQuestions(viewer.stage)).slice(0, 6) : [];
   const boards = viewer ? (await portfolioDashboards(viewer.stage)) : [];
-  const canSave = viewer
-    ? projects.some((project) => {
+  const attachProjects = viewer
+    ? projects.flatMap((project) => {
         const member = findMember(project.members, viewer);
-        return member && member.role !== "viewer";
+        return member && member.role !== "viewer" ? [{ id: project.id, name: project.name }] : [];
       })
-    : false;
+    : [];
+  const canSave = attachProjects.length > 0;
   const donors = projects.filter((project) => project.trades.length > 0 || project.companies.length > 0);
   const count =
     projects.length === 0 ? "No projects yet" : projects.length === 1 ? "1 project" : `${projects.length} projects`;
@@ -50,15 +52,18 @@ export default async function ProjectsPage({
         <section className="card ask-card">
           <h2>Ask across these projects</h2>
           <Conversation
+            key={saved.length > 0 ? chatId : question || "new"}
             fit
             projectId=""
-            placeholder="Ask across your projects"
-            clearHref="/"
+            placeholder="Ask anything..."
             canSave={canSave}
+            canAttach={canSave}
+            attachProjects={attachProjects}
             dashboards={boards}
             turns={turns}
             chatId={saved.length > 0 ? chatId : ""}
             base="/"
+            greeting={openingGreeting()}
           />
           {recent.length > 0 ? (
             <p className="hint">

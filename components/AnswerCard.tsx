@@ -4,11 +4,12 @@ import { useState } from "react";
 import Link from "next/link";
 import type { Answer, ListRow, RankRow } from "@/lib/answer";
 
-export function AnswerCard({ answer, base, bare = false, conversation = false }: { answer: Answer; base: string; bare?: boolean; conversation?: boolean }) {
+export function AnswerCard({ answer, base, bare = false, conversation = false, image = "" }: { answer: Answer; base: string; bare?: boolean; conversation?: boolean; image?: string }) {
   const date = answer.asOf ? (answer.asOf.startsWith("Each") ? answer.asOf : `As of ${answer.asOf}`) : "";
   return (
     <div className={conversation ? "thread convo" : "thread"}>
-      {bare ? null : <p className="bubble">{answer.question}</p>}
+      {bare ? null : answer.question ? <p className="bubble">{answer.question}</p> : null}
+      {image ? <img className="chat-image" src={image} alt="Attached image" /> : null}
       <div className="answer-body">
         {conversation && answer.sourceLine ? <SourceLine line={answer.sourceLine} rows={answer.evidence} /> : null}
         {answer.lead ? <p className="lead">{conversation ? <Finding text={answer.lead} /> : answer.lead}</p> : null}

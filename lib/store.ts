@@ -32,7 +32,7 @@ import type {
   Rank,
 } from "./types";
 
-type StoredTurn = { question: string; answer: Answer };
+type StoredTurn = { question: string; answer: Answer; image?: string };
 type StoredChat = { id: string; projectId: string; owner: string; turns: StoredTurn[] };
 type StoreFile = { projects: Project[]; questions?: string[]; dashboards?: Dashboard[]; chats?: StoredChat[] };
 
@@ -75,19 +75,19 @@ export async function readChat(stage: DataStage, person: Person, chatId: string)
 export async function writeTurn(
   stage: DataStage,
   person: Person,
-  input: { chatId: string; projectId: string; question: string; answer: Answer; prior: StoredTurn[] },
+  input: { chatId: string; projectId: string; question: string; answer: Answer; image?: string; prior: StoredTurn[] },
 ): Promise<string> {
   let id = "";
   await update(stage, (store) => {
     if (!store.chats) store.chats = [];
     const owned = store.chats.find((chat) => chat.id === input.chatId && chat.owner === person.sub && chat.projectId === input.projectId);
     if (owned) {
-      owned.turns = [...owned.turns, { question: input.question, answer: input.answer }].slice(-40);
+      owned.turns = [...owned.turns, { question: input.question, answer: input.answer, image: input.image }].slice(-40);
       id = owned.id;
       return { ok: true };
     }
     id = crypto.randomUUID();
-    const turns = [...input.prior, { question: input.question, answer: input.answer }].filter((turn) => turn.question).slice(-40);
+    const turns = [...input.prior, { question: input.question, answer: input.answer, image: input.image }].filter((turn) => turn.question || turn.image).slice(-40);
     store.chats = [{ id, projectId: input.projectId, owner: person.sub, turns }, ...store.chats].slice(0, 30);
     return { ok: true };
   });

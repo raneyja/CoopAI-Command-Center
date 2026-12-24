@@ -9,51 +9,58 @@ import type { Dashboard } from "@/lib/types";
 export function Conversation({
   projectId,
   placeholder,
-  clearHref,
   canSave,
+  canAttach,
+  attachProjects = [],
   dashboards,
   turns: initialTurns,
   chatId: initialChatId,
   base,
+  greeting,
   fit = false,
-  sourcesLine = "",
 }: {
   projectId: string;
   placeholder: string;
-  clearHref: string;
   canSave: boolean;
+  canAttach: boolean;
+  attachProjects?: { id: string; name: string }[];
   dashboards: Dashboard[];
   turns: Turn[];
   chatId: string;
   base: string;
+  greeting: string;
   fit?: boolean;
-  sourcesLine?: string;
 }) {
   const [turns, setTurns] = useState(initialTurns);
   const [chatId, setChatId] = useState(initialChatId);
   const [pending, setPending] = useState("");
+  const [pendingImage, setPendingImage] = useState("");
   const [sending, setSending] = useState(false);
   const [failed, setFailed] = useState("");
   const endRef = useRef<HTMLDivElement>(null);
+  const empty = turns.length === 0 && !pending && !pendingImage;
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ block: "end" });
-  }, [turns, pending]);
+    const scroll = endRef.current?.closest(".talk-scroll");
+    if (scroll instanceof HTMLElement) scroll.scrollTop = scroll.scrollHeight;
+  }, [turns, pending, pendingImage]);
 
-  async function send(question: string) {
+  async function send(question: string, image: string) {
     setSending(true);
     setPending(question);
+    setPendingImage(image);
     setFailed("");
     try {
-      const result = await continueChat({ projectId, chatId, question, prior: chatId ? [] : turns });
+      const result = await continueChat({ projectId, chatId, question, image, prior: chatId ? [] : turns });
       if (!result.ok) {
         setFailed("The answer did not come back.");
         setSending(false);
         return;
       }
       setPending("");
+      setPendingImage("");
       setSending(false);
-      setTurns((current) => [...current, { question, answer: result.answer }]);
+      setTurns((current) => [...current, { question, answer: result.answer, image: result.image }]);
       setChatId(result.chatId);
       const path = projectId ? `/projects/${projectId}/assistant?chat=${result.chatId}` : `/?chat=${result.chatId}`;
       window.history.replaceState(null, "", path);
@@ -67,16 +74,16 @@ export function Conversation({
     <>
       {turns.map((turn, index) => (
         <div className="turn" key={`${index}-${turn.question}`}>
-          <AnswerCard answer={turn.answer} base={base} conversation />
+          <AnswerCard answer={turn.answer} base={base} conversation image={turn.image} />
         </div>
       ))}
-      {pending ? (
+      {pending || pendingImage ? (
         <div className="thread convo">
-          <p className="bubble">{pending}</p>
+          {pending ? <p className="bubble">{pending}</p> : null}
+          {pendingImage ? <img className="chat-image" src={pendingImage} alt="Attached image" /> : null}
           {failed ? <p className="lead">{failed}</p> : <p className="quiet-line">Looking through the project…</p>}
         </div>
       ) : null}
-      {turns.length === 0 && !pending && sourcesLine ? <p className="quiet-line">{sourcesLine}</p> : null}
       <div ref={endRef} />
     </>
   );
@@ -85,8 +92,9 @@ export function Conversation({
       fit={fit}
       projectId={projectId}
       placeholder={placeholder}
-      clearHref={clearHref}
       canSave={canSave}
+      canAttach={canAttach}
+      attachProjects={attachProjects}
       question={turns.at(-1)?.question ?? ""}
       dashboards={dashboards}
       sending={sending}
@@ -96,18 +104,27 @@ export function Conversation({
 
   if (fit) {
     return (
-      <div className="talk-fit">
-        {thread}
+      <div className={empty ? "talk-fit talk-empty" : "talk-fit"}>
+        {empty ? <p className="talk-greeting">{greeting}</p> : thread}
         {box}
       </div>
     );
   }
   return (
-    <div className="talk">
-      <div className="talk-scroll">
-        <div className="talk-column">{thread}</div>
-      </div>
-      {box}
+    <div className={empty ? "talk talk-empty" : "talk"}>
+      {empty ? (
+        <div className="talk-empty-center">
+          <p className="talk-greeting">{greeting}</p>
+          {box}
+        </div>
+      ) : (
+        <>
+          <div className="talk-scroll">
+            <div className="talk-column">{thread}</div>
+          </div>
+          {box}
+        </>
+      )}
     </div>
   );
 }
