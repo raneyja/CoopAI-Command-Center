@@ -1,7 +1,7 @@
 import { Conversation } from "@/components/Conversation";
 import { first } from "@/components/Notice";
 import { answerFor } from "@/lib/answer-model";
-import { longDate } from "@/lib/import";
+import { openingGreeting } from "@/lib/greeting";
 import { openProject } from "@/lib/project-page";
 import { readChat } from "@/lib/store";
 
@@ -22,23 +22,20 @@ export default async function AssistantPage({
   const savedChat = await readChat(opened.viewer.stage, opened.viewer, chatId);
   const saved = savedChat && savedChat.projectId === project.id ? savedChat.turns : [];
   const turns = saved.length > 0 ? saved : question ? [{ question, answer: await answerFor([project], question) }] : [];
-  const sources = project.datasets.flatMap((dataset) => {
-    const current = dataset.versions.find((version) => version.current);
-    return current ? [`${dataset.name} · ${longDate(current.exportDate)}`] : [];
-  });
   const canSave = role === "admin" || role === "member";
 
   return (
     <Conversation
+      key={saved.length > 0 ? chatId : question || "new"}
       projectId={project.id}
       placeholder="Ask about this project"
-      clearHref={`/projects/${project.id}/assistant`}
       canSave={canSave}
+      canAttach={canSave}
       dashboards={project.dashboards}
       turns={turns}
       chatId={saved.length > 0 ? chatId : ""}
       base={`/projects/${project.id}/assistant`}
-      sourcesLine={sources.length > 0 ? sources.join(" · ") : "Import a file to ask about it."}
+      greeting={openingGreeting()}
     />
   );
 }

@@ -28,8 +28,13 @@ export function Shell({
   useEffect(() => {
     const root = document.documentElement;
     const sync = () => {
-      const height = window.visualViewport?.height ?? window.innerHeight;
+      const view = window.visualViewport;
+      const height = view?.height ?? window.innerHeight;
+      const offset = view?.offsetTop ?? 0;
       root.style.setProperty("--app-height", `${Math.round(height)}px`);
+      root.style.setProperty("--app-offset", `${Math.round(offset)}px`);
+      const keyboard = window.innerHeight - height > 80 || offset > 40;
+      root.classList.toggle("keyboard-open", keyboard);
     };
     sync();
     window.visualViewport?.addEventListener("resize", sync);
@@ -39,6 +44,7 @@ export function Shell({
       window.visualViewport?.removeEventListener("resize", sync);
       window.visualViewport?.removeEventListener("scroll", sync);
       window.removeEventListener("resize", sync);
+      root.classList.remove("keyboard-open");
     };
   }, []);
 
@@ -56,6 +62,11 @@ export function Shell({
             Portfolio
           </Link>
           {project ? null : (
+            <a className="nav-link" href="/">
+              New chat
+            </a>
+          )}
+          {project ? null : (
             <Link className={path.startsWith("/dashboards") ? "nav-link active" : "nav-link"} href="/dashboards">
               Dashboards
             </Link>
@@ -69,6 +80,9 @@ export function Shell({
               <Link className={linkClass(section, "Assistant")} href={`/projects/${project.id}/assistant`}>
                 Assistant
               </Link>
+              <a className="nav-link" href={`/projects/${project.id}/assistant`}>
+                New chat
+              </a>
               <Link className={linkClass(section, "Dashboards")} href={`/projects/${project.id}/dashboards`}>
                 Dashboards
               </Link>
