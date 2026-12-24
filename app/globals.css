@@ -624,6 +624,13 @@ fieldset.entry legend { font-size: 13px; color: var(--muted); }
 .save-chart { margin-top: 16px; }
 .chart-tile h2 { margin-top: 0; }
 
+.talk-stage,
+.talk-stage-chat {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
 .talk { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .talk-scroll { flex: 1; min-height: 0; overflow: auto; padding: 28px 0 24px; }
 .talk-column { width: min(720px, calc(100% - 64px)); margin: 0 auto; }

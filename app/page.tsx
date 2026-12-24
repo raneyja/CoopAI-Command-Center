@@ -1,5 +1,5 @@
-import { Conversation } from "@/components/Conversation";
 import { NewProjectForm } from "@/components/NewProjectForm";
+import { PortfolioStage } from "@/components/PortfolioStage";
 import { answerFor } from "@/lib/answer-model";
 import { first, Notice } from "@/components/Notice";
 import { Shell } from "@/components/Shell";
@@ -41,68 +41,95 @@ export default async function ProjectsPage({
       viewerName={viewer?.name ?? ""}
       projects={projects.map((project) => ({ id: project.id, name: project.name }))}
     >
-      <Notice
-        n={first(query.n)}
-        name={first(query.name)}
-        child={first(query.child)}
-        parent={first(query.parent)}
-        structure={first(query.structure)}
-      />
-      <h1>Projects</h1>
-      <p className="sub">{viewer ? count : "Sign in to see projects."}</p>
       {viewer ? (
-        <section className="card ask-card">
-          <h2>Ask across these projects</h2>
-          <Conversation
-            key={saved.length > 0 ? chatId : question || "new"}
-            fit
-            projectId=""
-            placeholder="Ask anything..."
-            canSave={canSave}
-            canAttach={canSave}
-            attachProjects={attachProjects}
-            dashboards={boards}
-            turns={turns}
-            chatId={saved.length > 0 ? chatId : ""}
-            base="/"
-            greeting={openingGreeting()}
-          />
-          {recent.length > 0 ? (
-            <p className="hint">
-              {recent.map((line) => (
-                <a key={line} href={`/?q=${encodeURIComponent(line)}`}>
-                  {line}
-                </a>
-              ))}
-            </p>
-          ) : null}
-        </section>
-      ) : null}
-      <section className="project-home">
-        <div className="projects-head">
-          <h2>Your projects</h2>
-          {viewer ? (
-            <NewProjectForm
-              structures={STRUCTURES.map((structure) => ({ id: structure.id, label: structure.label }))}
-              donors={donors.map((project) => ({ id: project.id, name: project.name }))}
-            />
-          ) : null}
-        </div>
-        {projects.length === 0 ? (
-          <p className="hint">No projects yet.</p>
-        ) : (
-          <ul className="project-list">
-            {projects.map((project) => (
-              <li key={project.id}>
-                <a className="project-row" href={`/projects/${project.id}/assistant`}>
-                  <strong>{project.name}</strong>
-                  <span>{projectLine(project)}</span>
-                </a>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+        <PortfolioStage
+          key={saved.length > 0 ? chatId : question || "new"}
+          started={turns.length > 0}
+          projectId=""
+          placeholder="Ask anything..."
+          canSave={canSave}
+          canAttach={canSave}
+          attachProjects={attachProjects}
+          dashboards={boards}
+          turns={turns}
+          chatId={saved.length > 0 ? chatId : ""}
+          base="/"
+          greeting={openingGreeting()}
+          before={
+            <>
+              <Notice
+                n={first(query.n)}
+                name={first(query.name)}
+                child={first(query.child)}
+                parent={first(query.parent)}
+                structure={first(query.structure)}
+              />
+              <h1>Projects</h1>
+              <p className="sub">{count}</p>
+            </>
+          }
+          recent={
+            recent.length > 0 ? (
+              <p className="hint">
+                {recent.map((line) => (
+                  <a key={line} href={`/?q=${encodeURIComponent(line)}`}>
+                    {line}
+                  </a>
+                ))}
+              </p>
+            ) : null
+          }
+          after={
+            <section className="project-home">
+              <div className="projects-head">
+                <h2>Your projects</h2>
+                <NewProjectForm
+                  structures={STRUCTURES.map((structure) => ({ id: structure.id, label: structure.label }))}
+                  donors={donors.map((project) => ({ id: project.id, name: project.name }))}
+                />
+              </div>
+              {projects.length === 0 ? (
+                <p className="hint">No projects yet.</p>
+              ) : (
+                <ul className="project-list">
+                  {projects.map((project) => (
+                    <li key={project.id}>
+                      <a className="project-row" href={`/projects/${project.id}/assistant`}>
+                        <strong>{project.name}</strong>
+                        <span>{projectLine(project)}</span>
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          }
+        />
+      ) : (
+        <>
+          <h1>Projects</h1>
+          <p className="sub">Sign in to see projects.</p>
+          <section className="project-home">
+            <div className="projects-head">
+              <h2>Your projects</h2>
+            </div>
+            {projects.length === 0 ? (
+              <p className="hint">No projects yet.</p>
+            ) : (
+              <ul className="project-list">
+                {projects.map((project) => (
+                  <li key={project.id}>
+                    <a className="project-row" href={`/projects/${project.id}/assistant`}>
+                      <strong>{project.name}</strong>
+                      <span>{projectLine(project)}</span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </>
+      )}
     </Shell>
   );
 }
