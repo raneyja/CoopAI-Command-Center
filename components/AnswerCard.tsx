@@ -121,6 +121,33 @@ function RecordTable({ rows }: { rows: ListRow[] }) {
 }
 
 function RankTable({ rows, base }: { rows: RankRow[]; base: string }) {
+  const progress = rows.some((row) => row.days !== undefined || row.percent !== undefined);
+  if (progress) {
+    return (
+      <table className="sheet">
+        <thead>
+          <tr>
+            <th> </th>
+            <th>Days</th>
+            <th>Installed</th>
+            <th>As of</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.label}>
+              <td data-label="">
+                <span className="source-dot" style={{ background: row.color }} title={row.source} /> {row.label}
+              </td>
+              <td data-label="Days">{daysLabel(row.days)}</td>
+              <td data-label="Installed">{row.percent === null || row.percent === undefined ? "—" : `${row.percent}%`}</td>
+              <td data-label="As of">{row.asOf}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    );
+  }
   return (
     <table className="sheet">
       <thead>
@@ -149,6 +176,13 @@ function RankTable({ rows, base }: { rows: RankRow[]; base: string }) {
       </tbody>
     </table>
   );
+}
+
+function daysLabel(days: number | null | undefined) {
+  if (days === null || days === undefined) return "—";
+  if (days < 0) return `${Math.abs(days)} behind`;
+  if (days > 0) return `${days} ahead`;
+  return "Even";
 }
 
 function LineChart({ points }: { points: { date: string; count: number }[] }) {
