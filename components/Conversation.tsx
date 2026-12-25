@@ -18,6 +18,7 @@ export function Conversation({
   base,
   greeting,
   fit = false,
+  onStarted,
 }: {
   projectId: string;
   placeholder: string;
@@ -30,6 +31,7 @@ export function Conversation({
   base: string;
   greeting: string;
   fit?: boolean;
+  onStarted?: () => void;
 }) {
   const [turns, setTurns] = useState(initialTurns);
   const [chatId, setChatId] = useState(initialChatId);
@@ -46,6 +48,7 @@ export function Conversation({
   }, [turns, pending, pendingImage]);
 
   async function send(question: string, image: string) {
+    onStarted?.();
     setSending(true);
     setPending(question);
     setPendingImage(image);
@@ -102,10 +105,10 @@ export function Conversation({
     />
   );
 
-  if (fit) {
+  if (fit && empty) {
     return (
-      <div className={empty ? "talk-fit talk-empty" : "talk-fit"}>
-        {empty ? <p className="talk-greeting">{greeting}</p> : thread}
+      <div className="talk-fit talk-empty">
+        <p className="talk-greeting">{greeting}</p>
         {box}
       </div>
     );
