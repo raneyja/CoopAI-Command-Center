@@ -740,7 +740,8 @@ fieldset.entry legend { font-size: 13px; color: var(--muted); }
   color: #ececec;
 }
 .convo .lead { margin: 0; }
-.convo .lead strong { font-family: inherit; font-size: 1em; font-weight: 700; }
+.convo .lead strong,
+.convo .answer-more strong { font-family: inherit; font-size: 1em; font-weight: 700; }
 .convo .answer-more { display: block; margin: 16px 0 0; }
 .quiet-line { margin: 8px 0 0; font-size: 13px; font-weight: 400; line-height: 1.45; color: #9a9a96; }
 .source-block { margin: 0 0 16px; }

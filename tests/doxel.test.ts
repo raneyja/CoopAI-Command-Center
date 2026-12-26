@@ -119,14 +119,14 @@ test("Doxel keeps the latest capture and does not add a rollup to a detail row",
   assert.equal(critical.lead, "Critical path is not available.");
 
   const furthest = answerFromPlans([project], "Which trade is furthest behind?", []);
-  assert.equal(furthest.lead, "Electrical is furthest behind, 19 days behind.");
+  assert.equal(furthest.lead, "Electrical is furthest behind, 19 days behind, with 86.5% installed.");
   assert.equal(furthest.lead.includes("98.5"), false);
   assert.equal(furthest.visual, "rank");
   assert.equal(furthest.rank[0]?.label, "Electrical");
   assert.equal(furthest.sourceLine, "Doxel progress · Dec 6, 2026 · Latest capture");
 
   const byTrade = answerFromPlans([project], "progress by trade", []);
-  assert.equal(byTrade.lead, "Electrical is furthest behind, 19 days behind.");
+  assert.equal(byTrade.lead, "Electrical is furthest behind, 19 days behind, with 86.5% installed.");
   assert.equal(byTrade.rank.map((row) => row.label).includes("Mechanical"), true);
 
   const vs = answerFromPlans([project], "electrical vs mechanical progress", []);
@@ -134,10 +134,10 @@ test("Doxel keeps the latest capture and does not add a rollup to a detail row",
   assert.match(vs.rest, /Mechanical progress is 91.5% installed vs 100% planned, 8 days behind/);
 
   const floorRank = answerFromPlans([project], "Which floor is furthest behind?", []);
-  assert.equal(floorRank.lead, "Floor 2 is furthest behind, 12 days behind.");
+  assert.equal(floorRank.lead, "Floor 2 is furthest behind, 12 days behind, with 80% installed.");
 
   const onFloor = answerFromPlans([project], "Which trade is furthest behind on Floor 2?", []);
-  assert.equal(onFloor.lead, "Electrical is furthest behind, 14 days behind.");
+  assert.equal(onFloor.lead, "Electrical is furthest behind, 14 days behind, with 70% installed.");
 
   const floorOne = answerFromPlans([project], "Which trade is furthest behind on Floor 1?", []);
   assert.equal(floorOne.lead, "This capture has no single progress total for Floor 1.");
@@ -158,8 +158,8 @@ test("Doxel keeps the latest capture and does not add a rollup to a detail row",
   assert.equal(electricalBehind.lead, "Electrical progress is 86.5% installed vs 100% planned, 19 days behind.");
 
   const mixedFinish = answerFromPlans([project], "Which trade is furthest behind, and what is the finish date?", []);
-  assert.equal(mixedFinish.lead, "Electrical is furthest behind, 19 days behind.");
-  assert.equal(mixedFinish.gaps.some((gap) => /finish date/i.test(gap)), true);
+  assert.equal(mixedFinish.lead, "Electrical is furthest behind, 19 days behind, with 86.5% installed.");
+  assert.match([mixedFinish.rest, ...mixedFinish.gaps].join(" "), /finish date/i);
 
   const company = answerFromPlans([project], "Which company is furthest behind?", []);
   assert.equal(company.lead, "That part is not available.");
@@ -194,8 +194,8 @@ test("progress ranking says when Doxel is not loaded, and a portfolio ranks proj
   assert.equal((await store.acceptImport("production", ada, second.id)).ok, true);
   const visible = (await store.listProjects("production", ada)).filter((item) => item.name === "North Job" || item.name === "South Job");
   const ranked = answerFromPlans(visible, "Which project is furthest behind?", []);
-  assert.equal(ranked.lead, "South Job is furthest behind, 11 days behind.");
+  assert.equal(ranked.lead, "South Job is furthest behind, 11 days behind, with 70% installed.");
   assert.equal(ranked.lead.includes("80"), false);
   const portfolioTrade = answerFromPlans(visible, "Which trade is furthest behind?", []);
-  assert.match(portfolioTrade.lead, /Electrical · South Job is furthest behind, 15 days behind/);
+  assert.match(portfolioTrade.lead, /Electrical · South Job is furthest behind, 15 days behind, with 60% installed/);
 });
