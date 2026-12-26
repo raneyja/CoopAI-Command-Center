@@ -9,7 +9,6 @@ export function PortfolioStage({
   started,
   before,
   after,
-  recent,
   projectId,
   placeholder,
   canSave,
@@ -38,7 +37,7 @@ export function PortfolioStage({
 }) {
   const [immersed, setImmersed] = useState(started);
   return (
-    <div className={immersed ? "talk-stage" : "portfolio-home"}>
+    <div className={immersed ? "talk-stage" : "talk talk-empty portfolio-landing"}>
       {immersed ? null : before}
       <section className={immersed ? "talk-stage-chat" : "portfolio-ask"}>
         <Conversation
@@ -55,9 +54,12 @@ export function PortfolioStage({
           greeting={greeting}
           onStarted={() => setImmersed(true)}
         />
-        {immersed ? null : recent}
       </section>
-      {immersed ? null : after}
+      {immersed ? null : (
+        <section className="portfolio-projects">
+          {after}
+        </section>
+      )}
     </div>
   );
 }
