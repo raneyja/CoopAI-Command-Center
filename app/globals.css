@@ -202,12 +202,19 @@ h1 { margin: 0; font-size: 28px; font-weight: 650; letter-spacing: -0.03em; }
 .projects-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 12px;
   margin-bottom: 4px;
   flex-wrap: wrap;
 }
-.projects-head .new-project { flex: 1 0 100%; }
+.projects-head:has(.new-project) {
+  flex-direction: column;
+  align-items: stretch;
+}
+.projects-head .new-project {
+  flex: none;
+  width: min(720px, 100%);
+}
 .projects-head h2 { margin: 0; font-size: 16px; font-weight: 650; }
 .project-list { list-style: none; margin: 0; padding: 0; }
 .project-row {
@@ -529,6 +536,7 @@ fieldset.entry legend { font-size: 13px; color: var(--muted); }
     z-index: 15;
   }
   .content { padding: 20px 16px 48px; }
+  .projects-head { justify-content: space-between; }
   .topbar {
     padding: env(safe-area-inset-top, 0px) 12px 0;
     height: calc(56px + env(safe-area-inset-top, 0px));
@@ -662,6 +670,51 @@ fieldset.entry legend { font-size: 13px; color: var(--muted); }
   justify-content: center;
 }
 .talk-fit.talk-empty .composer-fit { margin-top: 16px; }
+.portfolio-landing.talk-empty {
+  display: grid;
+  grid-template-rows: 1fr auto minmax(0, 1fr);
+  min-height: 0;
+  overflow: hidden;
+  justify-content: stretch;
+  position: relative;
+}
+.portfolio-landing > .notice {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(720px, calc(100% - 64px));
+  z-index: 1;
+}
+.portfolio-ask {
+  grid-row: 2;
+  width: min(720px, calc(100% - 64px));
+  margin: 0 auto;
+}
+.portfolio-ask .talk-fit.talk-empty { min-height: 0; }
+.portfolio-projects {
+  grid-row: 3;
+  width: min(720px, calc(100% - 64px));
+  margin: 40px auto 24px;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 32px;
+}
+.portfolio-projects .project-home { margin-top: 0; }
+.portfolio-projects .projects-head { margin-bottom: 10px; }
+.portfolio-projects .project-row { border-top: none; padding: 12px 0; }
+.portfolio-projects .hint { margin-top: 12px; }
+.portfolio-projects .projects-head .new-project { width: 100%; }
+.portfolio-projects .projects-head > button.primary {
+  min-height: 28px;
+  padding: 3px 10px;
+  border: 1px solid #4a4a48;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+}
 .chat-image {
   display: block;
   max-width: min(280px, 100%);
@@ -877,6 +930,19 @@ p.source-line { display: block; cursor: default; }
 
 @media (max-width: 800px) {
   .talk-column, .talk-empty-center { width: calc(100% - 32px); }
+  .portfolio-ask,
+  .portfolio-projects,
+  .portfolio-landing > .notice {
+    width: calc(100% - 32px);
+  }
+  .portfolio-projects {
+    margin-top: 32px;
+    padding: 0 16px;
+  }
+  .portfolio-projects .projects-head > button.primary {
+    min-height: 32px;
+    padding: 5px 12px;
+  }
   .talk-greeting { font-size: 24px; }
   .composer { padding: 6px; }
   .composer .composer-word { display: none; }

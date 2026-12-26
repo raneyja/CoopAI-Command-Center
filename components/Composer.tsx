@@ -99,7 +99,7 @@ export function Composer({
 
   return (
     <div className={fit ? "composer-fit" : "talk-dock"}>
-      <div className={fit ? undefined : "talk-column"}>
+      <div className="talk-column">
         {open && canSave ? <SaveChart projectId={projectId} question={question} dashboards={dashboards} /> : null}
         <form className="composer" onSubmit={onSubmit}>
           {image ? (

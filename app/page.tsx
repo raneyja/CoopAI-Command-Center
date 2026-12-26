@@ -33,8 +33,6 @@ export default async function ProjectsPage({
     : [];
   const canSave = attachProjects.length > 0;
   const donors = projects.filter((project) => project.trades.length > 0 || project.companies.length > 0);
-  const count =
-    projects.length === 0 ? "No projects yet" : projects.length === 1 ? "1 project" : `${projects.length} projects`;
 
   return (
     <Shell
@@ -56,17 +54,13 @@ export default async function ProjectsPage({
           base="/"
           greeting={openingGreeting()}
           before={
-            <>
-              <Notice
-                n={first(query.n)}
-                name={first(query.name)}
-                child={first(query.child)}
-                parent={first(query.parent)}
-                structure={first(query.structure)}
-              />
-              <h1>Projects</h1>
-              <p className="sub">{count}</p>
-            </>
+            <Notice
+              n={first(query.n)}
+              name={first(query.name)}
+              child={first(query.child)}
+              parent={first(query.parent)}
+              structure={first(query.structure)}
+            />
           }
           recent={
             recent.length > 0 ? (
