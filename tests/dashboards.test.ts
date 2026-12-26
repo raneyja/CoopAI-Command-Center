@@ -50,7 +50,7 @@ test("a saved chart uses the current file, and a viewer cannot save one", async 
   assert.equal((await store.saveChart("production", sam, created.id, board.id, { title: "Open punch", question })).ok, false);
 
   const before = (await store.projectFor("production", created.id, ada));
-  assert.equal(answerFromPlans(before ? [before] : [], question, [openPunch(question)]).lead, "1 punch item is open.");
+  assert.match(answerFromPlans(before ? [before] : [], question, [openPunch(question)]).lead, /^1 punch item is open/);
 
   const second = punch([["1", "Door", "Work Required"], ["3", "Glass", "Initiated"]], "2026-12-15");
   assert.equal((await store.beginImport("production", ada, created.id, second)).ok, true);
@@ -58,7 +58,7 @@ test("a saved chart uses the current file, and a viewer cannot save one", async 
   const after = (await store.projectFor("production", created.id, ada));
   const saved = after?.dashboards[0]?.charts[0];
   assert.equal(saved?.question, question);
-  assert.equal(answerFromPlans(after ? [after] : [], saved?.question ?? "", [openPunch(saved?.question ?? "")]).lead, "2 punch items are open.");
+  assert.match(answerFromPlans(after ? [after] : [], saved?.question ?? "", [openPunch(saved?.question ?? "")]).lead, /^2 punch items are open/);
   assert.equal(after?.dashboards[0]?.charts.length, 1);
 });
 

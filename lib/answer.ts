@@ -127,7 +127,7 @@ export function answerFromPlans(projects: Project[], question: string, plans: Pl
 
 export function isListFollowUp(question: string) {
   const text = folded(question).replace(/[?!.,;:]+$/g, "").trim();
-  return /^(show me it|show me them|show me those|list them|list those|which ones|what are they|show the list|show me the list)$/.test(text);
+  return /^(show|show it|show them|show those|show me|show me it|show me them|show me those|list them|list those|which ones|what are they|show the list|show me the list)$/.test(text);
 }
 
 export function namesNewScope(question: string) {
@@ -159,7 +159,7 @@ export function followUpAnswer(projects: Project[], question: string, last: Answ
 }
 
 function scopeFromAnswer(answer: Answer) {
-  const text = `${answer.sourceLine} ${answer.scopes.join(" ")} ${answer.lead} ${answer.rest}`.toLowerCase();
+  const text = `${answer.sourceLine} ${answer.scopes.join(" ")} ${answer.lead}`.toLowerCase();
   const source: Plan["source"] = text.includes("cxalloy")
     ? "cxalloy-issues"
     : text.includes("acc")
@@ -176,7 +176,7 @@ function scopeFromAnswer(answer: Answer) {
   return {
     source,
     meaning,
-    overdue: /\boverdue\b/.test(text),
+    overdue: answer.scopes.some((scope) => /^overdue\b/i.test(scope)),
     place: extras[0] ?? "",
     trade: extras[1] ?? "",
     company: extras[2] ?? "",
@@ -218,10 +218,11 @@ function withAbsent(answer: Answer, absent: Plan["source"][]) {
   if (sentences.length === 0) return answer;
   const onlyMissing = !answer.lead || /^0\b/.test(answer.lead) || /\bitems are in the current file\b/.test(answer.lead);
   if (onlyMissing && absent.length === namedSources(answer.question).length) {
+    const extra = absent.includes("cxalloy-issues") ? "CxAlloy is not loaded." : "";
     return {
       ...answer,
       lead: sentences[0],
-      rest: sentences.slice(1).join(" "),
+      rest: [sentences.slice(1).join(" "), extra].filter(Boolean).join(" "),
       sourceLine: "",
       visual: "none" as const,
       list: [],
@@ -231,7 +232,12 @@ function withAbsent(answer: Answer, absent: Plan["source"][]) {
       gaps: [],
     };
   }
-  return { ...answer, gaps: [...answer.gaps, ...sentences.filter((sentence) => !answer.gaps.includes(sentence) && sentence !== answer.lead)] };
+  const extra = absent.includes("cxalloy-issues") && answer.lead.includes("CxAlloy") && !answer.rest.includes("not loaded") ? "CxAlloy is not loaded." : "";
+  return {
+    ...answer,
+    rest: [answer.rest, extra].filter(Boolean).join(" "),
+    gaps: [...answer.gaps, ...sentences.filter((sentence) => !answer.gaps.includes(sentence) && sentence !== answer.lead && !answer.rest.includes(sentence))],
+  };
 }
 
 function markAbsent(projects: Project[], plan: Plan): Plan {
@@ -285,17 +291,31 @@ function planForClause(clause: string, given: Plan | undefined): Plan {
 }
 
 function joinAnswers(question: string, parts: Answer[]): Answer {
-  const leads = parts.flatMap((part) => [part.lead, part.rest].filter(Boolean));
-  const gaps = parts.flatMap((part) => part.gaps);
   const ranked = parts.find((part) => part.visual === "rank" || part.rank.length > 0);
   const listed = parts.find((part) => part.visual === "list" || part.list.length > 0);
-  const counted = parts.find((part) => part.evidence.length > 0 && part.visual !== "rank");
-  const list = listed?.list.length ? listed.list : counted?.evidence ?? [];
+  const counted = parts.find((part) => (part.list.length > 0 || part.evidence.length > 0) && part.visual !== "rank");
+  const list = listed?.list.length ? listed.list : counted?.list.length ? counted.list : counted?.evidence ?? [];
   const sourceLine = [...new Set(parts.map((part) => part.sourceLine).filter(Boolean))].join(" · ");
+  const lead = ranked?.lead || parts.map((part) => part.lead).find(Boolean) || parts.flatMap((part) => part.gaps)[0] || "";
+  const restBits: string[] = [];
+  if (ranked?.rest) restBits.push(ranked.rest);
+  for (const part of parts) {
+    if (part === ranked) continue;
+    if (part.lead && part.lead !== lead) restBits.push(part.lead);
+    if (part.rest) restBits.push(part.rest);
+    restBits.push(...part.gaps.filter((gap) => gap !== lead));
+  }
+  if (ranked && counted) {
+    const rankName = ranked.rank[0]?.label;
+    const punchCount = counted.evidence.length || counted.list.length;
+    if (rankName && punchCount) {
+      restBits.push(`Those two pictures sit side by side: ${rankName} is the furthest progress lag, and ${punchCount} punch ${punchCount === 1 ? "item is" : "items are"} still open.`);
+    }
+  }
   return {
     question,
-    lead: leads.join(" ") || gaps[0] || "",
-    rest: "",
+    lead,
+    rest: restBits.join(" "),
     scopes: [...new Set(parts.flatMap((part) => part.scopes))],
     asOf: parts.map((part) => part.asOf).find(Boolean) ?? "",
     sourceLine,
@@ -307,7 +327,7 @@ function joinAnswers(question: string, parts: Answer[]): Answer {
     rank: ranked?.rank ?? [],
     line: [],
     callout: parts.map((part) => part.callout).find(Boolean) ?? "",
-    gaps: leads.length ? gaps : gaps.slice(1),
+    gaps: [],
     followups: [],
   };
 }
@@ -431,6 +451,8 @@ function compose(question: string, results: PartResult[]): Answer {
   for (const result of answered) {
     const sentence = finding(result);
     if (sentence && sentenceOk(sentence, allowed)) leads.push(sentence);
+    const extra = countRest(result);
+    if (extra && sentenceOk(extra, allowed)) rests.push(extra);
     if (result.aside && sentenceOk(result.aside, allowed)) gaps.push(result.aside);
     if (result.plan.ask === "trend" && result.points.length < 3) {
       const note = "There is no trend yet.";
@@ -449,7 +471,9 @@ function compose(question: string, results: PartResult[]): Answer {
   const rows = primary ? listRows(sortFacts(primary.facts, primary.plan)) : [];
   const shown = visual === "list" ? rows : [];
   const rank = visual === "rank" && primary ? (primary.plan.limit ? primary.rank.slice(0, primary.plan.limit) : primary.rank) : [];
-  const callout = calloutFor(answered.flatMap((result) => result.facts));
+  const titles = rows.map((row) => row.title).filter(Boolean);
+  const rawCallout = calloutFor(answered.flatMap((result) => result.facts));
+  const callout = rawCallout && !titles.some((title) => rawCallout.includes(title)) ? rawCallout : "";
   const card: Answer = {
     question,
     lead: leads[0] ?? "",
@@ -504,7 +528,32 @@ function finding(result: PartResult) {
   if (plan.limit && count > plan.limit) {
     return `${plan.limit} of ${count} ${noun(plan.source, count)} ${be(count)} ${state(plan)}${where(plan)}.`;
   }
-  return `${count} ${noun(plan.source, count)} ${be(count)} ${state(plan)}${where(plan)}.`;
+  const asOf = exportPhrase(result);
+  return `${count} ${noun(plan.source, count)} ${be(count)} ${state(plan)}${where(plan)}${asOf}.`;
+}
+
+function exportPhrase(result: PartResult) {
+  const dates = [...new Set(result.files.map((file) => file.asOf).filter(Boolean))];
+  if (dates.length !== 1) return "";
+  const long = longDate(dates[0]);
+  const short = long.replace(/, \d{4}$/, "");
+  return short ? ` as of the ${short} export` : "";
+}
+
+function countRest(result: PartResult) {
+  if (result.plan.ask !== "count" && result.plan.ask !== "list") return "";
+  const facts = result.facts.filter((fact) => fact.title);
+  if (facts.length === 1) {
+    const kind = noun(result.plan.source, 1);
+    return `That ${kind} is ${facts[0].title}.`;
+  }
+  const titles = facts.slice(0, 2).map((fact) => fact.title);
+  if (titles.length === 0) return "";
+  const places = [...new Set(facts.map((fact) => fact.place).filter(Boolean))];
+  const placeBit = places.length === 1 ? ` in ${places[0]}` : "";
+  const overdue = facts.some((fact) => fact.overdueDays !== null);
+  const kind = overdue ? "overdue work" : "work";
+  return `The open list includes ${kind}${placeBit}, including ${titles.join(" and ")}.`;
 }
 
 function scopeLine(result: PartResult) {
@@ -829,6 +878,10 @@ function allowedNumbers(results: PartResult[]) {
     }
     for (const point of result.points) numbers.push(point.count);
     for (const row of result.rank) numbers.push(row.count, row.total, row.overdue);
+    for (const file of result.files) {
+      const dated = longDate(file.asOf).match(/\d+/g)?.map((item) => Number(item)) ?? [];
+      numbers.push(...dated);
+    }
     const asideNumbers = result.aside.match(/\d+/g)?.map((item) => Number(item)) ?? [];
     numbers.push(...asideNumbers);
   }

@@ -3,7 +3,8 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { answerFromPlans, followUpAnswer, type Plan } from "../lib/answer";
+import { answerFromPlans, followUpAnswer, isListFollowUp, type Plan } from "../lib/answer";
+import { findingParts } from "../components/AnswerCard";
 import { columnsFor } from "../lib/import";
 import type { ImportDraft, Person } from "../lib/types";
 
@@ -99,7 +100,7 @@ async function loadedProject() {
 test("follow-ups list the last open records, and a new question does not inherit that source", async () => {
   const { project } = await loadedProject();
   const rfi = answerFromPlans([project], "How many RFIs are open?", [plan("How many RFIs are open?", { ask: "count", meaning: "open", source: "procore-rfi" })]);
-  assert.equal(rfi.lead, "1 RFI is open.");
+  assert.match(rfi.lead, /^1 RFI is open/);
   const shownRfi = followUpAnswer([project], "show me it", rfi);
   assert.ok(shownRfi);
   assert.equal(shownRfi.visual, "list");
@@ -107,6 +108,11 @@ test("follow-ups list the last open records, and a new question does not inherit
   assert.equal(shownRfi.list[0]?.title, "Tray");
   assert.equal(shownRfi.lead.includes("17608"), false);
   assert.match(shownRfi.lead, /1 RFI is open/);
+  const showIt = followUpAnswer([project], "show it", rfi);
+  assert.ok(showIt);
+  assert.equal(showIt.list.length, 1);
+  assert.equal(showIt.list[0]?.title, "Tray");
+  assert.equal(showIt.callout.includes("Tray"), false);
 
   const acc = answerFromPlans([project], "How many ACC issues are open?", [plan("How many ACC issues are open?", { ask: "count", meaning: "open", source: "acc-issues" })]);
   assert.match(acc.lead, /2 ACC issues are open/);
@@ -114,18 +120,30 @@ test("follow-ups list the last open records, and a new question does not inherit
   assert.ok(shownAcc);
   assert.equal(shownAcc.list.length, 2);
   assert.equal(shownAcc.list.every((row) => row.source === "ACC"), true);
+  const showAcc = followUpAnswer([project], "show", acc);
+  assert.ok(showAcc);
+  assert.equal(showAcc.list.length, 2);
+  assert.equal(showAcc.lead.includes("in the current file"), false);
+  assert.equal(showAcc.list.length, 2);
+  assert.match(showAcc.lead, /2 ACC issues are open/);
 
   const punch = answerFromPlans([project], "How many punch items are open?", [plan("How many punch items are open?", { ask: "count", meaning: "open", source: "procore-punch" })]);
-  assert.equal(punch.lead, "2 punch items are open.");
+  assert.match(punch.lead, /^2 punch items are open/);
   const shownPunch = followUpAnswer([project], "show me them", punch);
   assert.ok(shownPunch);
   assert.equal(shownPunch.list.length, 2);
   assert.equal(shownPunch.list.every((row) => row.source === "Procore"), true);
+  const whatAreThey = followUpAnswer([project], "what are they?", punch);
+  assert.ok(whatAreThey);
+  assert.equal(whatAreThey.list.length, 2);
 
   const fresh = answerFromPlans([project], "How many punch items are open?", [plan("How many punch items are open?", { ask: "count", meaning: "open", source: "procore-punch" })]);
-  assert.equal(fresh.lead, "2 punch items are open.");
+  assert.match(fresh.lead, /^2 punch items are open/);
   assert.equal(followUpAnswer([project], "How many punch items are open?", rfi), null);
   assert.equal(followUpAnswer([project], "show me the open punch items", rfi), null);
+  assert.equal(isListFollowUp("show"), true);
+  assert.equal(isListFollowUp("show it"), true);
+  assert.equal(isListFollowUp("what are they?"), true);
 });
 
 test("a missing CxAlloy file is a gap, and a loaded file with zero open can say 0", async () => {
@@ -147,7 +165,8 @@ test("a missing CxAlloy file is a gap, and a loaded file with zero open can say 
   const zero = answerFromPlans([loaded], "How many CxAlloy issues are open?", [
     plan("How many CxAlloy issues are open?", { ask: "count", meaning: "open", source: "cxalloy-issues" }),
   ]);
-  assert.equal(zero.lead, "0 CxAlloy issues are open.");
+  assert.match(zero.lead, /^0 CxAlloy issues are open/);
+  assert.match(missing.rest, /CxAlloy is not loaded/);
   assert.equal(zero.sourceLine, "CxAlloy issues · Nov 30, 2026");
 });
 
@@ -156,19 +175,36 @@ test("two-part ranking keeps the punch rows, the finish date, and a short first 
   const both = answerFromPlans([project], "Which trade is furthest behind and how many punch items are open?", [
     plan("how many punch items are open?", { ask: "count", meaning: "open", source: "procore-punch" }),
   ]);
-  assert.match(both.lead, /Stair is furthest behind, 85 days behind/);
-  assert.match(both.lead, /2 punch items are open/);
+  assert.match(both.lead, /Stair is furthest behind, 85 days behind, with 31.5% installed/);
+  assert.match(both.rest, /2 punch items are open/);
+  assert.match(both.rest, /Device is next/);
   assert.equal(both.rank[0]?.label, "Stair");
   assert.equal(both.rank.length > 5, true);
   assert.equal(both.list.length, 2);
   assert.equal(both.list.every((row) => row.title === "Door" || row.title === "Tile"), true);
 
   const finish = answerFromPlans([project], "Which trade is furthest behind, and what is the finish date?", []);
-  assert.equal(finish.lead, "Stair is furthest behind, 85 days behind.");
-  assert.equal(finish.gaps.some((gap) => /finish date/i.test(gap)), true);
+  assert.match(finish.lead, /Stair is furthest behind, 85 days behind/);
+  assert.match([finish.rest, ...finish.gaps].join(" "), /finish date/i);
+  assert.match(finish.rest, /Doxel shows days behind/);
   assert.equal(finish.rank.length > 5, true);
 
   const electrical = answerFromPlans([project], "What is Electrical progress?", []);
   assert.equal(electrical.lead, "Electrical progress is 86.5% installed vs 100% planned, 19 days behind.");
+  assert.match(electrical.rest, /latest capture, Dec 6, 2026/);
   assert.match(electrical.sourceLine, /Latest capture/);
+
+  const ranking = answerFromPlans([project], "Which trade is furthest behind?", []);
+  assert.match(ranking.lead, /Stair is furthest behind, 85 days behind, with 31.5% installed/);
+  assert.match(ranking.rest, /Device is next at 62 days behind/);
+  assert.match(ranking.rest, /Dec 6 capture/);
+
+  const critical = answerFromPlans([project], "What is on the critical path?", []);
+  assert.equal(critical.lead, "Critical path is not available.");
+  assert.match(critical.rest, /schedule is not in the files/);
+
+  const bold = findingParts("Stair is furthest behind, 85 days behind, with 31.5% installed.", ["Stair"]);
+  assert.deepEqual(bold.filter((part) => part.bold).map((part) => part.text), ["Stair", "85", "31.5%"]);
+  const dated = findingParts("This is the latest capture, Dec 6, 2026.", ["Electrical"]);
+  assert.deepEqual(dated.filter((part) => part.bold).map((part) => part.text), ["6", "2026"]);
 });

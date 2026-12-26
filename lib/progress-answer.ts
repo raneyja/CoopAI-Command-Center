@@ -92,9 +92,17 @@ export function localAnswer(projects: Project[], question: string): Answer | nul
 
 function oneClause(projects: Project[], question: string, clause: string): Answer | null {
   const kind = clauseKind(clause);
-  if (kind === "critical") return progressCard(question, "Critical path is not available.", "", "");
+  if (kind === "critical") {
+    const card = progressCard(question, "Critical path is not available.", "", "");
+    card.rest = "That comes from the schedule, and the schedule is not in the files.";
+    return card;
+  }
   if (kind === "unavailable") return progressCard(question, "That part is not available.", "", "");
-  if (kind === "finish") return gapCard(question, "A finish date isn't in the files.");
+  if (kind === "finish") {
+    const card = progressCard(question, "A finish date isn't in the files.", "", "");
+    card.rest = "Doxel shows days behind. The schedule finish date is not loaded.";
+    return card;
+  }
   if (kind === "progress") return progressAnswer(projects, question, clause);
   return null;
 }
@@ -207,6 +215,7 @@ function rankAnswer(question: string, captures: CaptureRow[], ask: ProgressAsk):
   }
   const lead = rankLead(ask, grain, sorted, noun);
   const card = progressCard(question, lead, latestDate(captures), sourceName(captures));
+  card.rest = rankRest(ask, sorted, latestDate(captures));
   card.visual = "rank";
   card.cardTitle = rankTitle(ask, grain);
   card.rank = limited;
@@ -230,7 +239,30 @@ function rankLead(ask: ProgressAsk, grain: Grain, rows: RankRow[], noun: string)
   const phrase = daysPhrase(days);
   const title = ask.mode === "ahead" ? "furthest ahead" : ask.mode === "close" ? "closest to plan" : "furthest behind";
   if (tied.length > 1) return `${joinNames(tied.map((row) => row.label))} are tied for ${title}, ${phrase}.`;
-  return `${top.label} is ${title}, ${phrase}.`;
+  const installed = top.percent === null || top.percent === undefined ? "" : `, with ${pctPoints(top.percent)} installed`;
+  return `${top.label} is ${title}, ${phrase}${installed}.`;
+}
+
+function rankRest(ask: ProgressAsk, rows: RankRow[], latest: string) {
+  if (ask.countBehind || ask.countAhead || ask.listBehind || ask.listAhead || ask.mode === "percent") return "";
+  const bits: string[] = [];
+  const next = rows[1];
+  if (next && next.days !== null && next.days !== undefined) {
+    let sentence = `${next.label} is next at ${daysPhrase(next.days)}`;
+    if (next.percent !== null && next.percent !== undefined) sentence += ` and ${pctPoints(next.percent)} installed`;
+    if (rows[0]) sentence += `, so the gap is not only ${rows[0].label}`;
+    bits.push(`${sentence}.`);
+  }
+  const closer = rows.slice(2, 5).filter((row) => row.days !== null && row.days !== undefined);
+  if (closer.length > 0) {
+    const days = closer.map((row) => Math.abs(row.days ?? 0));
+    const low = Math.min(...days);
+    const high = Math.max(...days);
+    const span = low === high ? `${low} days behind` : `between ${low} and ${high} days behind`;
+    bits.push(`${joinNames(closer.map((row) => row.label))} are closer to plan, ${span}.`);
+  }
+  if (latest) bits.push(`These figures are from the ${longDate(latest).replace(/, \d{4}$/, "")} capture.`);
+  return bits.join(" ");
 }
 
 function rankTitle(ask: ProgressAsk, grain: Grain) {
@@ -461,7 +493,17 @@ function progressLead(question: string, record: ImportRecord, trade: string, cat
     if (days === null || days === undefined) lead += ". The schedule comparison is not available.";
     else lead += `, ${daysPhrase(days)}.`;
   }
-  return progressCard(question, lead, latest, source);
+  const card = progressCard(question, lead, latest, source);
+  const bits: string[] = [];
+  if (planned !== null && planned !== undefined && days !== null && days !== undefined) {
+    const gap = Math.abs(Math.round(installed * 1000) / 10 - Math.round(planned * 1000) / 10);
+    const lag = Math.abs(days);
+    if (gap <= 15) bits.push(`Installed work is close to the planned percent, and the lag is the ${lag} ${lag === 1 ? "day" : "days"}.`);
+    else bits.push(`Installed work is ${pct(installed)} vs ${pct(planned)} planned, and the lag is the ${lag} ${lag === 1 ? "day" : "days"}.`);
+  }
+  if (latest) bits.push(`This is the latest capture, ${longDate(latest)}.`);
+  card.rest = bits.join(" ");
+  return card;
 }
 
 function sortRows(rows: RankRow[], mode: RankMode) {
@@ -478,13 +520,13 @@ function mergeAnswers(question: string, parts: Answer[]): Answer {
   const ranked = parts.find((part) => part.visual === "rank" || part.rank.length > 0);
   const listed = parts.find((part) => part.visual === "list" || part.list.length > 0);
   const files = parts.map((part) => part.sourceLine).filter(Boolean);
-  const card = progressCard(question, leads.join(" ") || gaps[0] || "", "", "");
-  card.rest = "";
-  card.gaps = leads.length ? gaps.filter((gap) => !leads.includes(gap)) : gaps.slice(1);
-  if (!leads.length && gaps.length) {
-    card.lead = gaps[0];
-    card.gaps = gaps.slice(1);
+  const card = progressCard(question, ranked?.lead || leads[0] || gaps[0] || "", "", "");
+  const restBits = parts.flatMap((part) => [part.lead === card.lead ? "" : part.lead, part.rest, ...part.gaps.filter((gap) => gap !== card.lead)].filter(Boolean));
+  if (/\bfinish date\b/i.test(question) && !restBits.some((bit) => /finish date/i.test(bit))) {
+    restBits.push("A finish date isn't in the files.", "Doxel shows days behind.", "The schedule finish date is not loaded.");
   }
+  card.rest = restBits.join(" ");
+  card.gaps = [];
   if (ranked) {
     card.visual = "rank";
     card.cardTitle = ranked.cardTitle;

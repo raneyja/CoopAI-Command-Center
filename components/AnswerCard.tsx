@@ -12,8 +12,8 @@ export function AnswerCard({ answer, base, bare = false, conversation = false, i
       {image ? <img className="chat-image" src={image} alt="Attached image" /> : null}
       <div className="answer-body">
         {conversation && answer.sourceLine ? <SourceLine line={answer.sourceLine} rows={answer.evidence} /> : null}
-        {answer.lead ? <p className="lead">{conversation ? <Finding text={answer.lead} /> : answer.lead}</p> : null}
-        {answer.rest ? <p className="answer-more">{answer.rest}</p> : null}
+        {answer.lead ? <p className="lead">{conversation ? <Finding text={answer.lead} names={boldNames(answer)} /> : answer.lead}</p> : null}
+        {answer.rest ? <p className="answer-more">{conversation ? <Finding text={answer.rest} names={boldNames(answer)} /> : answer.rest}</p> : null}
         {conversation ? null : (
           answer.scopes.map((scope) => (
             <p className="hint" key={scope}>
@@ -41,7 +41,7 @@ export function AnswerCard({ answer, base, bare = false, conversation = false, i
         {answer.callout ? <p className={conversation ? "answer-more" : "callout"}>{answer.callout}</p> : null}
         {answer.gaps.map((gap) => (
           <p className={conversation ? "answer-more" : undefined} key={gap}>
-            {gap}
+            {conversation ? <Finding text={gap} names={boldNames(answer)} /> : gap}
           </p>
         ))}
         {!conversation && answer.evidence.length > 0 ? (
@@ -77,14 +77,26 @@ function Chevron({ open }: { open: boolean }) {
   );
 }
 
-function Finding({ text }: { text: string }) {
-  const match = text.match(/^(.*?)(\d[\d,]*)(.*)$/);
-  if (!match) return text;
+function boldNames(answer: Answer) {
+  const names = answer.rank.map((row) => row.label.split(" · ")[0] ?? row.label).filter(Boolean);
+  const progress = answer.lead.match(/^(.+?) progress\b/);
+  if (progress?.[1]) names.push(progress[1]);
+  return [...new Set(names)].sort((a, b) => b.length - a.length);
+}
+
+export function findingParts(text: string, names: string[]) {
+  const escaped = names.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).filter(Boolean);
+  const pattern = new RegExp(`(${[...escaped, "\\d+(?:\\.\\d+)?%", "\\d+(?:,\\d{3})*"].join("|")})`, "g");
+  return text.split(pattern).filter((part) => part !== "").map((part) => ({
+    text: part,
+    bold: names.includes(part) || /^\d+(?:\.\d+)?%$/.test(part) || /^\d+(?:,\d{3})*$/.test(part),
+  }));
+}
+
+function Finding({ text, names }: { text: string; names: string[] }) {
   return (
     <>
-      {match[1]}
-      <strong>{match[2]}</strong>
-      {match[3]}
+      {findingParts(text, names).map((part, index) => (part.bold ? <strong key={`${part.text}-${index}`}>{part.text}</strong> : <span key={`${part.text}-${index}`}>{part.text}</span>))}
     </>
   );
 }
