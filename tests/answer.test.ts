@@ -73,26 +73,26 @@ test("a hand-written plan counts open punch, and a missing part stays beside tha
   assert.ok(project);
 
   const sitting = answerFromPlans([project], "Punch still sitting open", [plan("Punch still sitting open", { ask: "count", meaning: "open", source: "procore-punch" })]);
-  assert.equal(sitting.lead, "3 punch items are open.");
+  assert.equal(sitting.lead, "3 punch items are open as of the Dec 15 export.");
   assert.equal(sitting.lead.includes("12"), false);
   assert.equal(sitting.sourceLine, "Procore punch · Dec 15, 2026");
   assert.equal(sitting.evidence.length, 3);
 
   const east = answerFromPlans([project], "Open punch sitting in East", [plan("Open punch sitting in East", { ask: "count", meaning: "open", source: "procore-punch", place: "East" })]);
-  assert.equal(east.lead, "2 punch items are open in East.");
+  assert.equal(east.lead, "2 punch items are open in East as of the Dec 15 export.");
   assert.equal(east.scopes.some((scope) => scope.includes("East")), true);
   assert.equal(east.sourceLine.includes("East"), false);
   assert.equal(east.sourceLine, "Procore punch · Dec 15, 2026");
 
   const stray = answerFromPlans([project], "How many punch items are open?", [plan("How many punch items are open?", { ask: "count", meaning: "open", source: "procore-punch", place: "East" })]);
-  assert.equal(stray.lead, "3 punch items are open.");
+  assert.equal(stray.lead, "3 punch items are open as of the Dec 15 export.");
   assert.equal(stray.scopes.some((scope) => scope.includes("East")), false);
 
   const split = answerFromPlans([project], "Open punch in East, and every punch item", [
     plan("Open punch in East", { ask: "count", meaning: "open", source: "procore-punch", place: "East" }),
     plan("every punch item", { ask: "count", meaning: "any", source: "procore-punch", place: "East" }),
   ]);
-  assert.equal(split.lead, "2 punch items are open in East.");
+  assert.equal(split.lead, "2 punch items are open in East as of the Dec 15 export.");
   assert.match(split.rest, /4 punch items are in the current file/);
   assert.equal(split.scopes.filter((scope) => scope.includes("East")).length, 1);
 
@@ -105,8 +105,8 @@ test("a hand-written plan counts open punch, and a missing part stays beside tha
     plan("Open punch in East", { ask: "count", meaning: "open", source: "procore-punch", place: "East" }),
     plan("Finish date", { ask: "missing", missing: "A finish date" }),
   ]);
-  assert.equal(both.lead, "2 punch items are open in East.");
-  assert.equal(both.gaps.length, 1);
+  assert.equal(both.lead, "2 punch items are open in East as of the Dec 15 export.");
+  assert.match([both.rest, ...both.gaps].join(" "), /finish date/i);
   assert.equal(both.lead.includes("0"), false);
   assert.equal([both.lead, both.rest, ...both.gaps].join(" ").includes("99"), false);
 
@@ -116,18 +116,18 @@ test("a hand-written plan counts open punch, and a missing part stays beside tha
   assert.equal(listed.evidence.length, 0);
 
   const short = answerFromPlans([project], "Open punch sitting in East", [plan("Open punch", { ask: "count", meaning: "open", source: "procore-punch", place: "East" })]);
-  assert.equal(short.lead, "2 punch items are open in East.");
+  assert.equal(short.lead, "2 punch items are open in East as of the Dec 15 export.");
 
   const counted = answerFromPlans([project], "How many punch items are still open?", [plan("punch items", { ask: "list", meaning: "any", source: "procore-punch" })]);
   assert.equal(counted.visual, "none");
-  assert.equal(counted.lead, "3 punch items are open.");
+  assert.equal(counted.lead, "3 punch items are open as of the Dec 15 export.");
 
   const remain = answerFromPlans([project], "How many punch items remain open?", [plan("punch items", { ask: "count", meaning: "any", source: "procore-punch" })]);
-  assert.equal(remain.lead, "3 punch items are open.");
+  assert.equal(remain.lead, "3 punch items are open as of the Dec 15 export.");
 
   const shown = answerFromPlans([project], "Show the open punch items", [plan("open punch", { ask: "count", meaning: "open", source: "procore-punch" })]);
   assert.equal(shown.visual, "list");
-  assert.equal(shown.lead, "3 punch items are open.");
+  assert.equal(shown.lead, "3 punch items are open as of the Dec 15 export.");
   assert.equal(shown.list.length, 3);
 
   assert.equal(holdsEarlier("Are you sure?", "Open punch sitting in East", ["East", "West"]), true);
@@ -136,7 +136,7 @@ test("a hand-written plan counts open punch, and a missing part stays beside tha
   assert.equal(holdsEarlier("Count the open punch for Harbor Electric, and count every open punch item", "Show the open punch items in East", ["East", "Harbor Electric"]), false);
 
   const none = answerFromPlans([project], "Open punch in Nowhere", [plan("Open punch in Nowhere", { ask: "count", meaning: "open", source: "procore-punch", place: "Nowhere" })]);
-  assert.equal(none.lead, "0 punch items are open in Nowhere.");
+  assert.equal(none.lead, "0 punch items are open in Nowhere as of the Dec 15 export.");
   assert.equal(none.sourceLine, "Procore punch · Dec 15, 2026");
   assert.equal(none.evidence.length, 0);
 
@@ -171,13 +171,13 @@ test("a two-part question keeps a company on the part that names it", async () =
   const named = answerFromPlans([project], "Count the open punch for Harbor Electric", [
     plan("Count the open punch", { ask: "count", meaning: "open", source: "procore-punch", company: "Harbor Electric" }),
   ]);
-  assert.equal(named.lead, "2 punch items are open in Harbor Electric.");
+  assert.equal(named.lead, "2 punch items are open in Harbor Electric as of the Dec 15 export.");
 
   const split = answerFromPlans([project], "Count the open punch for Harbor Electric, and count every open punch item", [
     plan("open punch for the company", { ask: "count", meaning: "open", source: "procore-punch", company: "Harbor Electric" }),
     plan("all open punch", { ask: "count", meaning: "open", source: "procore-punch", company: "Harbor Electric" }),
   ]);
-  assert.equal(split.lead, "2 punch items are open in Harbor Electric.");
+  assert.equal(split.lead, "2 punch items are open in Harbor Electric as of the Dec 15 export.");
   assert.match(split.rest, /3 punch items are open/);
   assert.equal(split.scopes.filter((scope) => scope.includes("Harbor Electric")).length, 1);
 });

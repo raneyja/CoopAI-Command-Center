@@ -1,4 +1,4 @@
-import { answerFromPlans, asksProgress, followUpAnswer, holdsEarlier, isListFollowUp, namesNewScope, scopeNames, sentenceOk, usesLocalAnswer, type Answer, type Plan, type PlanAsk } from "./answer";
+import { answerFromPlans, followUpAnswer, holdsEarlier, isListFollowUp, namesNewScope, scopeNames, usesLocalAnswer, type Answer, type Plan, type PlanAsk } from "./answer";
 import type { Meaning, Project } from "./types";
 import { PRESET_IDS } from "./types";
 
@@ -8,9 +8,9 @@ A question keeps a place, trade, company, or project when the question names it.
 
 A part that asks how many punch items, RFIs, or issues uses count. A part that asks to see the records uses list. A progress vs plan question uses source doxel-progress, including ranking, comparison, breakdown, behind or ahead, and how many days behind. Trade, area, floor, hall, level, zone, building, category, and project in a progress ranking are the thing to compare, not a missing name. How many days behind is progress. How many punch items is a punch count. A part with no data source here uses missing. A critical-path question has no data here. Company ranking, change over time, and who is holding the job up have no data here.
 
-Plan each new question from its own words. Do not keep a place, trade, company, project, or source from an earlier question unless the new question is a follow-up that asks to see the last records, such as show me it, show me them, show me those, list them, list those, which ones, what are they, show the list, or show me the list. That follow-up keeps the last answer's source, status, place, trade, company, and project, and asks to list those records. A follow-up that names a new source or a new filter is a new question. A follow-up that only challenges the last answer keeps that answer's scope. When the new question asks how many or asks to see the records, keep a place, trade, company, or project only when that new question names it.`;
+Plan each new question from its own words. Do not keep a place, trade, company, project, or source from an earlier question unless the new question is a follow-up that asks to see the last records, such as show, show it, show them, show those, show me, show me it, show me them, show me those, list them, list those, which ones, what are they, show the list, or show me the list. That follow-up keeps the last answer's source, status, place, trade, company, and project, and asks to list those records. A follow-up that names a new source or a new filter is a new question. A follow-up that only challenges the last answer keeps that answer's scope. When the new question asks how many or asks to see the records, keep a place, trade, company, or project only when that new question names it.`;
 
-export const WRITE_PROMPT = `Write the answer from the tool results only. Return JSON with lead, rest, callout, and gaps. lead is one sentence with the finding. rest is another finding sentence or empty. gaps is one plain sentence for each part that has no data. An empty list in the results is not a gap. callout names one record from the results or is empty. Every number must appear in the results. Do not use these words: catalog, lookup, partial, register, field, publication, not established.`;
+export const WRITE_PROMPT = `Write the answer from the tool results only. Return JSON with lead, rest, callout, and gaps. lead is the finding first. rest is one or two more sentences that read those same figures, or empty. gaps is one plain sentence for each part that has no data. An empty list in the results is not a gap. callout names one record from the results only when the table does not already show that title, or is empty. Every number must appear in the results. Do not invent a number, a date, a trade, or a next step. Do not use these words: catalog, lookup, partial, register, field, publication, not established.`;
 
 export async function answerFor(projects: Project[], question: string, earlier: string[] = [], last?: Answer): Promise<Answer> {
   if (!process.env.OPENAI_API_KEY) {
@@ -24,35 +24,26 @@ export async function answerFor(projects: Project[], question: string, earlier: 
   if (prior.length > 0 && isListFollowUp(question) && !namesNewScope(question)) {
     const previous = last ?? (await answerFor(projects, prior[prior.length - 1], prior.slice(0, -1)));
     const listed = followUpAnswer(projects, question, previous);
-    if (listed) return listed;
+    if (listed) return withoutRepeatedTitle(listed);
   }
   if (usesLocalAnswer(question)) {
     const local = answerFromPlans(projects, question, []);
-    if (local.lead || local.gaps.length) return local;
+    if (local.lead || local.gaps.length) return withoutRepeatedTitle(local);
   }
   const planned = await modelPlans(question, notes(projects), prior);
   if (!planned) {
     const local = answerFromPlans(projects, question, []);
-    if (local.lead || local.gaps.length) return local;
+    if (local.lead || local.gaps.length) return withoutRepeatedTitle(local);
     return { ...quiet(question), lead: "That question did not come back in a form that can be checked." };
   }
   const local = answerFromPlans(projects, question, planned);
-  if (asksProgress(question) || usesLocalAnswer(question) || local.rank.some((row) => row.days !== undefined || row.percent !== undefined)) return local;
-  const drafted = await modelWrite(question, JSON.stringify(compact(local)));
-  if (!drafted) return local;
-  const allowed = numbersIn(JSON.stringify(compact(local)));
-  const lead = sentenceOk(drafted.lead, allowed) ? drafted.lead : local.lead;
-  const rest = sentenceOk(drafted.rest, allowed) ? drafted.rest : local.rest;
-  const callout = sentenceOk(drafted.callout, allowed) ? drafted.callout : local.callout;
-  const gaps = local.gaps.length ? drafted.gaps.filter((gap) => sentenceOk(gap, allowed)) : [];
-  return {
-    ...local,
-    lead,
-    rest,
-    callout,
-    gaps: gaps.length ? gaps : local.gaps,
-    followups: [],
-  };
+  return withoutRepeatedTitle(local);
+}
+
+function withoutRepeatedTitle(answer: Answer): Answer {
+  const titles = [...answer.list, ...answer.evidence].map((row) => row.title).filter(Boolean);
+  if (answer.callout && titles.some((title) => answer.callout.includes(title))) return { ...answer, callout: "" };
+  return answer;
 }
 
 function compact(answer: Answer) {
