@@ -695,15 +695,26 @@ fieldset.entry legend { font-size: 13px; color: var(--muted); }
 .portfolio-projects {
   grid-row: 3;
   width: min(720px, calc(100% - 64px));
-  margin: 20px auto 24px;
+  margin: 40px auto 24px;
   min-height: 0;
   overflow: auto;
   padding: 0 32px;
 }
 .portfolio-projects .project-home { margin-top: 0; }
-.portfolio-projects .project-row { border-top: none; padding: 10px 0; }
+.portfolio-projects .projects-head { margin-bottom: 10px; }
+.portfolio-projects .project-row { border-top: none; padding: 12px 0; }
 .portfolio-projects .hint { margin-top: 12px; }
 .portfolio-projects .projects-head .new-project { width: 100%; }
+.portfolio-projects .projects-head > button.primary {
+  min-height: 28px;
+  padding: 3px 10px;
+  border: 1px solid #4a4a48;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+}
 .chat-image {
   display: block;
   max-width: min(280px, 100%);
@@ -925,8 +936,12 @@ p.source-line { display: block; cursor: default; }
     width: calc(100% - 32px);
   }
   .portfolio-projects {
-    margin-top: 16px;
+    margin-top: 32px;
     padding: 0 16px;
+  }
+  .portfolio-projects .projects-head > button.primary {
+    min-height: 32px;
+    padding: 5px 12px;
   }
   .talk-greeting { font-size: 24px; }
   .composer { padding: 6px; }
