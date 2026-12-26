@@ -33,86 +33,54 @@ export default async function ProjectsPage({
     : [];
   const canSave = attachProjects.length > 0;
   const donors = projects.filter((project) => project.trades.length > 0 || project.companies.length > 0);
-  const count =
-    projects.length === 0 ? "No projects yet" : projects.length === 1 ? "1 project" : `${projects.length} projects`;
 
   return (
     <Shell
       viewerName={viewer?.name ?? ""}
       projects={projects.map((project) => ({ id: project.id, name: project.name }))}
     >
-      <div className="page-column">
-        {viewer ? (
-          <PortfolioStage
-            key={saved.length > 0 ? chatId : question || "new"}
-            started={turns.length > 0}
-            projectId=""
-            placeholder="Ask anything..."
-            canSave={canSave}
-            canAttach={canSave}
-            attachProjects={attachProjects}
-            dashboards={boards}
-            turns={turns}
-            chatId={saved.length > 0 ? chatId : ""}
-            base="/"
-            greeting={openingGreeting()}
-            before={
-              <>
-                <Notice
-                  n={first(query.n)}
-                  name={first(query.name)}
-                  child={first(query.child)}
-                  parent={first(query.parent)}
-                  structure={first(query.structure)}
-                />
-                <h1>Projects</h1>
-                <p className="sub">{count}</p>
-              </>
-            }
-            recent={
-              recent.length > 0 ? (
-                <p className="hint">
-                  {recent.map((line) => (
-                    <a key={line} href={`/?q=${encodeURIComponent(line)}`}>
-                      {line}
-                    </a>
-                  ))}
-                </p>
-              ) : null
-            }
-            after={
-              <section className="project-home">
-                <div className="projects-head">
-                  <h2>Your projects</h2>
-                  <NewProjectForm
-                    structures={STRUCTURES.map((structure) => ({ id: structure.id, label: structure.label }))}
-                    donors={donors.map((project) => ({ id: project.id, name: project.name }))}
-                  />
-                </div>
-                {projects.length === 0 ? (
-                  <p className="hint">No projects yet.</p>
-                ) : (
-                  <ul className="project-list">
-                    {projects.map((project) => (
-                      <li key={project.id}>
-                        <a className="project-row" href={`/projects/${project.id}/assistant`}>
-                          <strong>{project.name}</strong>
-                          <span>{projectLine(project)}</span>
-                        </a>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
-            }
-          />
-        ) : (
-          <>
-            <h1>Projects</h1>
-            <p className="sub">Sign in to see projects.</p>
+      {viewer ? (
+        <PortfolioStage
+          key={saved.length > 0 ? chatId : question || "new"}
+          started={turns.length > 0}
+          projectId=""
+          placeholder="Ask anything..."
+          canSave={canSave}
+          canAttach={canSave}
+          attachProjects={attachProjects}
+          dashboards={boards}
+          turns={turns}
+          chatId={saved.length > 0 ? chatId : ""}
+          base="/"
+          greeting={openingGreeting()}
+          before={
+            <Notice
+              n={first(query.n)}
+              name={first(query.name)}
+              child={first(query.child)}
+              parent={first(query.parent)}
+              structure={first(query.structure)}
+            />
+          }
+          recent={
+            recent.length > 0 ? (
+              <p className="hint">
+                {recent.map((line) => (
+                  <a key={line} href={`/?q=${encodeURIComponent(line)}`}>
+                    {line}
+                  </a>
+                ))}
+              </p>
+            ) : null
+          }
+          after={
             <section className="project-home">
               <div className="projects-head">
                 <h2>Your projects</h2>
+                <NewProjectForm
+                  structures={STRUCTURES.map((structure) => ({ id: structure.id, label: structure.label }))}
+                  donors={donors.map((project) => ({ id: project.id, name: project.name }))}
+                />
               </div>
               {projects.length === 0 ? (
                 <p className="hint">No projects yet.</p>
@@ -129,9 +97,33 @@ export default async function ProjectsPage({
                 </ul>
               )}
             </section>
-          </>
-        )}
-      </div>
+          }
+        />
+      ) : (
+        <>
+          <h1>Projects</h1>
+          <p className="sub">Sign in to see projects.</p>
+          <section className="project-home">
+            <div className="projects-head">
+              <h2>Your projects</h2>
+            </div>
+            {projects.length === 0 ? (
+              <p className="hint">No projects yet.</p>
+            ) : (
+              <ul className="project-list">
+                {projects.map((project) => (
+                  <li key={project.id}>
+                    <a className="project-row" href={`/projects/${project.id}/assistant`}>
+                      <strong>{project.name}</strong>
+                      <span>{projectLine(project)}</span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </>
+      )}
     </Shell>
   );
 }

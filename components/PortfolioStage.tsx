@@ -38,10 +38,9 @@ export function PortfolioStage({
 }) {
   const [immersed, setImmersed] = useState(started);
   return (
-    <div className={immersed ? "talk-stage" : undefined}>
+    <div className={immersed ? "talk-stage" : "portfolio-home"}>
       {immersed ? null : before}
-      <section className={immersed ? "talk-stage-chat" : "card ask-card"}>
-        {immersed ? null : <h2>Ask across these projects</h2>}
+      <section className={immersed ? "talk-stage-chat" : "portfolio-ask"}>
         <Conversation
           fit={!immersed}
           projectId={projectId}

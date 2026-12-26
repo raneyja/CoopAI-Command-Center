@@ -176,27 +176,6 @@ button, input, select { font: inherit; color: inherit; }
 }
 
 .content { padding: 28px 32px 72px; }
-.page-column {
-  width: min(720px, 100%);
-  margin: 0 auto;
-}
-.content:has(.page-column .talk) {
-  height: calc(100vh - 56px);
-  max-height: calc(100vh - 56px);
-  flex: 1;
-  min-height: 0;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  padding: 0;
-}
-.content:has(.page-column .talk) .page-column {
-  flex: 1;
-  min-height: 0;
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-}
 .content:has(.talk) {
   height: calc(100vh - 56px);
   max-height: calc(100vh - 56px);
@@ -228,7 +207,14 @@ h1 { margin: 0; font-size: 28px; font-weight: 650; letter-spacing: -0.03em; }
   margin-bottom: 4px;
   flex-wrap: wrap;
 }
-.projects-head .new-project { flex: 1 0 100%; }
+.projects-head:has(.new-project) {
+  flex-direction: column;
+  align-items: stretch;
+}
+.projects-head .new-project {
+  flex: none;
+  width: min(720px, 100%);
+}
 .projects-head h2 { margin: 0; font-size: 16px; font-weight: 650; }
 .project-list { list-style: none; margin: 0; padding: 0; }
 .project-row {
@@ -550,7 +536,6 @@ fieldset.entry legend { font-size: 13px; color: var(--muted); }
     z-index: 15;
   }
   .content { padding: 20px 16px 48px; }
-  .page-column { width: 100%; }
   .projects-head { justify-content: space-between; }
   .topbar {
     padding: env(safe-area-inset-top, 0px) 12px 0;
@@ -561,9 +546,7 @@ fieldset.entry legend { font-size: 13px; color: var(--muted); }
   .crumb-phone { display: inline; }
   .crumb-desk { display: none; }
   html:has(body:has(.talk)),
-  body:has(.talk),
-  html:has(body:has(.page-column .talk)),
-  body:has(.page-column .talk) {
+  body:has(.talk) {
     position: fixed;
     top: var(--app-offset, 0px);
     left: 0;
@@ -572,20 +555,16 @@ fieldset.entry legend { font-size: 13px; color: var(--muted); }
     height: var(--app-height, 100dvh);
     overflow: hidden;
   }
-  body:has(.talk) .shell,
-  body:has(.page-column .talk) .shell {
+  body:has(.talk) .shell {
     height: var(--app-height, 100dvh);
     min-height: 0;
   }
-  body:has(.talk) .main,
-  body:has(.page-column .talk) .main {
+  body:has(.talk) .main {
     height: var(--app-height, 100dvh);
     min-height: 0;
   }
-  body:has(.talk) .sidebar,
-  body:has(.page-column .talk) .sidebar { height: var(--app-height, 100dvh); }
-  .content:has(.talk),
-  .content:has(.page-column .talk) {
+  body:has(.talk) .sidebar { height: var(--app-height, 100dvh); }
+  .content:has(.talk) {
     height: calc(var(--app-height, 100dvh) - 56px - env(safe-area-inset-top, 0px));
     max-height: calc(var(--app-height, 100dvh) - 56px - env(safe-area-inset-top, 0px));
   }
@@ -691,6 +670,15 @@ fieldset.entry legend { font-size: 13px; color: var(--muted); }
   justify-content: center;
 }
 .talk-fit.talk-empty .composer-fit { margin-top: 16px; }
+.portfolio-home { display: flex; flex-direction: column; }
+.portfolio-ask {
+  width: min(720px, calc(100% - 64px));
+  margin: 36px auto 28px;
+}
+.portfolio-ask .talk-fit.talk-empty { min-height: 0; }
+.portfolio-ask .hint { margin-top: 16px; text-align: center; }
+.portfolio-ask .talk-column { width: min(720px, 100%); }
+.portfolio-home .project-home { margin-top: 12px; }
 .chat-image {
   display: block;
   max-width: min(280px, 100%);
@@ -906,6 +894,8 @@ p.source-line { display: block; cursor: default; }
 
 @media (max-width: 800px) {
   .talk-column, .talk-empty-center { width: calc(100% - 32px); }
+  .portfolio-ask { width: 100%; margin: 20px auto 24px; }
+  .portfolio-ask .talk-column { width: 100%; }
   .talk-greeting { font-size: 24px; }
   .composer { padding: 6px; }
   .composer .composer-word { display: none; }
