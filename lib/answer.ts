@@ -112,12 +112,132 @@ export function sentenceOk(text: string, allowed: number[]) {
 
 export function answerFromPlans(projects: Project[], question: string, plans: Plan[]): Answer {
   const asked = question.trim();
+  const absent = absentSources(projects, asked);
   const local = localAnswer(projects, asked);
-  if (local) return local;
+  if (local) return withAbsent(local, absent);
   const mixed = mixedParts(projects, asked, plans);
-  if (mixed) return mixed;
+  if (mixed) return withAbsent(mixed, absent);
   const spans = partSpans(asked, plans);
-  return compose(asked, plans.map((plan, index) => run(projects, keepNamed(asked, plan, plans, spans, index))));
+  if (plans.length === 0) return withAbsent(compose(asked, []), absent);
+  return withAbsent(
+    compose(asked, plans.map((plan, index) => run(projects, markAbsent(projects, keepNamed(asked, plan, plans, spans, index))))),
+    absent,
+  );
+}
+
+export function isListFollowUp(question: string) {
+  const text = folded(question).replace(/[?!.,;:]+$/g, "").trim();
+  return /^(show me it|show me them|show me those|list them|list those|which ones|what are they|show the list|show me the list)$/.test(text);
+}
+
+export function namesNewScope(question: string) {
+  const text = folded(question);
+  return /\b(punch|rfis?|acc|cxalloy|issues?|open|closed|draft|overdue|trade|floor|electrical|mechanical)\b/.test(text);
+}
+
+export function followUpAnswer(projects: Project[], question: string, last: Answer): Answer | null {
+  if (!isListFollowUp(question) || namesNewScope(question)) return null;
+  const scope = scopeFromAnswer(last);
+  if (!scope.source) return null;
+  const plan: Plan = {
+    text: question,
+    ask: "list",
+    meaning: scope.meaning,
+    overdue: scope.overdue,
+    olderThanDays: null,
+    limit: null,
+    sort: "overdue",
+    source: scope.source,
+    place: scope.place,
+    trade: scope.trade,
+    company: scope.company,
+    project: scope.project,
+    groupBy: "",
+    missing: "",
+  };
+  return answerFromPlans(projects, question, [plan]);
+}
+
+function scopeFromAnswer(answer: Answer) {
+  const text = `${answer.sourceLine} ${answer.scopes.join(" ")} ${answer.lead} ${answer.rest}`.toLowerCase();
+  const source: Plan["source"] = text.includes("cxalloy")
+    ? "cxalloy-issues"
+    : text.includes("acc")
+      ? "acc-issues"
+      : /\brfis?\b/.test(text)
+        ? "procore-rfi"
+        : text.includes("punch")
+          ? "procore-punch"
+          : "";
+  const meaning: Plan["meaning"] = /\bclosed\b/.test(text) && !/\bopen\b/.test(text) ? "closed" : /\bdraft\b/.test(text) ? "draft" : /\bopen\b/.test(text) ? "open" : "any";
+  const bits = answer.scopes[0]?.split(" · ").map((item) => item.trim()).filter(Boolean) ?? [];
+  const known = new Set(["open", "closed", "draft", "overdue", "across all statuses", "procore rfis", "procore punch", "acc issues", "cxalloy issues", "issues"]);
+  const extras = bits.filter((item) => !known.has(item.toLowerCase()));
+  return {
+    source,
+    meaning,
+    overdue: /\boverdue\b/.test(text),
+    place: extras[0] ?? "",
+    trade: extras[1] ?? "",
+    company: extras[2] ?? "",
+    project: extras[3] ?? "",
+  };
+}
+
+function namedSources(question: string): Plan["source"][] {
+  const text = folded(question);
+  const found: Plan["source"][] = [];
+  if (/\bcxalloy\b/.test(text)) found.push("cxalloy-issues");
+  if (/\bacc\b/.test(text)) found.push("acc-issues");
+  if (/\brfis?\b/.test(text)) found.push("procore-rfi");
+  if (/\bpunch\b/.test(text)) found.push("procore-punch");
+  return found;
+}
+
+function hasCurrent(projects: Project[], source: Plan["source"]) {
+  return projects.some((project) =>
+    project.datasets.some((dataset) => dataset.preset === source && dataset.versions.some((version) => version.current)),
+  );
+}
+
+function absentSources(projects: Project[], question: string) {
+  return namedSources(question).filter((source) => !hasCurrent(projects, source));
+}
+
+function absentSentence(source: Plan["source"]) {
+  if (source === "cxalloy-issues") return "CxAlloy issues are not in the files.";
+  if (source === "acc-issues") return "ACC issues are not in the files.";
+  if (source === "procore-rfi") return "Procore RFIs are not in the files.";
+  if (source === "procore-punch") return "Procore punch is not in the files.";
+  return "";
+}
+
+function withAbsent(answer: Answer, absent: Plan["source"][]) {
+  if (absent.length === 0) return answer;
+  const sentences = absent.map(absentSentence).filter(Boolean);
+  if (sentences.length === 0) return answer;
+  const onlyMissing = !answer.lead || /^0\b/.test(answer.lead) || /\bitems are in the current file\b/.test(answer.lead);
+  if (onlyMissing && absent.length === namedSources(answer.question).length) {
+    return {
+      ...answer,
+      lead: sentences[0],
+      rest: sentences.slice(1).join(" "),
+      sourceLine: "",
+      visual: "none" as const,
+      list: [],
+      evidence: [],
+      rank: [],
+      more: 0,
+      gaps: [],
+    };
+  }
+  return { ...answer, gaps: [...answer.gaps, ...sentences.filter((sentence) => !answer.gaps.includes(sentence) && sentence !== answer.lead)] };
+}
+
+function markAbsent(projects: Project[], plan: Plan): Plan {
+  if (!plan.source || plan.source === "issues" || plan.source === "doxel-progress") return plan;
+  if (hasCurrent(projects, plan.source)) return plan;
+  return { ...plan, ask: "missing", missing: sourceLabel(plan.source) };
 }
 
 function mixedParts(projects: Project[], question: string, plans: Plan[]): Answer | null {
@@ -131,7 +251,12 @@ function mixedParts(projects: Project[], question: string, plans: Plan[]): Answe
       return localAnswer(projects, clause) ?? compose(clause, []);
     }
     const plan = planForClause(clause, plans[index] ?? plans[0]);
-    return compose(clause, [run(projects, keepNamed(clause, plan, [plan], [{ start: 0, end: clause.length }], 0))]);
+    const kept = markAbsent(projects, keepNamed(clause, plan, [plan], [{ start: 0, end: clause.length }], 0));
+    const part = compose(clause, [run(projects, kept)]);
+    if (kept.ask === "count" && part.evidence.length) {
+      return { ...part, visual: "list" as const, cardTitle: "Records", list: part.evidence, evidence: [], more: Math.max(0, part.evidence.length - 10) };
+    }
+    return part;
   });
   return joinAnswers(question, parts);
 }
@@ -139,7 +264,7 @@ function mixedParts(projects: Project[], question: string, plans: Plan[]): Answe
 function planForClause(clause: string, given: Plan | undefined): Plan {
   const text = clause.toLowerCase();
   const ask = /\bhow many\b|\bhow much\b|\bcount\b/.test(text) ? "count" : /\b(show|list|see the records|which records)\b/.test(text) ? "list" : given?.ask === "list" || given?.ask === "count" || given?.ask === "group" ? given.ask : "count";
-  const source = /\bpunch\b/.test(text) ? "procore-punch" : /\brfis?\b/.test(text) ? "procore-rfi" : /\bissues?\b/.test(text) ? "issues" : given?.source ?? "";
+  const source = /\bcxalloy\b/.test(text) ? "cxalloy-issues" : /\bacc\b/.test(text) ? "acc-issues" : /\bpunch\b/.test(text) ? "procore-punch" : /\brfis?\b/.test(text) ? "procore-rfi" : /\bissues?\b/.test(text) ? "issues" : given?.source ?? "";
   const meaning = /\bclosed\b/.test(text) && !/\bopen\b/.test(text) ? "closed" : /\bdraft\b/.test(text) ? "draft" : /\b(open|outstanding|still open)\b/.test(text) ? "open" : given?.meaning ?? "any";
   return {
     text: clause,
@@ -162,21 +287,23 @@ function planForClause(clause: string, given: Plan | undefined): Plan {
 function joinAnswers(question: string, parts: Answer[]): Answer {
   const leads = parts.flatMap((part) => [part.lead, part.rest].filter(Boolean));
   const gaps = parts.flatMap((part) => part.gaps);
-  const ranked = parts.find((part) => part.visual === "rank");
-  const listed = parts.find((part) => part.visual === "list");
+  const ranked = parts.find((part) => part.visual === "rank" || part.rank.length > 0);
+  const listed = parts.find((part) => part.visual === "list" || part.list.length > 0);
+  const counted = parts.find((part) => part.evidence.length > 0 && part.visual !== "rank");
+  const list = listed?.list.length ? listed.list : counted?.evidence ?? [];
   const sourceLine = [...new Set(parts.map((part) => part.sourceLine).filter(Boolean))].join(" · ");
   return {
     question,
-    lead: leads[0] ?? gaps[0] ?? "",
-    rest: leads.slice(1).join(" "),
+    lead: leads.join(" ") || gaps[0] || "",
+    rest: "",
     scopes: [...new Set(parts.flatMap((part) => part.scopes))],
     asOf: parts.map((part) => part.asOf).find(Boolean) ?? "",
     sourceLine,
-    visual: ranked ? "rank" : listed ? "list" : "none",
+    visual: ranked ? "rank" : list.length ? "list" : "none",
     cardTitle: ranked?.cardTitle ?? listed?.cardTitle ?? "",
-    list: listed?.list ?? [],
-    evidence: listed ? [] : parts.flatMap((part) => part.evidence),
-    more: listed?.more ?? 0,
+    list,
+    evidence: list.length ? [] : parts.flatMap((part) => part.evidence),
+    more: Math.max(0, list.length - 10),
     rank: ranked?.rank ?? [],
     line: [],
     callout: parts.map((part) => part.callout).find(Boolean) ?? "",
@@ -210,7 +337,9 @@ function keepNamed(question: string, plan: Plan, plans: Plan[], spans: { start: 
   if (asked && (next.ask === "count" || next.ask === "list")) next.ask = asked;
   const meaning = askedMeaning(words);
   if (meaning) next.meaning = meaning;
-  if (/\bpunch\b/.test(words)) next.source = "procore-punch";
+  if (/\bcxalloy\b/.test(words)) next.source = "cxalloy-issues";
+  else if (/\bacc\b/.test(words)) next.source = "acc-issues";
+  else if (/\bpunch\b/.test(words)) next.source = "procore-punch";
   else if (/\brfis?\b/.test(words)) next.source = "procore-rfi";
   return next;
 }
@@ -309,7 +438,7 @@ function compose(question: string, results: PartResult[]): Answer {
     }
   }
   for (const result of missing) {
-    const sentence = `${result.plan.missing} isn't in the data, so that part has no answer.`;
+    const sentence = absentSentence(sourceFromLabel(result.plan.missing)) || `${result.plan.missing} isn't in the files.`;
     if (sentenceOk(sentence, allowed)) {
       if (leads.length === 0 && gaps.length === 0 && rests.length === 0) leads.push(sentence);
       else gaps.push(sentence);
@@ -318,8 +447,8 @@ function compose(question: string, results: PartResult[]): Answer {
   const visual = pickVisual(answered);
   const primary = answered.find((result) => result.plan.ask === visualAsk(visual)) ?? answered[0];
   const rows = primary ? listRows(sortFacts(primary.facts, primary.plan)) : [];
-  const shown = visual === "list" ? rows.slice(0, primary?.plan.limit ?? 10) : [];
-  const rank = visual === "rank" && primary ? primary.rank.slice(0, primary.plan.limit ?? 10) : [];
+  const shown = visual === "list" ? rows : [];
+  const rank = visual === "rank" && primary ? (primary.plan.limit ? primary.rank.slice(0, primary.plan.limit) : primary.rank) : [];
   const callout = calloutFor(answered.flatMap((result) => result.facts));
   const card: Answer = {
     question,
@@ -332,7 +461,7 @@ function compose(question: string, results: PartResult[]): Answer {
     cardTitle: primary ? cardTitle(primary) : "",
     list: shown,
     evidence: visual === "list" ? [] : rows,
-    more: visual === "list" ? Math.max(0, rows.length - shown.length) : 0,
+    more: visual === "list" ? Math.max(0, rows.length - (primary?.plan.limit ?? 10)) : 0,
     rank,
     line: visual === "line" && primary ? primary.points : [],
     callout: callout && sentenceOk(callout, allowed) ? callout : "",
@@ -609,7 +738,9 @@ function toFact(project: Project, dataset: Dataset, asOf: string, record: Import
 function noun(source: Plan["source"], count: number) {
   if (source === "procore-rfi") return count === 1 ? "RFI" : "RFIs";
   if (source === "procore-punch") return count === 1 ? "punch item" : "punch items";
-  if (source === "acc-issues" || source === "cxalloy-issues" || source === "issues") return count === 1 ? "issue" : "issues";
+  if (source === "cxalloy-issues") return count === 1 ? "CxAlloy issue" : "CxAlloy issues";
+  if (source === "acc-issues") return count === 1 ? "ACC issue" : "ACC issues";
+  if (source === "issues") return count === 1 ? "issue" : "issues";
   return count === 1 ? "item" : "items";
 }
 
@@ -652,6 +783,14 @@ function sourceName(preset: PresetId, datasetName: string) {
   if (preset === "cxalloy-issues") return "CxAlloy";
   if (preset === "doxel-progress") return "Doxel";
   return datasetName;
+}
+
+function sourceFromLabel(label: string): Plan["source"] {
+  if (label === "CxAlloy issues") return "cxalloy-issues";
+  if (label === "ACC issues") return "acc-issues";
+  if (label === "Procore RFIs") return "procore-rfi";
+  if (label === "Procore punch") return "procore-punch";
+  return "";
 }
 
 function sourceLabel(source: Plan["source"]) {

@@ -99,21 +99,21 @@ test("Doxel keeps the latest capture and does not add a rollup to a detail row",
   assert.equal(project.datasets[0]?.versions[0]?.exportDate, "2026-12-06");
 
   const overall = answerFromPlans([project], "What is overall progress?", []);
-  assert.equal(overall.lead, "Overall progress is 98.5% installed and 100% planned, 4 days behind.");
+  assert.equal(overall.lead, "Overall progress is 98.5% installed vs 100% planned, 4 days behind.");
   assert.equal(overall.asOf, "Dec 6, 2026");
 
   const electrical = answerFromPlans([project], "What is Electrical progress?", []);
-  assert.equal(electrical.lead, "Electrical progress is 86.5% installed and 100% planned, 19 days behind.");
+  assert.equal(electrical.lead, "Electrical progress is 86.5% installed vs 100% planned, 19 days behind.");
   assert.equal(electrical.lead.includes("126.5"), false);
-  assert.equal(electrical.sourceLine, "Doxel progress · Dec 6, 2026");
+  assert.equal(electrical.sourceLine, "Doxel progress · Dec 6, 2026 · Latest capture");
 
   const floor = answerFromPlans([project], "What is Electrical progress on Floor 1?", []);
   assert.equal(floor.lead, "This capture has no single progress total for Floor 1.");
-  assert.equal(floor.sourceLine, "Doxel progress · Dec 6, 2026");
+  assert.equal(floor.sourceLine, "Doxel progress · Dec 6, 2026 · Latest capture");
   assert.deepEqual(floor.gaps, []);
 
   const conduit = answerFromPlans([project], "What is Electrical Conduit progress on Floor 1?", []);
-  assert.equal(conduit.lead, "Electrical Conduit progress in Floor 1 is 80% installed and 100% planned, 3 days behind.");
+  assert.equal(conduit.lead, "Electrical Conduit progress in Floor 1 is 80% installed vs 100% planned, 3 days behind.");
 
   const critical = answerFromPlans([project], "What is on the critical path?", []);
   assert.equal(critical.lead, "Critical path is not available.");
@@ -123,15 +123,15 @@ test("Doxel keeps the latest capture and does not add a rollup to a detail row",
   assert.equal(furthest.lead.includes("98.5"), false);
   assert.equal(furthest.visual, "rank");
   assert.equal(furthest.rank[0]?.label, "Electrical");
-  assert.equal(furthest.sourceLine, "Doxel progress · Dec 6, 2026");
+  assert.equal(furthest.sourceLine, "Doxel progress · Dec 6, 2026 · Latest capture");
 
   const byTrade = answerFromPlans([project], "progress by trade", []);
   assert.equal(byTrade.lead, "Electrical is furthest behind, 19 days behind.");
   assert.equal(byTrade.rank.map((row) => row.label).includes("Mechanical"), true);
 
   const vs = answerFromPlans([project], "electrical vs mechanical progress", []);
-  assert.match(vs.lead, /Electrical progress is 86.5% installed and 100% planned, 19 days behind/);
-  assert.match(vs.rest, /Mechanical progress is 91.5% installed and 100% planned, 8 days behind/);
+  assert.match(vs.lead, /Electrical progress is 86.5% installed vs 100% planned, 19 days behind/);
+  assert.match(vs.rest, /Mechanical progress is 91.5% installed vs 100% planned, 8 days behind/);
 
   const floorRank = answerFromPlans([project], "Which floor is furthest behind?", []);
   assert.equal(floorRank.lead, "Floor 2 is furthest behind, 12 days behind.");
@@ -149,13 +149,13 @@ test("Doxel keeps the latest capture and does not add a rollup to a detail row",
   assert.equal(behindCount.lead, "2 trades are behind.");
 
   const days = answerFromPlans([project], "How many days behind are we?", []);
-  assert.equal(days.lead, "Overall progress is 98.5% installed and 100% planned, 4 days behind.");
+  assert.equal(days.lead, "Overall progress is 98.5% installed vs 100% planned, 4 days behind.");
 
   const schedule = answerFromPlans([project], "Are we on schedule?", []);
-  assert.equal(schedule.lead, "Overall progress is 98.5% installed and 100% planned, 4 days behind.");
+  assert.equal(schedule.lead, "Overall progress is 98.5% installed vs 100% planned, 4 days behind.");
 
   const electricalBehind = answerFromPlans([project], "Is electrical behind?", []);
-  assert.equal(electricalBehind.lead, "Electrical progress is 86.5% installed and 100% planned, 19 days behind.");
+  assert.equal(electricalBehind.lead, "Electrical progress is 86.5% installed vs 100% planned, 19 days behind.");
 
   const mixedFinish = answerFromPlans([project], "Which trade is furthest behind, and what is the finish date?", []);
   assert.equal(mixedFinish.lead, "Electrical is furthest behind, 19 days behind.");
