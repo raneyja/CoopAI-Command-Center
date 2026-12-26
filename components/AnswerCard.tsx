@@ -21,18 +21,21 @@ export function AnswerCard({ answer, base, bare = false, conversation = false, i
             </p>
           ))
         )}
-        {answer.visual !== "none" ? (
+        {answer.rank.length > 0 ? (
+          <WaveTable kind="rank" question={answer.question} title={answer.cardTitle || "Ranking"} date={!conversation ? date : ""} conversation={conversation} rows={answer.rank} base={base} />
+        ) : null}
+        {answer.list.length > 0 ? (
+          <WaveTable kind="list" question={answer.question} title={answer.rank.length > 0 ? "Records" : answer.cardTitle || "Records"} date="" conversation={conversation} rows={answer.list} base={base} />
+        ) : null}
+        {answer.visual === "line" ? (
           <section className={conversation ? "answer-visual" : "card answer-card"}>
             <div className="answer-head">
               <h2>{answer.cardTitle}</h2>
               {!conversation && answer.asOf ? <span>{date}</span> : null}
             </div>
-            {answer.visual === "list" ? <RecordTable rows={answer.list} /> : null}
-            {answer.visual === "rank" ? <RankTable rows={answer.rank} base={base} /> : null}
-            {answer.visual === "line" ? <LineChart points={answer.line} /> : null}
-            {answer.more > 0 ? <p className="hint">and {answer.more} more</p> : null}
+            <LineChart points={answer.line} />
           </section>
-        ) : !conversation && answer.asOf ? (
+        ) : answer.rank.length === 0 && answer.list.length === 0 && !conversation && answer.asOf ? (
           <p className="hint">{date}</p>
         ) : null}
         {answer.callout ? <p className={conversation ? "answer-more" : "callout"}>{answer.callout}</p> : null}
@@ -83,6 +86,51 @@ function Finding({ text }: { text: string }) {
       <strong>{match[2]}</strong>
       {match[3]}
     </>
+  );
+}
+
+function waveSize(question: string, kind: "rank" | "list") {
+  const top = question.match(/\btop\s+(\d+)\b/i);
+  if (top) return Number(top[1]);
+  return kind === "rank" ? 5 : 10;
+}
+
+function WaveTable({
+  kind,
+  question,
+  title,
+  date,
+  conversation,
+  rows,
+  base,
+}: {
+  kind: "rank" | "list";
+  question: string;
+  title: string;
+  date: string;
+  conversation: boolean;
+  rows: RankRow[] | ListRow[];
+  base: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const wave = waveSize(question, kind);
+  const hidden = Math.max(0, rows.length - wave);
+  const shown = open || hidden === 0 ? rows : rows.slice(0, wave);
+  return (
+    <section className={conversation ? "answer-visual" : "card answer-card"}>
+      <div className="answer-head">
+        <h2>{title}</h2>
+        {date ? <span>{date}</span> : null}
+      </div>
+      <div className="sheet-scroll">
+        {kind === "list" ? <RecordTable rows={shown as ListRow[]} /> : <RankTable rows={shown as RankRow[]} base={base} />}
+      </div>
+      {hidden > 0 ? (
+        <button type="button" className="show-more" onClick={() => setOpen((value) => !value)}>
+          {open ? "Show less" : `Show all ${rows.length}`}
+        </button>
+      ) : null}
+    </section>
   );
 }
 

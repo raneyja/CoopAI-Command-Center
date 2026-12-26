@@ -575,25 +575,13 @@ fieldset.entry legend { font-size: 13px; color: var(--muted); }
   .settings-grid .wide { grid-column: auto; }
   .add-place, .invite-grid, .import-grid { grid-template-columns: 1fr; }
   .role-form { flex-wrap: wrap; }
-  .sheet thead { display: none; }
-  .sheet, .sheet tbody, .sheet tr, .sheet td { display: block; width: 100%; }
-  .sheet tr {
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    margin-bottom: 10px;
-    padding: 4px 0;
-  }
-  .sheet td {
-    display: flex;
-    justify-content: space-between;
-    gap: 12px;
-    border-top: none;
-    padding: 8px 12px;
-  }
-  .sheet td::before {
-    content: attr(data-label);
-    color: var(--muted);
-    font-weight: 500;
+  .sheet-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .sheet { font-size: 12px; }
+  .sheet th, .sheet td { padding: 8px 6px; }
+  .sheet th:first-child, .sheet td:first-child {
+    position: sticky;
+    left: 0;
+    background: var(--bg);
   }
   .place {
     flex-wrap: wrap;
@@ -780,6 +768,16 @@ p.source-line { display: block; cursor: default; }
 .source-block .sheet { margin-top: 10px; }
 .answer-visual { margin-top: 16px; }
 .answer-visual .sheet { font-variant-numeric: tabular-nums; }
+.sheet-scroll { overflow-x: auto; }
+.show-more {
+  margin-top: 10px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  padding: 0;
+  cursor: pointer;
+  font: inherit;
+}
 .convo .evidence { margin-top: 16px; }
 .convo .evidence summary { color: #c9c9c4; }
 

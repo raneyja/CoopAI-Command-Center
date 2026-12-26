@@ -94,7 +94,7 @@ function oneClause(projects: Project[], question: string, clause: string): Answe
   const kind = clauseKind(clause);
   if (kind === "critical") return progressCard(question, "Critical path is not available.", "", "");
   if (kind === "unavailable") return progressCard(question, "That part is not available.", "", "");
-  if (kind === "finish") return gapCard(question, "A finish date isn't in the data, so that part has no answer.");
+  if (kind === "finish") return gapCard(question, "A finish date isn't in the files.");
   if (kind === "progress") return progressAnswer(projects, question, clause);
   return null;
 }
@@ -457,7 +457,7 @@ function progressLead(question: string, record: ImportRecord, trade: string, cat
   let lead = `${name} progress${where} is ${pct(installed)} installed`;
   if (planned === null || planned === undefined) lead += ". The schedule comparison is not available.";
   else {
-    lead += ` and ${pct(planned)} planned`;
+    lead += ` vs ${pct(planned)} planned`;
     if (days === null || days === undefined) lead += ". The schedule comparison is not available.";
     else lead += `, ${daysPhrase(days)}.`;
   }
@@ -475,12 +475,12 @@ function sortRows(rows: RankRow[], mode: RankMode) {
 function mergeAnswers(question: string, parts: Answer[]): Answer {
   const leads = parts.map((part) => part.lead).filter(Boolean);
   const gaps = parts.flatMap((part) => part.gaps);
-  const ranked = parts.find((part) => part.visual === "rank");
-  const listed = parts.find((part) => part.visual === "list");
+  const ranked = parts.find((part) => part.visual === "rank" || part.rank.length > 0);
+  const listed = parts.find((part) => part.visual === "list" || part.list.length > 0);
   const files = parts.map((part) => part.sourceLine).filter(Boolean);
-  const card = progressCard(question, leads[0] ?? gaps[0] ?? "", "", "");
-  card.rest = leads.slice(1).join(" ");
-  card.gaps = leads.length ? [...parts.flatMap((part) => (part.lead ? part.gaps : [])), ...gaps.filter((gap) => !leads.includes(gap) && gap !== leads[0])] : gaps.slice(1);
+  const card = progressCard(question, leads.join(" ") || gaps[0] || "", "", "");
+  card.rest = "";
+  card.gaps = leads.length ? gaps.filter((gap) => !leads.includes(gap)) : gaps.slice(1);
   if (!leads.length && gaps.length) {
     card.lead = gaps[0];
     card.gaps = gaps.slice(1);
@@ -489,10 +489,12 @@ function mergeAnswers(question: string, parts: Answer[]): Answer {
     card.visual = "rank";
     card.cardTitle = ranked.cardTitle;
     card.rank = ranked.rank;
-  } else if (listed) {
-    card.visual = "list";
-    card.cardTitle = listed.cardTitle;
+  }
+  if (listed) {
+    if (!ranked) card.visual = "list";
     card.list = listed.list;
+    card.more = listed.more;
+    if (!ranked) card.cardTitle = listed.cardTitle;
   }
   card.sourceLine = [...new Set(files)].join(" · ");
   card.asOf = parts.map((part) => part.asOf).find(Boolean) ?? "";
@@ -509,7 +511,7 @@ function withSource(answer: Answer, captures: CaptureRow[]): Answer {
     return answer;
   }
   const date = dates[0] ?? "";
-  answer.sourceLine = date ? `${names.join(" · ")} · ${longDate(date)}` : names.join(" · ");
+  answer.sourceLine = date ? `${names.join(" · ")} · ${longDate(date)} · Latest capture` : `${names.join(" · ")} · Latest capture`;
   answer.asOf = date ? longDate(date) : "";
   return answer;
 }
@@ -543,7 +545,7 @@ function gapCard(question: string, gap: string): Answer {
 
 function clauseGap(clause: string) {
   const kind = clauseKind(clause);
-  if (kind === "finish") return "A finish date isn't in the data, so that part has no answer.";
+  if (kind === "finish") return "A finish date isn't in the files.";
   if (kind === "unavailable" || kind === "critical") return "That part is not available.";
   return `${clause} isn't in the data, so that part has no answer.`;
 }

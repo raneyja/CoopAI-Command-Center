@@ -26,7 +26,8 @@ export async function continueChat(input: {
   const saved = input.chatId ? await readChat(viewer.stage, viewer, input.chatId) : null;
   const history = saved && saved.projectId === input.projectId ? saved.turns : input.prior;
   const earlier = history.filter((turn) => turn.question).map((turn) => turn.question).slice(-40);
-  const answer = question ? await answerFor(projects, question, earlier) : unreadAnswer("");
+  const last = [...history].reverse().find((turn) => turn.answer)?.answer;
+  const answer = question ? await answerFor(projects, question, earlier, last) : unreadAnswer("");
   if (image && question) {
     if (!answer.rest) answer.rest = UNREAD;
     else if (!answer.rest.includes(UNREAD)) answer.rest = `${answer.rest} ${UNREAD}`;
