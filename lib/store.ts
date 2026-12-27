@@ -569,6 +569,7 @@ export async function addMissingSchedulePlaces(stage: DataStage, person: Person,
     for (const item of missing) {
       const name = item.room.trim();
       if (!name || name.length > 80 || project.locations.length >= 400) continue;
+      if (item.rank === "Level" && project.locations.some((place) => place.rank === "Level" && place.name.trim().toLowerCase() === name.toLowerCase())) continue;
       if (project.locations.some((place) => place.parentId === item.floorId && place.name.trim() === name)) continue;
       const added = addPlace(project, { id: crypto.randomUUID(), name, rank: item.rank, parentId: item.floorId });
       if (!added.ok) continue;
