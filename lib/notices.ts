@@ -101,7 +101,7 @@ export function noticeText(input: {
     case "need-import-name":
       return "Name this import.";
     case "bad-file":
-      return "Use a CSV or Excel file.";
+      return "Use a CSV, Excel, XER, or P6 XML file.";
     case "empty-file":
       return "This file has no rows.";
     case "big-file":

@@ -28,6 +28,7 @@ test("Procore RFIs and Procore punch sit in the Procore group", () => {
   assert.equal(toolName("procore-punch"), "Procore");
   assert.equal(toolName("acc-issues"), "ACC");
   assert.equal(toolName("doxel-progress"), "Doxel");
+  assert.equal(toolName("p6-schedule"), "Primavera P6");
   assert.equal(toolName("cxalloy-issues"), "CxAlloy");
   assert.equal(toolName(""), "Other");
 });

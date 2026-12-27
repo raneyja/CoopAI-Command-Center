@@ -1,0 +1,27 @@
+ERMHDR	20.12	2026-12-06	Project	admin	admin	dbxDatabaseNoName	Project Management	USD
+%T	PROJECT
+%F	proj_id	last_recalc_date	plan_end_date	scd_end_date
+%R	1	2026-12-06 17:00	2026-12-14 17:00	2027-03-02 17:00
+%T	PROJWBS
+%F	wbs_id	proj_id	proj_node_flag	wbs_name	parent_wbs_id
+%R	49	1	Y	Data Center Demo 2025	
+%R	2	1	N	Floor 1	49
+%R	103	1	N	EXT NE	2
+%T	RSRC
+%F	rsrc_id	rsrc_name
+%R	2	Voltex Electric
+%R	9	Summit Interiors
+%T	TASK
+%F	task_id	wbs_id	phys_complete_pct	status_code	task_code	task_name	rsrc_id	total_float_hr_cnt	act_end_date	target_start_date	target_end_date	driving_path_flag
+%R	1	103	40	TK_Active	A100	Electrical set	2	0		2026-12-01 08:00	2026-12-10 17:00	Y
+%R	2	103	0	TK_NotStart	A200	Wall track	9	0		2026-12-11 08:00	2026-12-20 17:00	N
+%R	3	2	100	TK_Complete	A300	Slab	2	0	2026-11-01 17:00	2026-10-01 08:00	2026-11-01 17:00	N
+%T	UDFTYPE
+%F	udf_type_id	udf_type_label
+%R	9	Discipline
+%T	UDFVALUE
+%F	udf_type_id	fk_id	udf_text
+%R	9	1	Electrical
+%R	9	2	Wall Gypboard
+%R	9	3	Concrete
+%E

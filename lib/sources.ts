@@ -13,12 +13,13 @@ export type SourceGroup = {
   rows: SourceRow[];
 };
 
-const TOOL_ORDER = ["Procore", "ACC", "Doxel"];
+const TOOL_ORDER = ["Procore", "ACC", "Doxel", "Primavera P6"];
 
 export function toolName(preset: PresetId) {
   if (preset === "procore-rfi" || preset === "procore-punch") return "Procore";
   if (preset === "acc-issues") return "ACC";
   if (preset === "doxel-progress") return "Doxel";
+  if (preset === "p6-schedule") return "Primavera P6";
   if (preset === "cxalloy-issues") return "CxAlloy";
   return "Other";
 }

@@ -125,7 +125,7 @@ export default async function UploadPage({
                 </label>
                 <label className="entry">
                   <span>File</span>
-                  <input name="file" type="file" required accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" />
+                  <input name="file" type="file" required accept={offered?.id === "p6-schedule" ? ".xer,.xml,application/xml,text/xml" : ".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"} />
                 </label>
                 <div className="form-actions">
                   <Link className="ghost" href={`/projects/${project.id}/sources`}>

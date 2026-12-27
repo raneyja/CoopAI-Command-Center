@@ -50,6 +50,14 @@ export const COLUMN_USES = [
   "percent",
   "planned",
   "ahead",
+  "start",
+  "finish",
+  "actualFinish",
+  "baselineFinish",
+  "float",
+  "critical",
+  "dataDate",
+  "scheduledFinish",
 ] as const;
 
 export type ColumnUse = (typeof COLUMN_USES)[number];
@@ -64,7 +72,7 @@ export type ColumnChoice = { header: string; use: ColumnPick };
 
 export type ValueChoice = { raw: string; to: string };
 
-export const PRESET_IDS = ["procore-rfi", "procore-punch", "acc-issues", "cxalloy-issues", "doxel-progress"] as const;
+export const PRESET_IDS = ["procore-rfi", "procore-punch", "acc-issues", "cxalloy-issues", "doxel-progress", "p6-schedule"] as const;
 
 export type PresetId = (typeof PRESET_IDS)[number] | "";
 
@@ -118,6 +126,15 @@ export type ImportRecord = {
   planned?: number | null;
   aheadBehind?: number | null;
   rollup?: boolean;
+  start?: string | null;
+  finish?: string | null;
+  actualFinish?: string | null;
+  baselineFinish?: string | null;
+  percentComplete?: number | null;
+  totalFloat?: number | null;
+  critical?: boolean;
+  dataDate?: string | null;
+  scheduledFinish?: string | null;
 };
 
 export type ImportVersion = {

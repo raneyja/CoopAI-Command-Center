@@ -45,7 +45,12 @@ export async function uploadFile(formData: FormData) {
     preset,
     fileName: file.name,
     sheetName: table.sheetName,
-    exportDate: preset === "doxel-progress" ? latestReportDate({ headers: table.headers, rows: table.rows, columns: columnsFor(table.headers, saved, preset), dateOrder: order } as ImportDraft) || dateFromFileName(file.name, order) : dateFromFileName(file.name, order),
+    exportDate:
+      preset === "p6-schedule"
+        ? table.exportDate || dateFromFileName(file.name, order)
+        : preset === "doxel-progress"
+          ? latestReportDate({ headers: table.headers, rows: table.rows, columns: columnsFor(table.headers, saved, preset), dateOrder: order } as ImportDraft) || dateFromFileName(file.name, order)
+          : dateFromFileName(file.name, order),
     dateOrder: order,
     headers: table.headers,
     rows: table.rows,

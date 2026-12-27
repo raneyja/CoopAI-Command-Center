@@ -40,7 +40,7 @@ Locations stay inside their project. Companies and trades roll up across the por
 
 ## Import
 
-CSV and Excel both become the same row table. A later API pull uses that same matcher. P6 XML and XER wait for the schedule phase.
+CSV, Excel, P6 XER, and P6 XML become the same row table. A later API pull uses that same matcher.
 
 The project lists are the standard. Each dataset maps columns onto CoopAI fields, then values onto the tree, the trades, and the companies. A saved map replays. A new or renamed column stops for review. A missing required column rejects the whole file.
 
@@ -64,7 +64,7 @@ The visible RFI number is the key inside a file. It is not a stable Procore API 
 | ACC issues | One issue. Excel. Issue type is not a trade. | First build |
 | CxAlloy issues | One issue. Tests and attempts are a later dataset. | Issues in the first build |
 | Doxel progress | One capture, one trade, one category, one place. Rollup rows are stored apart from detail and are never added to them. | Progress phase |
-| P6 | One activity. Baseline is a second file joined on activity id. Critical path is read from the file. | Schedule phase |
+| P6 | One activity. Baseline is a second file joined on activity id. Critical path is read from the file. | Built |
 | Touchplan | One commitment, or one reported percent plan complete for an area and week. Do not sum areas unless Touchplan reported a project total. | Look-ahead phase |
 
 A percent is installed divided by total for that single grain. Percents are not averaged across units.
