@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<APIBusinessObjects>
+  <Project>
+    <Name>Data Center Demo 2025</Name>
+    <DataDate>2026-12-06T17:00:00</DataDate>
+    <ScheduledFinishDate>2027-03-02T17:00:00</ScheduledFinishDate>
+  </Project>
+  <WBS>
+    <ObjectId>2</ObjectId>
+    <Name>Floor 1</Name>
+    <ParentObjectId>1</ParentObjectId>
+  </WBS>
+  <Resource>
+    <ObjectId>2</ObjectId>
+    <Name>Voltex Electric</Name>
+  </Resource>
+  <Activity>
+    <Id>A100</Id>
+    <Name>Electrical set</Name>
+    <Status>In Progress</Status>
+    <WBSObjectId>2</WBSObjectId>
+    <Discipline>Electrical</Discipline>
+    <PrimaryResourceObjectId>2</PrimaryResourceObjectId>
+    <StartDate>2026-12-01T08:00:00</StartDate>
+    <FinishDate>2026-12-10T17:00:00</FinishDate>
+    <PhysicalPercentComplete>40</PhysicalPercentComplete>
+    <TotalFloat>0</TotalFloat>
+    <DrivingPathFlag>Y</DrivingPathFlag>
+  </Activity>
+</APIBusinessObjects>

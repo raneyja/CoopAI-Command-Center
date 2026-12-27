@@ -2,7 +2,7 @@ import Link from "next/link";
 import { acceptFile } from "@/app/import-actions";
 import { first, Notice } from "@/components/Notice";
 import { RememberStep } from "@/components/RememberStep";
-import { longDate, meaningLabel, reviewImport, reviewLines } from "@/lib/import";
+import { longDate, meaningLabel, reviewImport, reviewLines, scheduleReview } from "@/lib/import";
 import { openProject } from "@/lib/project-page";
 import { distinctTrades } from "@/lib/presets";
 
@@ -32,6 +32,7 @@ export default async function ReviewPage({
   const tradeIndex = draft.columns.findIndex((column) => column.use === "trade");
   const oneTrade = tradeIndex >= 0 && distinctTrades(draft.rows.map((row) => row[tradeIndex] ?? "")).length === 1;
   const lines = reviewLines(review);
+  const schedule = draft.preset === "p6-schedule" ? scheduleReview(review.records) : null;
   return (
     <>
       <RememberStep projectId={project.id} step="review" />
@@ -45,9 +46,24 @@ export default async function ReviewPage({
         <div className="stats">
           <div className="stat">
             <b>{review.items}</b>
-            <span>{draft.preset === "doxel-progress" ? "Rows" : "Items"}</span>
+            <span>{draft.preset === "p6-schedule" ? "Activities" : draft.preset === "doxel-progress" ? "Rows" : "Items"}</span>
           </div>
-          {draft.preset === "doxel-progress" ? (
+          {schedule ? (
+            <>
+              <div className="stat">
+                <b>{schedule.dataDate ? longDate(schedule.dataDate) : "—"}</b>
+                <span>Data date</span>
+              </div>
+              <div className="stat">
+                <b>{schedule.scheduledFinish ? longDate(schedule.scheduledFinish) : "—"}</b>
+                <span>Scheduled finish</span>
+              </div>
+              <div className="stat">
+                <b>{schedule.critical}</b>
+                <span>Critical activities</span>
+              </div>
+            </>
+          ) : draft.preset === "doxel-progress" ? (
             <div className="stat">
               <b>{longDate(draft.exportDate)}</b>
               <span>Latest capture</span>
@@ -63,7 +79,7 @@ export default async function ReviewPage({
             <span>Location not matched</span>
           </div>
         </div>
-        {draft.preset === "doxel-progress" ? null : (
+        {draft.preset === "doxel-progress" || draft.preset === "p6-schedule" ? null : (
           <table className="sheet">
             <thead>
               <tr>

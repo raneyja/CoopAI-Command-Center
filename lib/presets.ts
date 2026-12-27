@@ -59,6 +59,16 @@ export const PRESETS: Preset[] = [
       "Upload it here. The next file with the same name uses this match.",
     ],
   },
+  {
+    id: "p6-schedule",
+    label: "Primavera P6",
+    blurb: "One activity per row. The finish date and the critical path come from this file.",
+    steps: [
+      "Export the schedule from Primavera P6 as XER. XML works when the same activity columns are present.",
+      "The data date in the export is the export date.",
+      "Upload it here. The next export with the same name uses this match.",
+    ],
+  },
 ];
 
 export const IMPORT_PRESETS = PRESETS.filter((preset) => preset.id !== "cxalloy-issues");
@@ -75,7 +85,7 @@ export function headerKey(header: string) {
   return header.trim().toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim();
 }
 
-const LOCKED: Record<"procore-rfi" | "procore-punch" | "acc-issues" | "doxel-progress", { use: Record<string, ColumnPick>; ignore: Set<string> }> = {
+const LOCKED: Record<"procore-rfi" | "procore-punch" | "acc-issues" | "doxel-progress" | "p6-schedule", { use: Record<string, ColumnPick>; ignore: Set<string> }> = {
   "procore-rfi": {
     use: {
       number: "number",
@@ -186,10 +196,30 @@ const LOCKED: Record<"procore-rfi" | "procore-punch" | "acc-issues" | "doxel-pro
       "critical path",
     ]),
   },
+  "p6-schedule": {
+    use: {
+      "activity id": "number",
+      "activity name": "title",
+      status: "status",
+      wbs: "location",
+      discipline: "trade",
+      contractor: "company",
+      start: "start",
+      finish: "finish",
+      "actual finish": "actualFinish",
+      "baseline finish": "baselineFinish",
+      "percent complete": "percent",
+      "total float": "float",
+      critical: "critical",
+      "data date": "dataDate",
+      "scheduled finish": "scheduledFinish",
+    },
+    ignore: new Set(),
+  },
 };
 
 export function presetUse(header: string, preset: PresetId): ColumnPick | null | undefined {
-  if (preset === "procore-rfi" || preset === "procore-punch" || preset === "acc-issues" || preset === "doxel-progress") {
+  if (preset === "procore-rfi" || preset === "procore-punch" || preset === "acc-issues" || preset === "doxel-progress" || preset === "p6-schedule") {
     if (preset === "procore-punch" && header.trim() === "#") return "number";
     const locked = LOCKED[preset];
     const key = headerKey(header);
@@ -222,6 +252,11 @@ export function presetMeaning(preset: PresetId, raw: string): Meaning | "" {
     if (key === "open") return "open";
     if (key === "closed") return "closed";
     if (key === "draft") return "draft";
+    return "";
+  }
+  if (preset === "p6-schedule") {
+    if (key === "complete") return "closed";
+    if (key === "in progress" || key === "not started") return "open";
     return "";
   }
   return "";

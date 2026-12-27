@@ -62,6 +62,22 @@ export function useLabel(use: ColumnPick) {
       return "Planned percent complete";
     case "ahead":
       return "Days ahead or behind";
+    case "start":
+      return "Start";
+    case "finish":
+      return "Finish";
+    case "actualFinish":
+      return "Actual finish";
+    case "baselineFinish":
+      return "Baseline finish";
+    case "float":
+      return "Total float";
+    case "critical":
+      return "Critical";
+    case "dataDate":
+      return "Data date";
+    case "scheduledFinish":
+      return "Scheduled finish";
     case "skip":
       return "Not used";
     default:
@@ -122,6 +138,10 @@ export function columnGate(columns: ColumnChoice[], preset: PresetId = ""): Ok |
   const uses = columns.map((column) => column.use).filter((use) => use !== "skip");
   if (preset === "doxel-progress") {
     for (const use of ["report", "trade", "category", "floor", "zone", "installed", "total", "unit", "percent", "planned", "ahead"] as const) {
+      if (!uses.includes(use)) return { ok: false, code: "need-choice" };
+    }
+  } else if (preset === "p6-schedule") {
+    for (const use of ["number", "title", "status", "location", "trade", "company", "start", "finish", "percent", "float", "critical", "dataDate", "scheduledFinish"] as const) {
       if (!uses.includes(use)) return { ok: false, code: "need-choice" };
     }
   } else {
@@ -439,6 +459,29 @@ function toRecord(
     closedRaw,
     conflicts,
     originals,
+    ...scheduleFields(rawOf, draft.dateOrder),
+  };
+}
+
+function scheduleFields(rawOf: (use: ColumnUse) => string, order: DateOrder) {
+  const startRaw = rawOf("start");
+  const finishRaw = rawOf("finish");
+  const actualRaw = rawOf("actualFinish");
+  const baselineRaw = rawOf("baselineFinish");
+  const dataRaw = rawOf("dataDate");
+  const scheduledRaw = rawOf("scheduledFinish");
+  const criticalRaw = rawOf("critical").trim().toLowerCase();
+  if (!startRaw && !finishRaw && !dataRaw && !scheduledRaw && !rawOf("float") && !criticalRaw) return {};
+  return {
+    start: startRaw ? parseStoredDate(startRaw, order) : null,
+    finish: finishRaw ? parseStoredDate(finishRaw, order) : null,
+    actualFinish: actualRaw ? parseStoredDate(actualRaw, order) : null,
+    baselineFinish: baselineRaw ? parseStoredDate(baselineRaw, order) : null,
+    percentComplete: numberOf(rawOf("percent")),
+    totalFloat: numberOf(rawOf("float")),
+    critical: criticalRaw === "yes" || criticalRaw === "y" || criticalRaw === "true" || criticalRaw === "1",
+    dataDate: dataRaw ? parseStoredDate(dataRaw, order) : null,
+    scheduledFinish: scheduledRaw ? parseStoredDate(scheduledRaw, order) : null,
   };
 }
 
@@ -462,6 +505,22 @@ function resolveOne(
   if (kind === "places") return fillPlace(raw, project.locations).placeId;
   if (kind === "trades") return matchList(raw, project.trades) ?? "";
   return matchCompany(raw, project.companies);
+}
+
+export function scheduleReview(records: ImportRecord[]) {
+  const dataDates = [...new Set(records.map((record) => record.dataDate || "").filter(Boolean))].sort();
+  const finishes = [...new Set(records.map((record) => record.scheduledFinish || "").filter(Boolean))].sort();
+  return {
+    dataDate: dataDates.at(-1) ?? "",
+    scheduledFinish: finishes.at(-1) ?? "",
+    critical: records.filter((record) => onCriticalPath(record)).length,
+  };
+}
+
+export function onCriticalPath(record: ImportRecord) {
+  if (record.critical) return true;
+  if (record.meaning === "closed" || record.statusRaw.trim().toLowerCase() === "complete") return false;
+  return record.totalFloat !== null && record.totalFloat !== undefined && record.totalFloat <= 0;
 }
 
 export function latestReportDate(draft: ImportDraft) {

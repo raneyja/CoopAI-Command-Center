@@ -1,4 +1,5 @@
 import { inflateRawSync } from "node:zlib";
+import { readP6 } from "./p6";
 import type { DateOrder } from "./types";
 
 // Excel date cells are stored as YYYY-MM-DD so a later change of date order does not reread them.
@@ -7,7 +8,7 @@ const MAX_BYTES = 8 * 1024 * 1024;
 const MAX_ROWS = 25000;
 const MAX_COLUMNS = 200;
 
-export type Table = { sheetName: string; headers: string[]; rows: string[][] };
+export type Table = { sheetName: string; headers: string[]; rows: string[][]; exportDate?: string };
 
 export function readTable(
   fileName: string,
@@ -21,6 +22,7 @@ export function readTable(
   try {
     if (lower.endsWith(".csv")) return limit(parseCsv(bytes.toString("utf8")));
     if (lower.endsWith(".xlsx")) return limit(parseXlsx(bytes, sheetName));
+    if (lower.endsWith(".xer") || lower.endsWith(".xml")) return limit(readP6(fileName, bytes));
   } catch {
     return { ok: false, code: "bad-file" };
   }

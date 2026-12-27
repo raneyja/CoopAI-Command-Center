@@ -165,7 +165,7 @@ function MatchTable({
       <h2>{title}</h2>
       {rows.length === 0 ? <p className="hint">{emptyFile}</p> : null}
       {missing ? <p>{missing}</p> : null}
-      {rows.length > 0 && !missing ? (
+      {rows.length > 0 ? (
         <table className="sheet">
           <thead>
             <tr>

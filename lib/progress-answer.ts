@@ -1,4 +1,4 @@
-import { longDate } from "./import";
+import { longDate, onCriticalPath } from "./import";
 import type { Answer, RankRow } from "./answer";
 import type { Dataset, ImportRecord, ImportVersion, Project } from "./types";
 
@@ -56,7 +56,7 @@ export function clauseKind(clause: string): "progress" | "critical" | "unavailab
   const text = folded(clause);
   if (/\bcritical path\b/.test(text)) return "critical";
   if (asksUnavailable(text)) return "unavailable";
-  if (/\bfinish date\b/.test(text)) return "finish";
+  if (/\bfinish date\b/.test(text) || /\bwhen does the project finish\b/.test(text) || /\bproject finish\b/.test(text) || /\bscheduled finish\b/.test(text)) return "finish";
   if (asksProgress(clause)) return "progress";
   if (/\bpunch\b/.test(text)) return "punch";
   if (/\brfis?\b/.test(text)) return "rfi";
@@ -92,17 +92,9 @@ export function localAnswer(projects: Project[], question: string): Answer | nul
 
 function oneClause(projects: Project[], question: string, clause: string): Answer | null {
   const kind = clauseKind(clause);
-  if (kind === "critical") {
-    const card = progressCard(question, "Critical path is not available.", "", "");
-    card.rest = "That comes from the schedule, and the schedule is not in the files.";
-    return card;
-  }
+  if (kind === "critical") return criticalAnswer(projects, question);
   if (kind === "unavailable") return progressCard(question, "That part is not available.", "", "");
-  if (kind === "finish") {
-    const card = progressCard(question, "A finish date isn't in the files.", "", "");
-    card.rest = "Doxel shows days behind. The schedule finish date is not loaded.";
-    return card;
-  }
+  if (kind === "finish") return finishAnswer(projects, question);
   if (kind === "progress") return progressAnswer(projects, question, clause);
   return null;
 }
@@ -522,7 +514,8 @@ function mergeAnswers(question: string, parts: Answer[]): Answer {
   const files = parts.map((part) => part.sourceLine).filter(Boolean);
   const card = progressCard(question, ranked?.lead || leads[0] || gaps[0] || "", "", "");
   const restBits = parts.flatMap((part) => [part.lead === card.lead ? "" : part.lead, part.rest, ...part.gaps.filter((gap) => gap !== card.lead)].filter(Boolean));
-  if (/\bfinish date\b/i.test(question) && !restBits.some((bit) => /finish date/i.test(bit))) {
+  const finishAnswered = parts.some((part) => /\bfinishes\b/i.test(part.lead) || /finish date/i.test(`${part.lead} ${part.rest}`));
+  if (/\bfinish date\b/i.test(question) && !finishAnswered && !restBits.some((bit) => /finish date/i.test(bit))) {
     restBits.push("A finish date isn't in the files.", "Doxel shows days behind.", "The schedule finish date is not loaded.");
   }
   card.rest = restBits.join(" ");
@@ -556,6 +549,85 @@ function withSource(answer: Answer, captures: CaptureRow[]): Answer {
   answer.sourceLine = date ? `${names.join(" · ")} · ${longDate(date)} · Latest capture` : `${names.join(" · ")} · Latest capture`;
   answer.asOf = date ? longDate(date) : "";
   return answer;
+}
+
+function currentSchedules(projects: Project[]) {
+  const found: { project: Project; dataset: Dataset; version: ImportVersion }[] = [];
+  for (const project of projects) {
+    for (const dataset of project.datasets) {
+      if (dataset.preset !== "p6-schedule") continue;
+      const version = dataset.versions.find((item) => item.current);
+      if (version) found.push({ project, dataset, version });
+    }
+  }
+  return found;
+}
+
+function finishAnswer(projects: Project[], question: string): Answer {
+  const schedules = currentSchedules(projects);
+  if (schedules.length === 0) {
+    const card = progressCard(question, "A finish date isn't in the files.", "", "");
+    card.rest = "Doxel shows days behind. The schedule finish date is not loaded.";
+    return card;
+  }
+  const dates = [...new Set(schedules.map((item) => scheduleFinish(item.version)).filter(Boolean))];
+  const asOf = scheduleDate(schedules[0].version);
+  if (dates.length !== 1) {
+    const card = progressCard(question, "The schedule finish date is not in the files.", asOf, "Primavera P6");
+    return card;
+  }
+  const card = progressCard(question, `The project finishes ${longDate(dates[0])}.`, asOf, "Primavera P6");
+  card.sourceLine = asOf ? `Primavera P6 · ${longDate(asOf)}` : "Primavera P6";
+  return card;
+}
+
+function criticalAnswer(projects: Project[], question: string): Answer {
+  const schedules = currentSchedules(projects);
+  if (schedules.length === 0) {
+    const card = progressCard(question, "Critical path is not available.", "", "");
+    card.rest = "That comes from the schedule, and the schedule is not in the files.";
+    return card;
+  }
+  const rows = schedules.flatMap((item) =>
+    item.version.records.filter((record) => onCriticalPath(record)).map((record) => ({ item, record })),
+  );
+  const asOf = scheduleDate(schedules[0].version);
+  if (rows.length === 0) {
+    const card = progressCard(question, "The schedule does not mark a critical path.", asOf, "Primavera P6");
+    card.sourceLine = asOf ? `Primavera P6 · ${longDate(asOf)}` : "Primavera P6";
+    return card;
+  }
+  const card = progressCard(
+    question,
+    rows.length === 1 ? "1 activity is on the critical path." : `${rows.length} activities are on the critical path.`,
+    asOf,
+    "Primavera P6",
+  );
+  card.sourceLine = asOf ? `Primavera P6 · ${longDate(asOf)}` : "Primavera P6";
+  card.visual = "list";
+  card.cardTitle = "Critical activities";
+  card.list = rows.map(({ item, record }) => ({
+    projectId: item.project.id,
+    datasetId: item.dataset.id,
+    key: record.key,
+    title: record.title,
+    place: record.locationRaw,
+    due: record.finish ? longDate(record.finish) : "",
+    overdue: "",
+    ball: record.companyRaw,
+    status: record.statusRaw,
+    source: "Primavera P6",
+    color: "#9A9A96",
+  }));
+  return card;
+}
+
+function scheduleFinish(version: ImportVersion) {
+  return version.records.map((record) => record.scheduledFinish || "").find(Boolean) ?? "";
+}
+
+function scheduleDate(version: ImportVersion) {
+  return version.records.map((record) => record.dataDate || "").find(Boolean) || version.exportDate;
 }
 
 function progressCard(question: string, lead: string, asOf: string, source: string): Answer {
