@@ -26,7 +26,7 @@ export function AddMissingPlaces({ projectId, places }: { projectId: string; pla
                 Back
               </button>
               <button className="primary" type="submit">
-                Add these rooms
+                Add these places
               </button>
             </div>
           </form>
