@@ -22,7 +22,11 @@ export function readTable(
   try {
     if (lower.endsWith(".csv")) return limit(parseCsv(bytes.toString("utf8")));
     if (lower.endsWith(".xlsx")) return limit(parseXlsx(bytes, sheetName));
-    if (lower.endsWith(".xer") || lower.endsWith(".xml")) return limit(readP6(fileName, bytes));
+    if (lower.endsWith(".xer") || lower.endsWith(".xml")) {
+      const table = readP6(fileName, bytes);
+      if ("code" in table) return table;
+      return limit(table);
+    }
   } catch {
     return { ok: false, code: "bad-file" };
   }
