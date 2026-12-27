@@ -678,6 +678,7 @@ fieldset.entry legend { font-size: 13px; color: var(--muted); }
   grid-row: 2;
   width: min(720px, calc(100% - 64px));
   margin: 0 auto;
+  transform: translateY(-112px);
 }
 .portfolio-ask .talk-fit.talk-empty { min-height: 0; }
 .portfolio-projects {
@@ -935,6 +936,9 @@ p.source-line { display: block; cursor: default; }
   .portfolio-projects,
   .portfolio-landing > .notice {
     width: calc(100% - 32px);
+  }
+  .portfolio-ask {
+    transform: translateY(-88px);
   }
   .portfolio-projects {
     margin-top: 32px;
