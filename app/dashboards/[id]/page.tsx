@@ -5,7 +5,7 @@ import { Shell } from "@/components/Shell";
 import { answerFor } from "@/lib/answer-model";
 import { findMember } from "@/lib/members";
 import { portfolioDashboards, savedBy } from "@/lib/store";
-import { visibleProjects } from "@/lib/project-page";
+import { visibleProjectsWithRows } from "@/lib/project-page";
 
 export default async function PortfolioDashboardPage({
   params,
@@ -16,7 +16,7 @@ export default async function PortfolioDashboardPage({
 }) {
   const { id } = await params;
   const query = await searchParams;
-  const { viewer, projects } = await visibleProjects();
+  const { viewer, projects } = await visibleProjectsWithRows();
   if (!viewer) {
     return (
       <Shell viewerName="" projects={[]}>

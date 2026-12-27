@@ -1,8 +1,7 @@
 import { notFound } from "next/navigation";
 import { Shell } from "@/components/Shell";
-import { findMember, roleLabel } from "@/lib/members";
-import { listProjects, projectFor } from "@/lib/store";
-import { currentViewer } from "@/lib/viewer";
+import { roleLabel } from "@/lib/members";
+import { openProject, visibleProjects } from "@/lib/project-page";
 
 export default async function ProjectLayout({
   children,
@@ -12,24 +11,25 @@ export default async function ProjectLayout({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const viewer = await currentViewer();
-  if (!viewer) {
-    return (
-      <Shell viewerName="" projects={[]}>
-        <h1>Sign in to open a project.</h1>
-      </Shell>
-    );
+  const opened = await openProject(id);
+  if (!opened) {
+    const { viewer, projects } = await visibleProjects();
+    if (!viewer) {
+      return (
+        <Shell viewerName="" projects={[]}>
+          <h1>Sign in to open a project.</h1>
+        </Shell>
+      );
+    }
+    notFound();
   }
-  const project = (await projectFor(viewer.stage, id, viewer));
-  if (!project) notFound();
-  const projects = (await listProjects(viewer.stage, viewer));
-  const role = findMember(project.members, viewer)?.role;
+  const { projects } = await visibleProjects();
   return (
     <Shell
-      viewerName={viewer.name}
-      viewerRole={role ? roleLabel(role) : ""}
+      viewerName={opened.viewer.name}
+      viewerRole={roleLabel(opened.role)}
       projects={projects.map((item) => ({ id: item.id, name: item.name }))}
-      project={{ id: project.id, name: project.name, questions: project.questions }}
+      project={{ id: opened.project.id, name: opened.project.name, questions: opened.project.questions }}
     >
       {children}
     </Shell>

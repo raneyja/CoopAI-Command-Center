@@ -27,6 +27,7 @@ import type {
   DataStage,
   Fail,
   ImportDraft,
+  ImportRecord,
   Ok,
   Person,
   Project,
@@ -44,8 +45,15 @@ export async function listProjects(stage: DataStage, person: Person) {
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
 }
 
+export async function listProjectShells(stage: DataStage, person: Person) {
+  return (await readShell(stage))
+    .projects.filter((project) => findMember(project.members, person))
+    .map((project) => structuredClone(project))
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+}
+
 export async function portfolioQuestions(stage: DataStage) {
-  return (await read(stage)).questions ?? [];
+  return (await readShell(stage)).questions ?? [];
 }
 
 export async function rememberQuestion(stage: DataStage, person: Person, projectId: string, text: string): Promise<Ok | Fail> {
@@ -69,7 +77,7 @@ function remember(current: string[], question: string) {
 }
 
 export async function readChat(stage: DataStage, person: Person, chatId: string) {
-  const chat = (await read(stage)).chats?.find((item) => item.id === chatId && item.owner === person.sub);
+  const chat = (await readShell(stage)).chats?.find((item) => item.id === chatId && item.owner === person.sub);
   return chat ? structuredClone(chat) : null;
 }
 
@@ -96,19 +104,39 @@ export async function writeTurn(
 }
 
 export async function projectFor(stage: DataStage, id: string, person: Person) {
-  const project = (await read(stage)).projects.find((item) => item.id === id);
+  return projectFrom(stage, id, person, true);
+}
+
+export async function projectShell(stage: DataStage, id: string, person: Person) {
+  return projectFrom(stage, id, person, false);
+}
+
+export async function loadProjectRows(stage: DataStage, project: Project) {
+  const bag = await readRecords(stage);
+  for (const dataset of project.datasets) {
+    for (const version of dataset.versions ?? []) {
+      if (bag[version.id]) version.records = structuredClone(bag[version.id] ?? []);
+    }
+  }
+  return project;
+}
+
+async function projectFrom(stage: DataStage, id: string, person: Person, rows: boolean) {
+  const store = rows ? await read(stage) : await readShell(stage);
+  const project = store.projects.find((item) => item.id === id);
   if (!project || !findMember(project.members, person)) return null;
   const member = findMember(project.members, person);
   if (member && !member.sub && person.sub) {
-    await update(stage, (store) => {
-      const row = store.projects.find((item) => item.id === id);
+    await update(stage, (draft) => {
+      const row = draft.projects.find((item) => item.id === id);
       const match = row && findMember(row.members, person);
       if (match && !match.sub) match.sub = person.sub;
       return { ok: true as const };
     });
+    const fresh = (rows ? await read(stage) : await readShell(stage)).projects.find((item) => item.id === id);
+    return fresh ? structuredClone(fresh) : null;
   }
-  const fresh = (await read(stage)).projects.find((item) => item.id === id);
-  return fresh ? structuredClone(fresh) : null;
+  return structuredClone(project);
 }
 
 export async function createProjectRecord(
@@ -286,11 +314,11 @@ export async function removePlaceRecord(stage: DataStage, person: Person, projec
   });
 }
 
-async function update<T extends { ok: boolean }>(stage: DataStage, fn: (store: StoreFile) => T): Promise<T> {
+async function update<T extends { ok: boolean }>(stage: DataStage, fn: (store: StoreFile) => T, rows = false): Promise<T> {
   if (process.env.COOPAI_STORE) {
-    const draft = structuredClone(readFileStore());
+    const draft = structuredClone(rows ? readFullFileStore() : readFileShell());
     const result = fn(draft);
-    if (result.ok) writeFileStore(draft);
+    if (result.ok) writeSplitStore(draft, rows);
     return result;
   }
   return transaction(async (query) => {
@@ -298,10 +326,15 @@ async function update<T extends { ok: boolean }>(stage: DataStage, fn: (store: S
       "insert into app_store (stage, document) values ($1, '{\"projects\":[]}'::jsonb) on conflict (stage) do nothing",
       [stage],
     );
-    const rows = await query<{ document: unknown }>("select document from app_store where stage = $1 for update", [stage]);
-    const draft = structuredClone(normalize(rows[0]?.document));
+    await query(
+      "create table if not exists app_records (stage text not null, version_id text not null, records jsonb not null, primary key (stage, version_id))",
+    );
+    const stored = await query<{ document: unknown }>("select document from app_store where stage = $1 for update", [stage]);
+    const draft = structuredClone(normalize(stored[0]?.document));
+    if (inlineRecords(draft)) await saveSplit(query, stage, draft, true);
+    if (rows) putRecords(draft, await readRecordRows(query, stage));
     const result = fn(draft);
-    if (result.ok) await query("update app_store set document = $2::jsonb where stage = $1", [stage, JSON.stringify(draft)]);
+    if (result.ok) await saveSplit(query, stage, draft, rows);
     return result;
   });
 }
@@ -415,7 +448,7 @@ export async function beginImport(
   const named = datasetName(draft.datasetName);
   if (!named.ok) return named;
   if (!isDateOrder(draft.dateOrder)) return { ok: false, code: "bad-order" };
-  const existing = (await read(stage)).projects.find((item) => item.id === projectId);
+  const existing = (await readShell(stage)).projects.find((item) => item.id === projectId);
   const saved = existing?.datasets.find((item) => item.name.toLowerCase() === named.name.toLowerCase()) ?? null;
   const missing = missingRequiredHeader(draft.headers, saved);
   if (saved && missing) {
@@ -482,7 +515,7 @@ export async function saveColumns(
   columns: ColumnChoice[],
 ): Promise<Ok | Fail> {
   if (columns.some((column) => !isColumnPick(column.use))) return { ok: false, code: "need-choice" };
-  const projectDraft = (await read(stage)).projects.find((item) => item.id === projectId)?.draft;
+  const projectDraft = (await readShell(stage)).projects.find((item) => item.id === projectId)?.draft;
   const gate = columnGate(columns, projectDraft?.preset || "");
   if (!gate.ok) return gate;
   return update(stage, (store) => {
@@ -692,7 +725,7 @@ export async function acceptImport(
     for (const item of dataset.versions) item.current = item.exportDate === project.draft?.exportDate;
     project.draft = null;
     return { ok: true };
-  });
+  }, true);
 }
 
 export async function addProjectName(
@@ -773,7 +806,7 @@ export async function renameProjectName(
     names[index] = name;
     retargetName(project, list, from, name);
     return { ok: true };
-  });
+  }, true);
 }
 
 function retargetName(project: Project, list: "trades" | "companies", from: string, to: string) {
@@ -818,11 +851,11 @@ export async function matchCurrentPlaces(
       }
     }
     return { ok: true };
-  });
+  }, true);
 }
 
 export async function portfolioDashboards(stage: DataStage) {
-  return (await read(stage)).dashboards ?? [];
+  return (await readShell(stage)).dashboards ?? [];
 }
 
 export async function createDashboard(stage: DataStage, person: Person, projectId: string, name: string): Promise<Created | Fail> {
@@ -938,7 +971,7 @@ export async function removeDataset(stage: DataStage, person: Person, projectId:
     project.datasets = project.datasets.filter((dataset) => dataset.id !== datasetId);
     if (project.datasets.length === before) return { ok: false, code: "missing-project" };
     return { ok: true };
-  });
+  }, true);
 }
 
 export async function rememberImportStep(
@@ -969,9 +1002,42 @@ export async function cancelImport(stage: DataStage, person: Person, projectId: 
 }
 
 async function read(stage: DataStage): Promise<StoreFile> {
-  if (process.env.COOPAI_STORE) return readFileStore();
+  const store = await readShell(stage);
+  putRecords(store, await readRecords(stage));
+  return store;
+}
+
+async function readShell(stage: DataStage): Promise<StoreFile> {
+  if (process.env.COOPAI_STORE) return readFileShell();
+  await sql(
+    "create table if not exists app_records (stage text not null, version_id text not null, records jsonb not null, primary key (stage, version_id))",
+  );
   const rows = await sql<{ document: unknown }>("select document from app_store where stage = $1", [stage]);
-  return normalize(rows[0]?.document);
+  const store = normalize(rows[0]?.document);
+  if (!inlineRecords(store)) return store;
+  return transaction(async (query) => {
+    await query(
+      "insert into app_store (stage, document) values ($1, '{\"projects\":[]}'::jsonb) on conflict (stage) do nothing",
+      [stage],
+    );
+    const locked = await query<{ document: unknown }>("select document from app_store where stage = $1 for update", [stage]);
+    const draft = normalize(locked[0]?.document);
+    if (inlineRecords(draft)) await saveSplit(query, stage, draft, true);
+    stripRecords(draft);
+    return draft;
+  });
+}
+
+async function readRecords(stage: DataStage): Promise<Record<string, ImportRecord[]>> {
+  if (process.env.COOPAI_STORE) {
+    readFileShell();
+    return readRecordsFile();
+  }
+  await sql(
+    "create table if not exists app_records (stage text not null, version_id text not null, records jsonb not null, primary key (stage, version_id))",
+  );
+  const rows = await sql<{ version_id: string; records: ImportRecord[] }>("select version_id, records from app_records where stage = $1", [stage]);
+  return Object.fromEntries(rows.map((row) => [row.version_id, Array.isArray(row.records) ? row.records : []]));
 }
 
 function readFileStore(): StoreFile {
@@ -980,10 +1046,135 @@ function readFileStore(): StoreFile {
   return normalize(JSON.parse(readFileSync(file, "utf8")));
 }
 
+function readFileShell(): StoreFile {
+  const store = readFileStore();
+  if (!inlineRecords(store)) return store;
+  writeRecordsFile(takeRecords(store));
+  writeFileStore(store);
+  return store;
+}
+
+function readFullFileStore(): StoreFile {
+  const store = readFileShell();
+  putRecords(store, readRecordsFile());
+  return store;
+}
+
 function writeFileStore(store: StoreFile) {
   const file = fileFor();
   mkdirSync(path.dirname(file), { recursive: true });
   writeFileSync(file, JSON.stringify(store, null, 2));
+}
+
+function recordsFile() {
+  return `${fileFor()}.records.json`;
+}
+
+function readRecordsFile(): Record<string, ImportRecord[]> {
+  const file = recordsFile();
+  if (!existsSync(file)) return {};
+  const parsed = JSON.parse(readFileSync(file, "utf8")) as Record<string, ImportRecord[]>;
+  return parsed && typeof parsed === "object" ? parsed : {};
+}
+
+function writeRecordsFile(records: Record<string, ImportRecord[]>) {
+  const file = recordsFile();
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, JSON.stringify(records));
+}
+
+function writeSplitStore(store: StoreFile, rows: boolean) {
+  if (rows) {
+    const kept = readRecordsFile();
+    const next = takeRecords(store);
+    const live = new Set(Object.keys(next));
+    for (const id of Object.keys(kept)) if (!live.has(id)) delete kept[id];
+    writeRecordsFile({ ...kept, ...next });
+  } else {
+    stripRecords(store);
+  }
+  writeFileStore(store);
+}
+
+async function readRecordRows(
+  query: (text: string, params?: unknown[]) => Promise<Record<string, unknown>[]>,
+  stage: DataStage,
+) {
+  const rows = await query("select version_id, records from app_records where stage = $1", [stage]);
+  return Object.fromEntries(
+    rows.map((row) => [String(row.version_id), Array.isArray(row.records) ? (row.records as ImportRecord[]) : []]),
+  );
+}
+
+async function saveSplit(
+  query: (text: string, params?: unknown[]) => Promise<unknown>,
+  stage: DataStage,
+  store: StoreFile,
+  rows: boolean,
+) {
+  if (rows) {
+    const next = takeRecords(store);
+    const live = Object.keys(next);
+    for (const [versionId, records] of Object.entries(next)) {
+      await query(
+        "insert into app_records (stage, version_id, records) values ($1, $2, $3::jsonb) on conflict (stage, version_id) do update set records = excluded.records",
+        [stage, versionId, JSON.stringify(records)],
+      );
+    }
+    if (live.length === 0) await query("delete from app_records where stage = $1", [stage]);
+    else await query("delete from app_records where stage = $1 and not (version_id = any($2::text[]))", [stage, live]);
+  } else {
+    stripRecords(store);
+  }
+  await query("update app_store set document = $2::jsonb where stage = $1", [stage, JSON.stringify(store)]);
+}
+
+function inlineRecords(store: StoreFile) {
+  return store.projects.some((project) =>
+    project.datasets.some((dataset) => (dataset.versions ?? []).some((version) => (version.records ?? []).length > 0)),
+  );
+}
+
+function summarize(version: { records?: ImportRecord[]; recordCount?: number; openCount?: number; needsReview?: boolean }) {
+  const records = version.records ?? [];
+  version.recordCount = records.length;
+  version.openCount = records.filter((record) => record.meaning === "open").length;
+  version.needsReview = records.some((record) => Boolean(record.locationRaw) && !record.placeId);
+}
+
+function takeRecords(store: StoreFile) {
+  const bag: Record<string, ImportRecord[]> = {};
+  for (const project of store.projects) {
+    for (const dataset of project.datasets) {
+      for (const version of dataset.versions ?? []) {
+        summarize(version);
+        bag[version.id] = version.records ?? [];
+        version.records = [];
+      }
+    }
+  }
+  return bag;
+}
+
+function stripRecords(store: StoreFile) {
+  for (const project of store.projects) {
+    for (const dataset of project.datasets) {
+      for (const version of dataset.versions ?? []) {
+        if ((version.records ?? []).length > 0) summarize(version);
+        version.records = [];
+      }
+    }
+  }
+}
+
+function putRecords(store: StoreFile, bag: Record<string, ImportRecord[]>) {
+  for (const project of store.projects) {
+    for (const dataset of project.datasets) {
+      for (const version of dataset.versions ?? []) {
+        if (bag[version.id]) version.records = bag[version.id] ?? [];
+      }
+    }
+  }
 }
 
 function normalize(value: unknown): StoreFile {

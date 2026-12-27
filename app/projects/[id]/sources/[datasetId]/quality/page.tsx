@@ -4,7 +4,7 @@ import { savePlaceMatches } from "@/app/import-actions";
 import { first, Notice } from "@/components/Notice";
 import { QualityPill } from "@/components/QualityPill";
 import { longDate, placeOptions } from "@/lib/import";
-import { openProject } from "@/lib/project-page";
+import { openProjectRows } from "@/lib/project-page";
 import { qualityReport } from "@/lib/quality";
 
 export default async function QualityPage({
@@ -16,7 +16,7 @@ export default async function QualityPage({
 }) {
   const { id, datasetId } = await params;
   const query = await searchParams;
-  const opened = await openProject(id);
+  const opened = await openProjectRows(id);
   if (!opened) return null;
   const { project, role } = opened;
   const dataset = project.datasets.find((item) => item.id === datasetId);

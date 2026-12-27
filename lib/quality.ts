@@ -18,7 +18,7 @@ export type SourceState = "current" | "old" | "review";
 export function sourceState(dataset: Dataset, today: string): SourceState {
   const current = dataset.versions.find((version) => version.current);
   if (!current) return "review";
-  if (current.records.some((record) => record.locationRaw && !record.placeId)) return "review";
+  if (current.records.length > 0 ? current.records.some((record) => record.locationRaw && !record.placeId) : Boolean(current.needsReview)) return "review";
   if (daysAfter(current.exportDate, today) > STALE_DAYS) return "old";
   return "current";
 }
@@ -45,8 +45,8 @@ export function historyRows(dataset: Dataset): HistoryRow[] {
     id: version.id,
     exportDate: version.exportDate,
     by: version.acceptedBy,
-    items: version.records.length,
-    open: version.records.filter((record) => record.meaning === "open").length,
+    items: version.records.length > 0 ? version.records.length : (version.recordCount ?? 0),
+    open: version.records.length > 0 ? version.records.filter((record) => record.meaning === "open").length : (version.openCount ?? 0),
     kind: version.current ? "current" : "history",
     reason: "",
     note: version.label || "",

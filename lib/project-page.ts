@@ -1,6 +1,7 @@
+import { cache } from "react";
 import { notFound } from "next/navigation";
 import { findMember } from "@/lib/members";
-import { listProjects, projectFor } from "@/lib/store";
+import { listProjectShells, listProjects, projectFor, projectShell } from "@/lib/store";
 import type { Project, Role } from "@/lib/types";
 import { currentViewer, type Viewer } from "@/lib/viewer";
 
@@ -10,18 +11,32 @@ export async function requireProject(id: string): Promise<Project | null> {
   return opened.project;
 }
 
-export async function openProject(id: string): Promise<{ project: Project; role: Role; viewer: Viewer } | null> {
+export const openProject = cache(async (id: string): Promise<{ project: Project; role: Role; viewer: Viewer } | null> => {
   const viewer = await currentViewer();
   if (!viewer) return null;
-  const project = (await projectFor(viewer.stage, id, viewer));
+  const project = await projectShell(viewer.stage, id, viewer);
   if (!project) notFound();
   const member = findMember(project.members, viewer);
   if (!member) notFound();
   return { project, role: member.role, viewer };
-}
+});
 
-export async function visibleProjects() {
+export const openProjectRows = cache(async (id: string): Promise<{ project: Project; role: Role; viewer: Viewer } | null> => {
+  const opened = await openProject(id);
+  if (!opened) return null;
+  const full = await projectFor(opened.viewer.stage, id, opened.viewer);
+  if (!full) notFound();
+  return { ...opened, project: full };
+});
+
+export const visibleProjects = cache(async () => {
   const viewer = await currentViewer();
   if (!viewer) return { viewer: null, projects: [] as Project[] };
-  return { viewer, projects: (await listProjects(viewer.stage, viewer)) };
-}
+  return { viewer, projects: await listProjectShells(viewer.stage, viewer) };
+});
+
+export const visibleProjectsWithRows = cache(async () => {
+  const viewer = await currentViewer();
+  if (!viewer) return { viewer: null, projects: [] as Project[] };
+  return { viewer, projects: await listProjects(viewer.stage, viewer) };
+});

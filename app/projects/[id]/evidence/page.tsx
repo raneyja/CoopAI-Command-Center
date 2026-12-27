@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { longDate, meaningLabel, placeOptions } from "@/lib/import";
-import { openProject } from "@/lib/project-page";
+import { openProjectRows } from "@/lib/project-page";
 
 export default async function EvidencePage({
   params,
@@ -11,7 +11,7 @@ export default async function EvidencePage({
 }) {
   const { id } = await params;
   const query = await searchParams;
-  const opened = await openProject(id);
+  const opened = await openProjectRows(id);
   if (!opened) return null;
   const { project } = opened;
   const datasetId = typeof query.dataset === "string" ? query.dataset : "";

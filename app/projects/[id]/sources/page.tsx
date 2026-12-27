@@ -19,7 +19,7 @@ export default async function SourcesPage({ params }: { params: Promise<{ id: st
         ? {
             id: dataset.id,
             name: dataset.name,
-            count: current.records.length,
+            count: current.records.length > 0 ? current.records.length : (current.recordCount ?? 0),
             acceptedAt: current.acceptedAt,
             state: sourceState(dataset, today),
           }
