@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { answerFromPlans, followUpAnswer, isListFollowUp, type Plan } from "../lib/answer";
+import { answerFromPlans, followUpAnswer, isListFollowUp, keepAskedSources, type Plan } from "../lib/answer";
+import { readTable } from "../lib/sheet";
 import { findingParts } from "../components/AnswerCard";
 import { columnsFor } from "../lib/import";
 import type { ImportDraft, Person } from "../lib/types";
@@ -126,6 +127,15 @@ test("follow-ups list the last open records, and a new question does not inherit
   assert.equal(showAcc.lead.includes("in the current file"), false);
   assert.equal(showAcc.list.length, 2);
   assert.match(showAcc.lead, /2 ACC issues are open/);
+  const showResults = followUpAnswer([project], "show results", acc);
+  assert.ok(showResults);
+  assert.equal(showResults.list.length, 2);
+  assert.equal(showResults.lead.includes("in the current file"), false);
+  assert.equal(showResults.list.some((row) => row.status === "Closed"), false);
+  assert.match(showResults.lead, /2 ACC issues are open/);
+  const showThem = followUpAnswer([project], "show them", acc);
+  assert.ok(showThem);
+  assert.equal(showThem.list.length, 2);
 
   const punch = answerFromPlans([project], "How many punch items are open?", [plan("How many punch items are open?", { ask: "count", meaning: "open", source: "procore-punch" })]);
   assert.match(punch.lead, /^2 punch items are open/);
@@ -141,9 +151,137 @@ test("follow-ups list the last open records, and a new question does not inherit
   assert.match(fresh.lead, /^2 punch items are open/);
   assert.equal(followUpAnswer([project], "How many punch items are open?", rfi), null);
   assert.equal(followUpAnswer([project], "show me the open punch items", rfi), null);
+  const kept = keepAskedSources("How many punch items are open?", [
+    plan("How many ACC issues are open?", { ask: "count", meaning: "open", source: "acc-issues" }),
+    plan("How many punch items are open?", { ask: "count", meaning: "open", source: "procore-punch" }),
+  ]);
+  assert.deepEqual(kept.map((item) => item.source), ["procore-punch"]);
   assert.equal(isListFollowUp("show"), true);
   assert.equal(isListFollowUp("show it"), true);
   assert.equal(isListFollowUp("what are they?"), true);
+  assert.equal(isListFollowUp("show results"), true);
+  assert.equal(isListFollowUp("show results?"), true);
+  assert.equal(isListFollowUp("show the results"), true);
+  assert.equal(isListFollowUp("show those results"), true);
+  assert.equal(isListFollowUp("show me the results"), true);
+  assert.equal(isListFollowUp("list the results"), true);
+  assert.equal(isListFollowUp("show records"), true);
+  assert.equal(isListFollowUp("show the records"), true);
+  assert.equal(isListFollowUp("show me the records"), true);
+  assert.equal(isListFollowUp("list the records"), true);
+  assert.equal(isListFollowUp("show them"), true);
+  assert.equal(isListFollowUp("show me it"), true);
+  assert.equal(isListFollowUp("show me them"), true);
+  assert.equal(followUpAnswer([project], "show results", rfi)?.list.length, 1);
+  assert.equal(followUpAnswer([project], "show results", punch)?.list.length, 2);
+});
+
+test("show results after the demo ACC count lists the 29 open issues, not the 42 in the file", async () => {
+  const store = await import("../lib/store");
+  const created = await store.createProjectRecord("production", { name: "Demo Files", structureId: "hall", copyFromId: "", person: ada });
+  assert.equal(created.ok, true);
+  if (!created.ok) throw new Error("create");
+  const fixtures = path.join(import.meta.dirname, "fixtures");
+  const issuesTable = readTable("issue-summary.xlsx", readFileSync(path.join(fixtures, "issue-summary.xlsx")), "mdy", "Issues");
+  const rfiTable = readTable("rfi_list.csv", readFileSync(path.join(fixtures, "rfi_list.csv")), "mdy");
+  const punchTable = readTable("punch_list.csv", readFileSync(path.join(fixtures, "punch_list.csv")), "mdy");
+  assert.equal("code" in issuesTable, false);
+  assert.equal("code" in rfiTable, false);
+  assert.equal("code" in punchTable, false);
+  if ("code" in issuesTable || "code" in rfiTable || "code" in punchTable) return;
+  const files: ImportDraft[] = [
+    {
+      datasetName: "ACC issues",
+      preset: "acc-issues",
+      fileName: "issue-summary.xlsx",
+      sheetName: issuesTable.sheetName,
+      exportDate: "2026-11-30",
+      dateOrder: "mdy",
+      headers: issuesTable.headers,
+      rows: issuesTable.rows,
+      columns: columnsFor(issuesTable.headers, null, "acc-issues"),
+      valuesConfirmed: false,
+      places: [],
+      statuses: [],
+      trades: [],
+      companies: [],
+    },
+    {
+      datasetName: "Procore RFIs",
+      preset: "procore-rfi",
+      fileName: "rfi_list.csv",
+      sheetName: rfiTable.sheetName,
+      exportDate: "2026-11-30",
+      dateOrder: "mdy",
+      headers: rfiTable.headers,
+      rows: rfiTable.rows,
+      columns: columnsFor(rfiTable.headers, null, "procore-rfi"),
+      valuesConfirmed: false,
+      places: [],
+      statuses: [],
+      trades: [],
+      companies: [],
+    },
+    {
+      datasetName: "Procore punch",
+      preset: "procore-punch",
+      fileName: "punch_list.csv",
+      sheetName: punchTable.sheetName,
+      exportDate: "2026-11-30",
+      dateOrder: "mdy",
+      headers: punchTable.headers,
+      rows: punchTable.rows,
+      columns: columnsFor(punchTable.headers, null, "procore-punch"),
+      valuesConfirmed: false,
+      places: [],
+      statuses: [],
+      trades: [],
+      companies: [],
+    },
+  ];
+  for (const file of files) {
+    assert.equal((await store.beginImport("production", ada, created.id, file)).ok, true);
+    const accepted = file.preset === "acc-issues"
+      ? await store.acceptImport("production", ada, created.id, { scope: "full" })
+      : await store.acceptImport("production", ada, created.id);
+    assert.equal(accepted.ok, true);
+  }
+  const project = (await store.listProjects("production", ada)).find((item) => item.id === created.id);
+  assert.ok(project);
+
+  const acc = answerFromPlans([project], "How many ACC issues are open?", [plan("How many ACC issues are open?", { ask: "count", meaning: "open", source: "acc-issues" })]);
+  assert.match(acc.lead, /^29 ACC issues are open/);
+  const shown = followUpAnswer([project], "show results", acc);
+  assert.ok(shown);
+  assert.equal(shown.list.length, 29);
+  assert.equal(shown.lead.includes("42"), false);
+  assert.equal(shown.lead.includes("in the current file"), false);
+  assert.equal(shown.list.some((row) => /closed/i.test(row.status)), false);
+  assert.equal(shown.list.every((row) => row.source === "ACC"), true);
+  const showThem = followUpAnswer([project], "show them", acc);
+  assert.ok(showThem);
+  assert.equal(showThem.list.length, 29);
+
+  const rfi = answerFromPlans([project], "How many RFIs are open?", [plan("How many RFIs are open?", { ask: "count", meaning: "open", source: "procore-rfi" })]);
+  assert.match(rfi.lead, /^1 RFI is open/);
+  const showIt = followUpAnswer([project], "show it", rfi);
+  assert.ok(showIt);
+  assert.equal(showIt.list.length, 1);
+  const rfiResults = followUpAnswer([project], "show results", rfi);
+  assert.ok(rfiResults);
+  assert.equal(rfiResults.list.length, 1);
+
+  const punch = answerFromPlans([project], "How many punch items are open?", [plan("How many punch items are open?", { ask: "count", meaning: "open", source: "procore-punch" })]);
+  assert.match(punch.lead, /^9 punch items are open/);
+  const whatAreThey = followUpAnswer([project], "what are they?", punch);
+  assert.ok(whatAreThey);
+  assert.equal(whatAreThey.list.length, 9);
+  const punchResults = followUpAnswer([project], "show results", punch);
+  assert.ok(punchResults);
+  assert.equal(punchResults.list.length, 9);
+
+  assert.equal(followUpAnswer([project], "How many punch items are open?", acc), null);
+  assert.equal(followUpAnswer([project], "show the open punch items", acc), null);
 });
 
 test("a missing CxAlloy file is a gap, and a loaded file with zero open can say 0", async () => {

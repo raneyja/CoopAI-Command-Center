@@ -125,9 +125,42 @@ export function answerFromPlans(projects: Project[], question: string, plans: Pl
   );
 }
 
+const LIST_FOLLOW_UPS = new Set([
+  "show",
+  "show it",
+  "show them",
+  "show those",
+  "show me",
+  "show me it",
+  "show me them",
+  "show me those",
+  "list them",
+  "list those",
+  "which ones",
+  "what are they",
+  "show the list",
+  "show me the list",
+  "show results",
+  "show the results",
+  "show those results",
+  "show me the results",
+  "list the results",
+  "show records",
+  "show the records",
+  "show me the records",
+  "list the records",
+]);
+
+const SEE_WORDS = new Set(["show", "list", "me", "the", "those", "them", "it", "these", "results", "result", "records", "record", "ones", "which", "what", "are", "they"]);
+
 export function isListFollowUp(question: string) {
-  const text = folded(question).replace(/[?!.,;:]+$/g, "").trim();
-  return /^(show|show it|show them|show those|show me|show me it|show me them|show me those|list them|list those|which ones|what are they|show the list|show me the list)$/.test(text);
+  const text = folded(question).replace(/[?!.,;:]+/g, " ").replace(/\s+/g, " ").trim();
+  if (!text) return false;
+  if (LIST_FOLLOW_UPS.has(text)) return true;
+  const words = text.split(" ");
+  if (words.length > 6) return false;
+  if (!/^(show|list|which ones|what are they)\b/.test(text)) return false;
+  return words.every((word) => SEE_WORDS.has(word));
 }
 
 export function namesNewScope(question: string) {
@@ -182,6 +215,33 @@ function scopeFromAnswer(answer: Answer) {
     company: extras[2] ?? "",
     project: extras[3] ?? "",
   };
+}
+
+export function keepAskedSources(question: string, plans: Plan[]): Plan[] {
+  const named = namedSources(question);
+  if (named.length === 0) return plans;
+  const records = new Set(["procore-rfi", "procore-punch", "acc-issues", "cxalloy-issues", "issues"]);
+  const kept = plans.filter((plan) => !records.has(plan.source) || named.includes(plan.source));
+  if (kept.some((plan) => named.includes(plan.source))) return kept;
+  const text = folded(question);
+  const ask = /\b(show|list|see the records|which records|what are they)\b/.test(text) ? "list" : "count";
+  const meaning = /\bclosed\b/.test(text) && !/\bopen\b/.test(text) ? "closed" : /\bdraft\b/.test(text) ? "draft" : /\b(open|outstanding|still open)\b/.test(text) ? "open" : "any";
+  return named.map((source) => ({
+    text: question,
+    ask,
+    meaning,
+    overdue: false,
+    olderThanDays: null,
+    limit: null,
+    sort: "count",
+    source,
+    place: "",
+    trade: "",
+    company: "",
+    project: "",
+    groupBy: "",
+    missing: "",
+  }));
 }
 
 function namedSources(question: string): Plan["source"][] {
