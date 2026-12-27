@@ -17,6 +17,7 @@ import {
   saveColumns,
   saveImportSetup,
   addMissingDoxelPlaces,
+  addMissingSchedulePlaces,
   saveMatchRecord,
   saveValues,
 } from "@/lib/store";
@@ -128,7 +129,11 @@ export async function addMissingPlaces(formData: FormData) {
   const id = String(formData.get("projectId") ?? "");
   const back = `/projects/${id}/sources/import/values`;
   const viewer = await requireViewer(back);
-  const result = await addMissingDoxelPlaces(viewer.stage, viewer, id);
+  const project = await projectFor(viewer.stage, id, viewer);
+  const result =
+    project?.draft?.preset === "p6-schedule"
+      ? await addMissingSchedulePlaces(viewer.stage, viewer, id)
+      : await addMissingDoxelPlaces(viewer.stage, viewer, id);
   revalidatePath(back);
   if (!result.ok) redirect(`${back}?${failQuery(result)}`);
   redirect(back);

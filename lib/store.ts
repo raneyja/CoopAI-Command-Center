@@ -3,7 +3,8 @@ import path from "node:path";
 import type { Answer } from "./answer";
 import { sql, transaction } from "./db";
 import { doxelPlaceKey, missingDoxelPlaces } from "./doxel-places";
-import { addPlace, cleanName, cleanProjectName, listPieces, removePlace, renamePlace } from "./locations";
+import { missingSchedulePlaces } from "./schedule-places";
+import { addPlace, cleanName, cleanProjectName, fillPlace, listPieces, removePlace, renamePlace } from "./locations";
 import {
   columnGate,
   datasetName,
@@ -552,6 +553,38 @@ export async function addMissingDoxelPlaces(stage: DataStage, person: Person, pr
       const at = project.draft.places.findIndex((choice) => choice.raw === raw);
       if (at < 0) project.draft.places.push({ raw, to: id });
       else project.draft.places[at] = { raw, to: id };
+    }
+    return { ok: true };
+  });
+}
+
+export async function addMissingSchedulePlaces(stage: DataStage, person: Person, projectId: string): Promise<Ok | Fail> {
+  return update(stage, (store) => {
+    const project = store.projects.find((item) => item.id === projectId);
+    if (!project?.draft) return { ok: false, code: "missing-import" };
+    const gate = requireImporter(project, person);
+    if (!gate.ok) return gate;
+    if (project.draft.preset !== "p6-schedule") return { ok: false, code: "missing-import" };
+    const missing = missingSchedulePlaces(project.draft, project);
+    for (const item of missing) {
+      const name = item.room.trim();
+      if (!name || name.length > 80 || project.locations.length >= 400) continue;
+      if (project.locations.some((place) => place.parentId === item.floorId && place.name.trim() === name)) continue;
+      const added = addPlace(project, { id: crypto.randomUUID(), name, rank: item.rank, parentId: item.floorId });
+      if (!added.ok) continue;
+    }
+    const index = project.draft.columns.findIndex((column) => column.use === "location");
+    if (index < 0) return { ok: true };
+    const seen = new Set<string>();
+    for (const row of project.draft.rows) {
+      const raw = (row[index] ?? "").trim();
+      if (!raw || seen.has(raw)) continue;
+      seen.add(raw);
+      const placeId = fillPlace(raw, project.locations).placeId;
+      if (!placeId) continue;
+      const at = project.draft.places.findIndex((choice) => choice.raw === raw);
+      if (at < 0) project.draft.places.push({ raw, to: placeId });
+      else if (!project.draft.places[at]?.to) project.draft.places[at] = { raw, to: placeId };
     }
     return { ok: true };
   });

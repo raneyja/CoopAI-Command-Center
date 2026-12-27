@@ -1,0 +1,67 @@
+import { fillPlace, locationPieces } from "./locations";
+import type { ImportDraft, LocationNode, Project, Rank } from "./types";
+
+export type MissingSchedulePlace = {
+  room: string;
+  floor: string;
+  floorId: string;
+  rank: Rank;
+};
+
+export function missingSchedulePlaces(draft: ImportDraft, project: Project): MissingSchedulePlace[] {
+  if (draft.preset !== "p6-schedule") return [];
+  const index = draft.columns.findIndex((column) => column.use === "location");
+  if (index < 0) return [];
+  const seen = new Set<string>();
+  const missing: MissingSchedulePlace[] = [];
+  for (const row of draft.rows) {
+    const raw = (row[index] ?? "").trim();
+    if (!raw || seen.has(raw)) continue;
+    seen.add(raw);
+    if (fillPlace(raw, project.locations).placeId) continue;
+    const place = missingParent(raw, project);
+    if (!place) continue;
+    if (missing.some((item) => item.room === place.room && item.floorId === place.floorId)) continue;
+    missing.push(place);
+  }
+  return missing.sort((a, b) => a.floor.localeCompare(b.floor) || a.room.localeCompare(b.room));
+}
+
+function missingParent(raw: string, project: Project): MissingSchedulePlace | null {
+  const pieces = locationPieces(raw);
+  if (pieces.length === 0 || pieces.some((piece) => !piece)) return null;
+  const room = pieces[pieces.length - 1] ?? "";
+  if (!room || room.length > 80) return null;
+  if (project.locations.some((place) => placeKey(place.name) === placeKey(room))) return null;
+  const level = namedLevel(pieces.slice(0, -1), project.locations);
+  if (level) {
+    const rank = rankBelow(project.ranks, level.rank);
+    if (!rank) return null;
+    return { room, floor: level.name, floorId: level.id, rank };
+  }
+  if (pieces.length !== 1) return null;
+  const buildings = project.locations.filter((place) => place.rank === "Building");
+  if (buildings.length !== 1 || !buildings[0]) return null;
+  const rank = rankBelow(project.ranks, "Building");
+  if (!rank || !project.ranks.includes(rank)) return null;
+  return { room, floor: buildings[0].name, floorId: buildings[0].id, rank };
+}
+
+function namedLevel(pieces: string[], locations: LocationNode[]) {
+  const names = pieces.map(placeKey);
+  const levels = locations.filter((place) => place.rank === "Level" && names.includes(placeKey(place.name)));
+  const uniqueNames = [...new Set(levels.map((place) => placeKey(place.name)))];
+  if (uniqueNames.length !== 1) return null;
+  const hits = levels.filter((place) => placeKey(place.name) === uniqueNames[0]);
+  return hits.length === 1 ? hits[0] ?? null : null;
+}
+
+function rankBelow(ranks: Rank[], rank: Rank) {
+  const at = ranks.indexOf(rank);
+  if (at < 0 || at === ranks.length - 1) return null;
+  return ranks[at + 1] ?? null;
+}
+
+function placeKey(value: string) {
+  return value.replace(/\s+/g, " ").trim().toLowerCase();
+}

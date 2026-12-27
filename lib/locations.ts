@@ -173,15 +173,34 @@ export function chooseRank(current: string[], index: number, value: string) {
 export function fillPlace(raw: string, nodes: LocationNode[]) {
   const pieces = locationPieces(raw);
   if (pieces.length === 0 || pieces.some((piece) => !piece)) return { ids: [] as string[], placeId: "" };
-  const keys = pieces.map(placeKey);
-  if (keys.some((key) => !nodes.some((node) => placeKey(node.name) === key))) return { ids: [] as string[], placeId: "" };
-  const hits = nodes.filter((node) => {
-    if (!keys.includes(placeKey(node.name))) return false;
-    const path = ancestorIds(nodes, node.id).map((id) => placeKey(nodes.find((item) => item.id === id)?.name ?? ""));
-    return keys.every((key) => path.includes(key));
-  });
-  if (hits.length !== 1) return { ids: [] as string[], placeId: "" };
-  return { ids: ancestorIds(nodes, hits[0].id), placeId: hits[0].id };
+  const last = placeKey(pieces[pieces.length - 1] ?? "");
+  let candidates = nodes.filter((node) => placeKey(node.name) === last);
+  if (candidates.length === 0) return { ids: [] as string[], placeId: "" };
+  if (pieces.length === 1) {
+    if (candidates.length !== 1) return { ids: [] as string[], placeId: "" };
+    return matched(nodes, candidates[0].id);
+  }
+  for (const piece of pieces.slice(0, -1)) {
+    const key = placeKey(piece);
+    const levels = nodes.filter((node) => node.rank === "Level" && placeKey(node.name) === key);
+    if (levels.length > 0) {
+      candidates = candidates.filter((node) => levels.some((level) => sitsUnder(nodes, node.id, level.id)));
+      if (candidates.length === 0) return { ids: [] as string[], placeId: "" };
+      continue;
+    }
+    const parents = nodes.filter((node) => placeKey(node.name) === key);
+    if (parents.length === 0) continue;
+    const narrowed = candidates.filter((node) => parents.some((parent) => sitsUnder(nodes, node.id, parent.id)));
+    if (narrowed.length > 0) candidates = narrowed;
+  }
+  if (candidates.length !== 1 || !candidates[0]) return { ids: [] as string[], placeId: "" };
+  return matched(nodes, candidates[0].id);
+}
+
+export function locationPieces(raw: string) {
+  const text = raw.trim();
+  if (!text) return [];
+  return text.split(/ \/ |>|·/).map((piece) => piece.trim());
 }
 
 export function matchCompany(raw: string, companies: string[]) {
@@ -191,11 +210,12 @@ export function matchCompany(raw: string, companies: string[]) {
   return hits.length === 1 ? hits[0] : "";
 }
 
-function locationPieces(raw: string) {
-  const text = raw.trim();
-  if (!text) return [];
-  if (!text.includes(">")) return [text];
-  return text.split(">").map((piece) => piece.trim());
+function matched(nodes: LocationNode[], id: string) {
+  return { ids: ancestorIds(nodes, id), placeId: id };
+}
+
+function sitsUnder(nodes: LocationNode[], id: string, ancestorId: string) {
+  return id !== ancestorId && ancestorIds(nodes, id).includes(ancestorId);
 }
 
 function placeKey(value: string) {
