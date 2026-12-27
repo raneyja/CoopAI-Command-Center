@@ -3,7 +3,7 @@ import { acceptFile } from "@/app/import-actions";
 import { first, Notice } from "@/components/Notice";
 import { RememberStep } from "@/components/RememberStep";
 import { longDate, meaningLabel, reviewImport, reviewLines, scheduleReview } from "@/lib/import";
-import { openProject } from "@/lib/project-page";
+import { openProjectRows } from "@/lib/project-page";
 import { distinctTrades } from "@/lib/presets";
 
 export default async function ReviewPage({
@@ -15,7 +15,7 @@ export default async function ReviewPage({
 }) {
   const { id } = await params;
   const query = await searchParams;
-  const opened = await openProject(id);
+  const opened = await openProjectRows(id);
   if (!opened) return null;
   const { project, role } = opened;
   const draft = project.draft;

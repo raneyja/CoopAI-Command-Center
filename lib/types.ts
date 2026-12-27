@@ -146,6 +146,9 @@ export type ImportVersion = {
   label: string;
   current: boolean;
   records: ImportRecord[];
+  recordCount?: number;
+  openCount?: number;
+  needsReview?: boolean;
 };
 
 export type RejectedImport = {

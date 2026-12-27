@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { DashboardBoard } from "@/components/DashboardBoard";
 import { first, Notice } from "@/components/Notice";
 import { answerFor } from "@/lib/answer-model";
-import { openProject } from "@/lib/project-page";
+import { openProjectRows } from "@/lib/project-page";
 
 export default async function DashboardPage({
   params,
@@ -13,7 +13,7 @@ export default async function DashboardPage({
 }) {
   const { id, dashboardId } = await params;
   const query = await searchParams;
-  const opened = await openProject(id);
+  const opened = await openProjectRows(id);
   if (!opened) return null;
   const { project, role } = opened;
   const dashboard = project.dashboards.find((item) => item.id === dashboardId);

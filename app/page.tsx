@@ -7,7 +7,7 @@ import { openingGreeting } from "@/lib/greeting";
 import { longDate } from "@/lib/import";
 import { findMember } from "@/lib/members";
 import { portfolioDashboards, portfolioQuestions, readChat } from "@/lib/store";
-import { visibleProjects } from "@/lib/project-page";
+import { visibleProjects, visibleProjectsWithRows } from "@/lib/project-page";
 import { STRUCTURES } from "@/lib/setup";
 import type { Project } from "@/lib/types";
 
@@ -17,9 +17,10 @@ export default async function ProjectsPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const query = await searchParams;
-  const { viewer, projects } = await visibleProjects();
   const question = first(query.q) ?? "";
   const chatId = first(query.chat) ?? "";
+  const loaded = question ? await visibleProjectsWithRows() : await visibleProjects();
+  const { viewer, projects } = loaded;
   const savedChat = viewer && chatId ? await readChat(viewer.stage, viewer, chatId) : null;
   const saved = savedChat && savedChat.projectId === "" ? savedChat.turns : [];
   const turns = saved.length > 0 ? saved : viewer && question ? [{ question, answer: await answerFor(projects, question) }] : [];
