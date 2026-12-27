@@ -18,7 +18,20 @@ Update this file when a step changes. In the status note to the founder, show th
 | 4. Answers | Fresh wordings checked, including one two-part question | Done |
 | 5. Dashboards | Dashboard library and save from an answer | Done |
 | 5. Dashboards | Portfolio comparison | Done |
+| 6. Onboarding | Live schedule re-import and schedule questions | Not started |
+| 6. Onboarding | CxAlloy issues file import | Not started |
+| 6. Onboarding | P6 baseline file, joined on activity id | Not started |
+| 6. Onboarding | Touchplan look-ahead file import | Not started |
+| 7. Dogfood | Newer versions of the same files, and history over time | Not started |
+| 7. Dogfood | A new project with different names, trades, and companies | Not started |
+| 7. Dogfood | Portfolio across more than one project | Not started |
+| 7. Dogfood | New files and use cases beyond the data center demo | Not started |
+| 8. Customers | A customer account, with that customer's projects kept apart | Not started |
+| 8. Customers | Users inside a customer, then project roles | Not started |
+| 9. Licenses | Create and manage a customer subscription | Not started |
+| 9. Licenses | Cut, change, and revoke licenses | Not started |
+| 9. Licenses | Audit who has a license, and when it changed | Not started |
 
-Later, not in this build: live API pulls and Touchplan.
+Later: live API pulls.
 
 Status words: Not started, In progress, Done.
