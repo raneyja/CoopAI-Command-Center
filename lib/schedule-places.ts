@@ -1,4 +1,4 @@
-import { fillPlace, locationPieces } from "./locations";
+import { ancestorIds, fillPlace, locationPieces } from "./locations";
 import type { ImportDraft, LocationNode, Project, Rank } from "./types";
 
 export type MissingSchedulePlace = {
@@ -35,8 +35,10 @@ function missingParent(raw: string, project: Project): MissingSchedulePlace | nu
   if (project.locations.some((place) => placeKey(place.name) === placeKey(room))) return null;
   const level = namedLevel(pieces.slice(0, -1), project.locations);
   if (level) {
+    if (!hallAgrees(pieces.slice(0, -1), project.locations, level.id)) return null;
     const rank = rankBelow(project.ranks, level.rank);
-    if (!rank) return null;
+    if (!rank || rank === "Level") return null;
+    if (project.locations.some((place) => place.rank === "Level" && placeKey(place.name) === placeKey(room))) return null;
     return { room, floor: level.name, floorId: level.id, rank };
   }
   if (pieces.length !== 1) return null;
@@ -54,6 +56,21 @@ function namedLevel(pieces: string[], locations: LocationNode[]) {
   if (uniqueNames.length !== 1) return null;
   const hits = levels.filter((place) => placeKey(place.name) === uniqueNames[0]);
   return hits.length === 1 ? hits[0] ?? null : null;
+}
+
+function hallAgrees(pieces: string[], locations: LocationNode[], levelId: string) {
+  const halls: LocationNode[] = [];
+  for (const piece of pieces) {
+    const hits = locations.filter((place) => place.rank === "Hall" && placeKey(place.name) === placeKey(piece));
+    if (hits.length === 0) continue;
+    if (hits.length !== 1 || !hits[0]) return false;
+    if (!halls.some((hall) => hall.id === hits[0]?.id)) halls.push(hits[0]);
+  }
+  return halls.every((hall) => sitsUnder(locations, levelId, hall.id));
+}
+
+function sitsUnder(locations: LocationNode[], id: string, ancestorId: string) {
+  return id !== ancestorId && ancestorIds(locations, id).includes(ancestorId);
 }
 
 function rankBelow(ranks: Rank[], rank: Rank) {

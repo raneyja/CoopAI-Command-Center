@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { columnsFor, reviewImport, scheduleReview, valueRows } from "../lib/import";
+import { matchDoxelPlace } from "../lib/doxel-places";
 import { fillPlace } from "../lib/locations";
 import { readP6 } from "../lib/p6";
 import { missingSchedulePlaces } from "../lib/schedule-places";
@@ -108,9 +109,95 @@ test("P6 XML uses the same slash path rule as XER", () => {
 
 test("the matcher does not name demo places", () => {
   const source = readFileSync(path.join(process.cwd(), "lib/locations.ts"), "utf8") + readFileSync(path.join(process.cwd(), "lib/schedule-places.ts"), "utf8");
-  for (const name of ["Hall B", "Floor 1", "CUP", "Data Center Demo 2025", "Hall A"]) {
+  for (const name of ["Hall B", "Floor 1", "CUP", "Data Center Demo 2025", "Hall A", "East Hall", "West Hall", "Level 4", "Room 12", "Room 99", "Room 88"]) {
     assert.equal(source.includes(name), false);
   }
+});
+
+const twoHalls: LocationNode[] = [
+  { id: "b", name: "North Building", rank: "Building", parentId: null },
+  { id: "e", name: "East Hall", rank: "Hall", parentId: "b" },
+  { id: "w", name: "West Hall", rank: "Hall", parentId: "b" },
+  { id: "l4", name: "Level 4", rank: "Level", parentId: "e" },
+  { id: "r12", name: "Room 12", rank: "Zone", parentId: "l4" },
+];
+
+function hallDraft(locations: string[]): ImportDraft {
+  const draft = draftFromFixture("schedule.xer");
+  draft.rows = locations.map((location, index) => {
+    const row = [...(draft.rows[0] ?? ["A100", "Set equipment", "In Progress", location, "2026-12-01", "2026-12-10", "", "Electrical", "Voltex Electric"])];
+    row[0] = `A${100 + index}`;
+    row[3] = location;
+    return row;
+  });
+  return draft;
+}
+
+test("a missing room is added only when the named level sits under the named hall", () => {
+  const job = projectWith(twoHalls);
+  const draft = hallDraft(["Level 4 / East Hall / Room 99", "Level 4 / West Hall / Room 88", "Level 4 / Room 77"]);
+  const missing = missingSchedulePlaces(draft, job);
+  assert.deepEqual(
+    missing.map((item) => item.room),
+    ["Room 77", "Room 99"],
+  );
+  assert.equal(missing.every((item) => item.floorId === "l4"), true);
+  assert.equal(missing.some((item) => item.room === "Room 88"), false);
+  assert.equal(job.locations.some((place) => place.rank === "Level" && place.parentId === "w"), false);
+});
+
+test("Add missing places keeps a west hall room unmatched and does not create a second level", async () => {
+  const store = await import("../lib/store");
+  const created = await store.createProjectRecord("production", {
+    name: "Two hall job",
+    structureId: "building-hall-level-zone",
+    copyFromId: "",
+    person: ada,
+  });
+  assert.equal(created.ok, true);
+  if (!created.ok) return;
+  assert.equal((await store.addPlaceRecord("production", ada, created.id, { name: "North Building", rank: "Building", parentId: "" })).ok, true);
+  const building = (await store.projectFor("production", created.id, ada))?.locations.find((place) => place.name === "North Building");
+  assert.ok(building);
+  assert.equal((await store.addPlaceRecord("production", ada, created.id, { name: "East Hall", rank: "Hall", parentId: building.id })).ok, true);
+  assert.equal((await store.addPlaceRecord("production", ada, created.id, { name: "West Hall", rank: "Hall", parentId: building.id })).ok, true);
+  const east = (await store.projectFor("production", created.id, ada))?.locations.find((place) => place.name === "East Hall");
+  const west = (await store.projectFor("production", created.id, ada))?.locations.find((place) => place.name === "West Hall");
+  assert.ok(east);
+  assert.ok(west);
+  assert.equal((await store.addPlaceRecord("production", ada, created.id, { name: "Level 4", rank: "Level", parentId: east.id })).ok, true);
+  const level = (await store.projectFor("production", created.id, ada))?.locations.find((place) => place.name === "Level 4");
+  assert.ok(level);
+  assert.equal((await store.addPlaceRecord("production", ada, created.id, { name: "Room 12", rank: "Zone", parentId: level.id })).ok, true);
+  const draft = hallDraft(["Level 4 / East Hall / Room 99", "Level 4 / West Hall / Room 88", "Level 4 / Room 77", "Level 4 / Room 12"]);
+  assert.equal((await store.beginImport("production", ada, created.id, draft)).ok, true);
+  const before = await store.projectFor("production", created.id, ada);
+  assert.ok(before?.draft);
+  const listed = missingSchedulePlaces(before.draft, before);
+  assert.deepEqual(
+    listed.map((item) => item.room),
+    ["Room 77", "Room 99"],
+  );
+  assert.equal((await store.addMissingSchedulePlaces("production", ada, created.id)).ok, true);
+  const after = await store.projectFor("production", created.id, ada);
+  assert.ok(after?.draft);
+  const added = after.locations.find((place) => place.name === "Room 99" && place.parentId === level.id);
+  const onlyLevel = after.locations.find((place) => place.name === "Room 77" && place.parentId === level.id);
+  assert.ok(added);
+  assert.ok(onlyLevel);
+  assert.equal(after.locations.some((place) => place.name === "Room 88"), false);
+  assert.equal(after.locations.filter((place) => place.name === "Level 4").length, 1);
+  assert.equal(after.locations.some((place) => place.name === "Level 4" && place.parentId === west.id), false);
+  const places = valueRows(after.draft, after, null, "places");
+  assert.equal(places.find((row) => row.raw === "Level 4 / East Hall / Room 99")?.resolved, added?.id);
+  assert.equal(places.find((row) => row.raw === "Level 4 / Room 77")?.resolved, onlyLevel?.id);
+  assert.equal(places.find((row) => row.raw === "Level 4 / West Hall / Room 88")?.needs, true);
+  assert.equal(places.find((row) => row.raw === "Level 4 / West Hall / Room 88")?.resolved, "");
+  assert.equal(places.find((row) => row.raw === "Level 4 / Room 12")?.resolved, after.locations.find((place) => place.name === "Room 12")?.id);
+  assert.equal(fillPlace("Level 4 / Room 12", after.locations).placeId, after.locations.find((place) => place.name === "Room 12")?.id);
+  assert.equal(matchDoxelPlace("Level 4", "", after.locations), level.id);
+  assert.deepEqual(after.trades, []);
+  assert.deepEqual(after.companies, []);
 });
 
 function demoTree(): LocationNode[] {
