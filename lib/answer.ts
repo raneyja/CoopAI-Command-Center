@@ -169,51 +169,20 @@ export function namesNewScope(question: string) {
 }
 
 export function followUpAnswer(projects: Project[], question: string, last: Answer): Answer | null {
+  void projects;
   if (!isListFollowUp(question) || namesNewScope(question)) return null;
-  const scope = scopeFromAnswer(last);
-  if (!scope.source) return null;
-  const plan: Plan = {
-    text: question,
-    ask: "list",
-    meaning: scope.meaning,
-    overdue: scope.overdue,
-    olderThanDays: null,
-    limit: null,
-    sort: "overdue",
-    source: scope.source,
-    place: scope.place,
-    trade: scope.trade,
-    company: scope.company,
-    project: scope.project,
-    groupBy: "",
-    missing: "",
-  };
-  return answerFromPlans(projects, question, [plan]);
-}
-
-function scopeFromAnswer(answer: Answer) {
-  const text = `${answer.sourceLine} ${answer.scopes.join(" ")} ${answer.lead}`.toLowerCase();
-  const source: Plan["source"] = text.includes("cxalloy")
-    ? "cxalloy-issues"
-    : text.includes("acc")
-      ? "acc-issues"
-      : /\brfis?\b/.test(text)
-        ? "procore-rfi"
-        : text.includes("punch")
-          ? "procore-punch"
-          : "";
-  const meaning: Plan["meaning"] = /\bclosed\b/.test(text) && !/\bopen\b/.test(text) ? "closed" : /\bdraft\b/.test(text) ? "draft" : /\bopen\b/.test(text) ? "open" : "any";
-  const bits = answer.scopes[0]?.split(" · ").map((item) => item.trim()).filter(Boolean) ?? [];
-  const known = new Set(["open", "closed", "draft", "overdue", "across all statuses", "procore rfis", "procore punch", "acc issues", "cxalloy issues", "issues"]);
-  const extras = bits.filter((item) => !known.has(item.toLowerCase()));
+  const rows = last.list.length ? last.list : last.evidence;
+  if (rows.length === 0 && last.rank.length === 0) return null;
   return {
-    source,
-    meaning,
-    overdue: answer.scopes.some((scope) => /^overdue\b/i.test(scope)),
-    place: extras[0] ?? "",
-    trade: extras[1] ?? "",
-    company: extras[2] ?? "",
-    project: extras[3] ?? "",
+    ...last,
+    question,
+    visual: "list",
+    cardTitle: last.cardTitle || "Records",
+    list: rows,
+    evidence: [],
+    more: Math.max(0, rows.length - 10),
+    rank: [],
+    sourceLine: "",
   };
 }
 
@@ -251,6 +220,8 @@ function namedSources(question: string): Plan["source"][] {
   if (/\bacc\b/.test(text)) found.push("acc-issues");
   if (/\brfis?\b/.test(text)) found.push("procore-rfi");
   if (/\bpunch\b/.test(text)) found.push("procore-punch");
+  if (/\bdoxel\b/.test(text)) found.push("doxel-progress");
+  if (/\b(p6|primavera)\b/.test(text) || /\bthe schedule\b/.test(text)) found.push("p6-schedule");
   return found;
 }
 
@@ -269,6 +240,8 @@ function absentSentence(source: Plan["source"]) {
   if (source === "acc-issues") return "ACC issues are not in the files.";
   if (source === "procore-rfi") return "Procore RFIs are not in the files.";
   if (source === "procore-punch") return "Procore punch is not in the files.";
+  if (source === "doxel-progress") return "Doxel progress is not in the files.";
+  if (source === "p6-schedule") return "The schedule is not in the files.";
   return "";
 }
 
@@ -301,7 +274,7 @@ function withAbsent(answer: Answer, absent: Plan["source"][]) {
 }
 
 function markAbsent(projects: Project[], plan: Plan): Plan {
-  if (!plan.source || plan.source === "issues" || plan.source === "doxel-progress") return plan;
+  if (!plan.source || plan.source === "issues") return plan;
   if (hasCurrent(projects, plan.source)) return plan;
   return { ...plan, ask: "missing", missing: sourceLabel(plan.source) };
 }
@@ -680,10 +653,10 @@ function run(projects: Project[], plan: Plan): PartResult {
   const files = filesUsed(projects, plan);
   if (plan.ask === "trend") {
     const points = trendPoints(projects, plan);
-    const facts = filterFacts(currentFacts(projects), plan);
+    const facts = filterFacts(currentFacts(projects, plan), plan);
     return { plan, facts, files, aside: aside(projects, plan, facts), points, rank: [] };
   }
-  const facts = filterFacts(currentFacts(projects), plan);
+  const facts = filterFacts(currentFacts(projects, plan), plan);
   const rank = plan.ask === "group" ? rankRows(projects, plan, facts) : [];
   return { plan, facts, files, aside: aside(projects, plan, facts), points: [], rank };
 }
@@ -694,6 +667,7 @@ function filesUsed(projects: Project[], plan: Plan) {
     for (const dataset of project.datasets) {
       const version = dataset.versions.find((item) => item.current);
       if (!version) continue;
+      if (dataset.preset === "p6-schedule" && !asksSchedule(plan)) continue;
       if (!presetMatches(dataset.preset, plan.source)) continue;
       files.push({ name: dataset.name || sourceLabel(plan.source), asOf: version.exportDate });
     }
@@ -708,7 +682,7 @@ function presetMatches(preset: PresetId | "", source: Plan["source"]) {
 }
 
 function aside(projects: Project[], plan: Plan, matched: Fact[]) {
-  const pool = filterFacts(currentFacts(projects), { ...plan, overdue: false, olderThanDays: null });
+  const pool = filterFacts(currentFacts(projects, plan), { ...plan, overdue: false, olderThanDays: null });
   if (plan.overdue) {
     const blank = pool.filter((fact) => fact.meaning === "open" && !fact.due).length;
     if (blank > 0) return `${blank} ${noun(plan.source, blank)} ${blank === 1 ? "has" : "have"} no due date, so ${blank === 1 ? "it is" : "they are"} not in the overdue count.`;
@@ -742,6 +716,7 @@ function trendPoints(projects: Project[], plan: Plan) {
   for (const project of projects) {
     for (const dataset of project.datasets) {
       for (const version of dataset.versions) {
+        if (dataset.preset === "p6-schedule" && !asksSchedule(plan)) continue;
         const facts = filterFacts(versionFacts(project, dataset, version.exportDate, version.records), plan);
         dates.set(version.exportDate, (dates.get(version.exportDate) ?? 0) + facts.length);
       }
@@ -753,7 +728,7 @@ function trendPoints(projects: Project[], plan: Plan) {
 }
 
 function rankRows(projects: Project[], plan: Plan, matched: Fact[]): RankRow[] {
-  const wider = filterFacts(currentFacts(projects), { ...plan, meaning: "any", overdue: false, olderThanDays: null });
+  const wider = filterFacts(currentFacts(projects, plan), { ...plan, meaning: "any", overdue: false, olderThanDays: null });
   const groups = new Map<string, Fact[]>();
   for (const fact of matched) {
     const label = groupLabel(fact, plan.groupBy);
@@ -798,12 +773,18 @@ function sortFacts(factsIn: Fact[], plan: Plan) {
   return facts;
 }
 
-function currentFacts(projects: Project[]) {
+function asksSchedule(plan: Plan) {
+  if (plan.source === "p6-schedule") return true;
+  return /\b(p6|primavera|schedule|critical path|finish date)\b/.test(folded(plan.text));
+}
+
+function currentFacts(projects: Project[], plan: Plan) {
   const facts: Fact[] = [];
   for (const project of projects) {
     for (const dataset of project.datasets) {
       const version = dataset.versions.find((item) => item.current);
       if (!version) continue;
+      if (dataset.preset === "p6-schedule" && !asksSchedule(plan)) continue;
       facts.push(...versionFacts(project, dataset, version.exportDate, version.records));
     }
   }
@@ -908,6 +889,7 @@ function sourceLabel(source: Plan["source"]) {
   if (source === "acc-issues") return "ACC issues";
   if (source === "cxalloy-issues") return "CxAlloy issues";
   if (source === "doxel-progress") return "Doxel progress";
+  if (source === "p6-schedule") return "Primavera P6";
   if (source === "issues") return "Issues";
   return "";
 }

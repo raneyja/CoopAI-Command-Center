@@ -514,9 +514,9 @@ function mergeAnswers(question: string, parts: Answer[]): Answer {
   const files = parts.map((part) => part.sourceLine).filter(Boolean);
   const card = progressCard(question, ranked?.lead || leads[0] || gaps[0] || "", "", "");
   const restBits = parts.flatMap((part) => [part.lead === card.lead ? "" : part.lead, part.rest, ...part.gaps.filter((gap) => gap !== card.lead)].filter(Boolean));
-  const finishAnswered = parts.some((part) => /\bfinishes\b/i.test(part.lead) || /finish date/i.test(`${part.lead} ${part.rest}`));
-  if (/\bfinish date\b/i.test(question) && !finishAnswered && !restBits.some((bit) => /finish date/i.test(bit))) {
-    restBits.push("A finish date isn't in the files.", "Doxel shows days behind.", "The schedule finish date is not loaded.");
+  const finishAnswered = parts.some((part) => /\bfinishes\b/i.test(part.lead) || /finish date/i.test(`${part.lead} ${part.rest}`) || /schedule is not in the files/i.test(`${part.lead} ${part.rest}`));
+  if (/\bfinish date\b/i.test(question) && !finishAnswered && !restBits.some((bit) => /finish date|schedule is not in the files/i.test(bit))) {
+    restBits.push("The schedule is not in the files.");
   }
   card.rest = restBits.join(" ");
   card.gaps = [];
@@ -566,8 +566,7 @@ function currentSchedules(projects: Project[]) {
 function finishAnswer(projects: Project[], question: string): Answer {
   const schedules = currentSchedules(projects);
   if (schedules.length === 0) {
-    const card = progressCard(question, "A finish date isn't in the files.", "", "");
-    card.rest = "Doxel shows days behind. The schedule finish date is not loaded.";
+    const card = progressCard(question, "The schedule is not in the files.", "", "");
     return card;
   }
   const dates = [...new Set(schedules.map((item) => scheduleFinish(item.version)).filter(Boolean))];
@@ -659,7 +658,7 @@ function gapCard(question: string, gap: string): Answer {
 
 function clauseGap(clause: string) {
   const kind = clauseKind(clause);
-  if (kind === "finish") return "A finish date isn't in the files.";
+  if (kind === "finish") return "The schedule is not in the files.";
   if (kind === "unavailable" || kind === "critical") return "That part is not available.";
   return `${clause} isn't in the data, so that part has no answer.`;
 }
