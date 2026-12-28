@@ -38,9 +38,13 @@ export function missingValues(draft: ImportDraft, project: Project): MissingValu
 }
 
 export function missingPlaces(draft: ImportDraft, project: Project): PlaceOffer[] {
+  return missingPlacesFor(locationRaws(draft), project, draft);
+}
+
+export function missingPlacesFor(raws: string[], project: Project, draft: ImportDraft | null = null): PlaceOffer[] {
   const offers: PlaceOffer[] = [];
-  for (const raw of locationRaws(draft)) {
-    if (resolvePlace(draft, raw, project)) continue;
+  for (const raw of raws) {
+    if (draft ? resolvePlace(draft, raw, project) : fillPlace(raw, project.locations).placeId) continue;
     for (const offer of offersForRaw(raw, draft, project)) remember(offers, offer);
   }
   return offers.sort(
@@ -131,6 +135,11 @@ function offersForRaw(raw: string, draft: ImportDraft | null, project: Project):
   for (const piece of assigned) {
     if (!piece.rank && piece.last && floorNamed && project.ranks.includes("Zone")) piece.rank = "Zone";
   }
+  const hallGuess = hallNamed(assigned, project);
+  if (hallGuess) {
+    const piece = assigned.find((item) => nameKey(item.name) === nameKey(hallGuess));
+    if (piece && !piece.rank) piece.rank = "Hall";
+  }
 
   const offers: PlaceOffer[] = [];
   for (const piece of assigned) {
@@ -157,7 +166,7 @@ function offersForRaw(raw: string, draft: ImportDraft | null, project: Project):
   }
 
   const floorName = named(assigned, "Level");
-  let floor = floorName ? hostOf(project, "Level", floorName, hall) : null;
+  let floor = floorName && hall ? hostOf(project, "Level", floorName, hall) : null;
   if (floorName && !floor && !hallName) {
     const levels = hosts(project.locations, floorName, "Level").filter((place) => pathAgrees(place, assigned, project.locations));
     floor = levels.length === 1 ? levels[0] ?? null : null;
@@ -280,6 +289,14 @@ function pathAgrees(place: LocationNode, pieces: { name: string; rank: Rank | ""
 function named(pieces: { name: string; rank: Rank | "" }[], rank: Rank) {
   const hits = pieces.filter((piece) => piece.rank === rank);
   return hits.length === 1 ? hits[0]?.name ?? "" : "";
+}
+
+function hallNamed(pieces: { name: string; last: boolean; rank: Rank | "" }[], project: Project) {
+  const known = named(pieces, "Hall");
+  if (known) return known;
+  if (!project.ranks.includes("Hall") || !pieces.some((piece) => piece.rank === "Level")) return "";
+  const open = pieces.filter((piece) => !piece.last && !piece.rank);
+  return open.length === 1 ? open[0]?.name ?? "" : "";
 }
 
 function piecesFor(raw: string, draft: ImportDraft | null) {

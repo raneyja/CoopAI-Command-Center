@@ -249,6 +249,47 @@ test("the next upload reuses a match saved for a value that was added", async ()
   assert.equal(valueRows(again.draft, again, saved, "companies").find((row) => row.raw === "North Co")?.resolved, "North Co");
 });
 
+test("a missing hall does not put the room under another hall that already has the floor", async () => {
+  const store = await import("../lib/store");
+  const created = await store.createProjectRecord("production", {
+    name: "Missing hall job",
+    structureId: "building-hall-level-zone",
+    copyFromId: "",
+    person: ada,
+  });
+  assert.equal(created.ok, true);
+  if (!created.ok) return;
+  assert.equal((await store.addPlaceRecord("production", ada, created.id, { name: "North Building", rank: "Building", parentId: "" })).ok, true);
+  const building = (await store.projectFor("production", created.id, ada))?.locations.find((place) => place.name === "North Building");
+  assert.ok(building);
+  assert.equal((await store.addPlaceRecord("production", ada, created.id, { name: "Hall A", rank: "Hall", parentId: building.id })).ok, true);
+  const hallA = (await store.projectFor("production", created.id, ada))?.locations.find((place) => place.name === "Hall A");
+  assert.ok(hallA);
+  assert.equal((await store.addPlaceRecord("production", ada, created.id, { name: "Floor 1", rank: "Level", parentId: hallA.id })).ok, true);
+  const floorA = (await store.projectFor("production", created.id, ada))?.locations.find((place) => place.name === "Floor 1");
+  assert.ok(floorA);
+  const raw = "Floor 1 / Hall B / HB-L1-S";
+  assert.equal((await store.beginImport("production", ada, created.id, punch(["Open", raw, "", ""]))).ok, true);
+  const opened = await store.projectFor("production", created.id, ada);
+  assert.ok(opened?.draft);
+  const listed = missingPlaces(opened.draft, opened);
+  assert.equal(listed.some((item) => item.name === "Hall B" && item.rank === "Hall" && item.parentId === building.id), true);
+  assert.equal(listed.some((item) => item.name === "Floor 1" && item.rank === "Level" && item.underName === "Hall B"), true);
+  assert.equal(listed.some((item) => item.name === "HB-L1-S" && item.parentId === floorA.id), false);
+  assert.equal(listed.some((item) => item.name === "HB-L1-S" && item.underName === "Hall B"), true);
+  assert.equal((await store.addMissingValues("production", ada, created.id, confirmed(listed))).ok, true);
+  const after = await store.projectFor("production", created.id, ada);
+  assert.ok(after?.draft);
+  const hallB = after.locations.find((place) => place.name === "Hall B" && place.parentId === building.id);
+  const floorB = after.locations.find((place) => place.name === "Floor 1" && place.parentId === hallB?.id);
+  const room = after.locations.find((place) => place.name === "HB-L1-S" && place.parentId === floorB?.id);
+  assert.ok(hallB);
+  assert.ok(floorB);
+  assert.ok(room);
+  assert.equal(after.locations.some((place) => place.name === "HB-L1-S" && place.parentId === floorA.id), false);
+  assert.equal(valueRows(after.draft, after, null, "places").find((row) => row.raw === raw)?.resolved, room.id);
+});
+
 test("a name that is too long is not added", async () => {
   const store = await import("../lib/store");
   const created = await store.createProjectRecord("production", {

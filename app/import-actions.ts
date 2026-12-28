@@ -16,6 +16,7 @@ import {
   removeDataset,
   saveColumns,
   saveImportSetup,
+  addMissingQualityPlaces,
   addMissingValues as addMissingValueRecords,
   saveMatchRecord,
   saveValues,
@@ -142,10 +143,14 @@ export async function addMissingValues(formData: FormData) {
       underName: String(formData.getAll("placeUnder")[index] ?? ""),
     })),
   ];
-  const result = await addMissingValueRecords(viewer.stage, viewer, id, confirmed);
-  revalidatePath(back);
-  if (!result.ok) redirect(`${back}?${failQuery(result)}`);
-  redirect(`${back}?n=added&added=${result.added}&skipped=${result.skipped}&what=value`);
+  const datasetId = String(formData.get("datasetId") ?? "");
+  const quality = datasetId ? `/projects/${id}/sources/${datasetId}/quality` : back;
+  const result = datasetId
+    ? await addMissingQualityPlaces(viewer.stage, viewer, id, datasetId, confirmed)
+    : await addMissingValueRecords(viewer.stage, viewer, id, confirmed);
+  revalidatePath(quality);
+  if (!result.ok) redirect(`${quality}?${failQuery(result)}`);
+  redirect(`${quality}?n=added&added=${result.added}&skipped=${result.skipped}&what=value`);
 }
 
 export async function saveMatch(projectId: string, kind: "places" | "statuses" | "trades" | "companies", raw: string, to: string) {

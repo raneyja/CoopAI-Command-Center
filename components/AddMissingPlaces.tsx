@@ -11,12 +11,14 @@ export function AddMissingPlaces({
   ranks,
   places,
   admin,
+  datasetId = "",
 }: {
   projectId: string;
   values: MissingValue[];
   ranks: Rank[];
   places: LocationNode[];
   admin: boolean;
+  datasetId?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [ranksChosen, setRanksChosen] = useState<Record<string, string>>({});
@@ -28,6 +30,7 @@ export function AddMissingPlaces({
       {open || !admin ? (
         <form action={admin ? addMissingValues : undefined}>
           <input type="hidden" name="projectId" value={projectId} />
+          {datasetId ? <input type="hidden" name="datasetId" value={datasetId} /> : null}
           <ul className="missing-places">
             {values.map((value) => (
               <li key={value.kind === "place" ? value.key : `${value.kind}-${value.name}`}>
