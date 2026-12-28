@@ -30,18 +30,20 @@ export async function uploadFile(formData: FormData) {
   const back = `/projects/${id}/sources/import`;
   const viewer = await requireViewer(back);
   const file = formData.get("file");
-  if (!(file instanceof File)) redirect(`${back}?${failQuery({ ok: false, code: "bad-file" })}`);
+  const presetHint = asPreset(String(formData.get("preset") ?? ""));
+  const again = `${back}?kind=${presetHint || "other"}`;
+  if (!(file instanceof File)) redirect(`${again}&${failQuery({ ok: false, code: "bad-file" })}`);
   const order = String(formData.get("dateOrder") ?? "");
-  if (!isDateOrder(order)) redirect(`${back}?${failQuery({ ok: false, code: "bad-order" })}`);
+  if (!isDateOrder(order)) redirect(`${again}&${failQuery({ ok: false, code: "bad-order" })}`);
   const named = datasetName(String(formData.get("datasetName") ?? ""));
-  if (!named.ok) redirect(`${back}?${failQuery(named)}`);
+  if (!named.ok) redirect(`${again}&${failQuery(named)}`);
   const bytes = Buffer.from(await file.arrayBuffer());
   const project = (await projectFor(viewer.stage, id, viewer));
   const saved = project?.datasets.find((item) => item.name.toLowerCase() === named.name.toLowerCase()) ?? null;
   const preset = asPreset(String(formData.get("preset") ?? "")) || saved?.preset || "";
-  if (preset === "cxalloy-issues" && !saved) redirect(`${back}?${failQuery({ ok: false, code: "bad-file" })}`);
+  if (preset === "cxalloy-issues" && !saved) redirect(`${again}&${failQuery({ ok: false, code: "bad-file" })}`);
   const table = readTable(file.name, bytes, order, preset === "acc-issues" ? "Issues" : "");
-  if ("code" in table) redirect(`${back}?${failQuery({ ok: false, code: table.code })}`);
+  if ("code" in table) redirect(`${again}&${failQuery({ ok: false, code: table.code })}`);
   const result = (await beginImport(viewer.stage, viewer, id, {
     datasetName: named.name,
     preset,
@@ -69,7 +71,7 @@ export async function uploadFile(formData: FormData) {
     const dataset = again?.datasets.find((item) => item.name.toLowerCase() === named.name.toLowerCase());
     if (dataset) redirect(`/projects/${id}/sources/${dataset.id}/history?${failQuery(result)}`);
   }
-  if (!result.ok) redirect(`${back}?${failQuery(result)}`);
+  if (!result.ok) redirect(`${again}&${failQuery(result)}`);
   redirect(back);
 }
 

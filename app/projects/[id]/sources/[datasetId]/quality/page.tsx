@@ -52,6 +52,7 @@ export default async function QualityPage({
           ranks={project.ranks}
           places={project.locations}
           admin={role === "admin"}
+          fileName={current.fileName}
         />
       ) : null}
       <section className="card">

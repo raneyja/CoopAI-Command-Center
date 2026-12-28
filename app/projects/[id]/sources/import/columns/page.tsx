@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { saveColumnMap } from "@/app/import-actions";
+import { ImportSaveButton, ImportSaveForm } from "@/components/ImportSave";
 import { first, Notice } from "@/components/Notice";
+import { noticeText } from "@/lib/notices";
 import { RememberStep } from "@/components/RememberStep";
 import { columnCounts, useLabel } from "@/lib/import";
 import { openProject } from "@/lib/project-page";
@@ -24,6 +26,7 @@ export default async function ColumnsPage({
     return (
       <>
         <h1>Match columns</h1>
+        <Notice n={first(query.n)} name={first(query.name)} />
         <p>{role === "viewer" ? "An admin or a member imports a file." : "Upload a file first."}</p>
         <Link href={`/projects/${project.id}/sources`}>Back to sources</Link>
       </>
@@ -33,6 +36,8 @@ export default async function ColumnsPage({
   const leftOut = draft.columns.filter((column) => presetUse(column.header, draft.preset || "") === "skip").length;
   const leftOutLine =
     leftOut === 1 ? "1 column from the file is not used." : `${leftOut} columns from the file are not used.`;
+  const fail = noticeText({ n: first(query.n), name: first(query.name) });
+  const saveFail = fail && first(query.n) !== "added" ? fail : "";
   return (
     <>
       <RememberStep projectId={project.id} step="columns" />
@@ -40,14 +45,14 @@ export default async function ColumnsPage({
       <p className="step">
         Step 2 of 3 · {draft.datasetName} · {draft.headers.length} columns in your file
       </p>
-      <Notice n={first(query.n)} name={first(query.name)} child={first(query.child)} parent={first(query.parent)} structure={first(query.structure)} />
+      {saveFail ? null : <Notice n={first(query.n)} name={first(query.name)} child={first(query.child)} parent={first(query.parent)} structure={first(query.structure)} />}
       <section className="card">
         <p className="hint">
           {counts.matched} matched
           {counts.needs ? ` · ${counts.needs} ${counts.needs === 1 ? "needs" : "need"} a choice` : ""}
         </p>
         {leftOut ? <p className="hint">{leftOutLine}</p> : null}
-        <form action={saveColumnMap}>
+        <ImportSaveForm kind="columns" action={saveColumnMap} fileName={draft.fileName} error={saveFail}>
           <input type="hidden" name="projectId" value={project.id} />
           <table className="sheet">
             <thead>
@@ -91,11 +96,9 @@ export default async function ColumnsPage({
             <Link className="ghost" href={`/projects/${project.id}/sources/import`}>
               Back
             </Link>
-            <button className="primary" type="submit">
-              Continue
-            </button>
+            <ImportSaveButton>Continue</ImportSaveButton>
           </div>
-        </form>
+        </ImportSaveForm>
       </section>
     </>
   );

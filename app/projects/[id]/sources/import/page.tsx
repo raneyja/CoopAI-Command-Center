@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { cancelFile, continueImport, uploadFile } from "@/app/import-actions";
+import { ImportSaveButton, ImportSaveForm } from "@/components/ImportSave";
 import { first, Notice } from "@/components/Notice";
+import { noticeText } from "@/lib/notices";
 import { RememberStep } from "@/components/RememberStep";
 import { columnCounts, columnGate, longDate, unresolvedValues } from "@/lib/import";
 import { openProject } from "@/lib/project-page";
@@ -29,6 +31,8 @@ export default async function UploadPage({
   const preset = presetById(draft?.preset || kind);
   const offered = preset && (preset.id !== "cxalloy-issues" || draft?.preset === "cxalloy-issues") ? preset : null;
   const chosen = Boolean(draft) || Boolean(offered) || kind === "other";
+  const fail = noticeText({ n: first(query.n), name: first(query.name) });
+  const uploadFail = !draft && fail && first(query.n) !== "added" ? fail : "";
   const steps = offered
     ? offered.steps
     : [
@@ -42,7 +46,7 @@ export default async function UploadPage({
       {draft && canImport ? <RememberStep projectId={project.id} step="upload" /> : null}
       <h1>{draft ? `Import ${draft.datasetName}` : offered ? offered.label : kind === "other" ? "Other file" : "Import a file"}</h1>
       <p className="step">Step 1 of 3 · Upload</p>
-      <Notice n={first(query.n)} name={first(query.name)} child={first(query.child)} parent={first(query.parent)} structure={first(query.structure)} />
+      {uploadFail && chosen ? null : <Notice n={first(query.n)} name={first(query.name)} child={first(query.child)} parent={first(query.parent)} structure={first(query.structure)} />}
       {!canImport ? (
         <section className="card">
           <p>An admin or a member imports a file.</p>
@@ -109,7 +113,7 @@ export default async function UploadPage({
                 </Link>
               </div>
             ) : (
-              <form action={uploadFile}>
+              <ImportSaveForm kind="upload" action={uploadFile} fileName="" error={uploadFail}>
                 <input type="hidden" name="projectId" value={project.id} />
                 <input type="hidden" name="preset" value={offered?.id ?? ""} />
                 <label className="entry">
@@ -131,11 +135,9 @@ export default async function UploadPage({
                   <Link className="ghost" href={`/projects/${project.id}/sources`}>
                     Cancel
                   </Link>
-                  <button className="primary" type="submit">
-                    Upload
-                  </button>
+                  <ImportSaveButton>Upload</ImportSaveButton>
                 </div>
-              </form>
+              </ImportSaveForm>
             )}
           </section>
           <section className="card">

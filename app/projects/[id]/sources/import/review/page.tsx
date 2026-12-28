@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { acceptFile } from "@/app/import-actions";
+import { ImportSaveButton, ImportSaveForm } from "@/components/ImportSave";
 import { first, Notice } from "@/components/Notice";
+import { noticeText } from "@/lib/notices";
 import { RememberStep } from "@/components/RememberStep";
 import { longDate, meaningLabel, reviewImport, reviewLines, scheduleReview } from "@/lib/import";
 import { openProjectRows } from "@/lib/project-page";
@@ -23,6 +25,7 @@ export default async function ReviewPage({
     return (
       <>
         <h1>Review import</h1>
+        <Notice n={first(query.n)} name={first(query.name)} />
         <p>{role === "viewer" ? "An admin or a member imports a file." : "Upload a file first."}</p>
       </>
     );
@@ -33,6 +36,8 @@ export default async function ReviewPage({
   const oneTrade = tradeIndex >= 0 && distinctTrades(draft.rows.map((row) => row[tradeIndex] ?? "")).length === 1;
   const lines = reviewLines(review);
   const schedule = draft.preset === "p6-schedule" ? scheduleReview(review.records) : null;
+  const fail = noticeText({ n: first(query.n), name: first(query.name) });
+  const saveFail = fail && first(query.n) !== "added" ? fail : "";
   return (
     <>
       <RememberStep projectId={project.id} step="review" />
@@ -41,7 +46,7 @@ export default async function ReviewPage({
         {draft.datasetName}
         {draft.exportDate ? ` · exported ${longDate(draft.exportDate)}` : ""}
       </p>
-      <Notice n={first(query.n)} name={first(query.name)} child={first(query.child)} parent={first(query.parent)} structure={first(query.structure)} />
+      {saveFail ? null : <Notice n={first(query.n)} name={first(query.name)} child={first(query.child)} parent={first(query.parent)} structure={first(query.structure)} />}
       <section className="card">
         <div className="stats">
           <div className="stat">
@@ -102,7 +107,7 @@ export default async function ReviewPage({
         {lines.map((line) => (
           <p key={line}>{line}</p>
         ))}
-        <form action={acceptFile}>
+        <ImportSaveForm kind="accept" action={acceptFile} fileName={draft.fileName} error={saveFail}>
           <input type="hidden" name="projectId" value={project.id} />
           {draft.preset === "acc-issues" ? (
             <fieldset className="entry">
@@ -125,11 +130,9 @@ export default async function ReviewPage({
             <Link className="ghost" href={`/projects/${project.id}/sources/import/values`}>
               Back
             </Link>
-            <button className="primary" type="submit">
-              Accept and make current
-            </button>
+            <ImportSaveButton>Accept and make current</ImportSaveButton>
           </div>
-        </form>
+        </ImportSaveForm>
       </section>
     </>
   );

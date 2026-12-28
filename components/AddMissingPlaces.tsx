@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { addMissingValues } from "@/app/import-actions";
+import { ImportSaveButton, ImportSaveForm } from "@/components/ImportSave";
 import type { MissingValue } from "@/lib/missing-values";
 import type { LocationNode, Rank } from "@/lib/types";
 
@@ -12,6 +13,8 @@ export function AddMissingPlaces({
   places,
   admin,
   datasetId = "",
+  fileName = "",
+  error = "",
 }: {
   projectId: string;
   values: MissingValue[];
@@ -19,8 +22,10 @@ export function AddMissingPlaces({
   places: LocationNode[];
   admin: boolean;
   datasetId?: string;
+  fileName?: string;
+  error?: string;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(Boolean(error));
   const [ranksChosen, setRanksChosen] = useState<Record<string, string>>({});
   if (values.length === 0) return null;
   return (
@@ -28,7 +33,7 @@ export function AddMissingPlaces({
       <h2>Add missing values</h2>
       {!admin ? <p>An admin has to add a missing value.</p> : null}
       {open || !admin ? (
-        <form action={admin ? addMissingValues : undefined}>
+        <ImportSaveForm kind="values" action={addMissingValues} fileName={fileName} error={error}>
           <input type="hidden" name="projectId" value={projectId} />
           {datasetId ? <input type="hidden" name="datasetId" value={datasetId} /> : null}
           <ul className="missing-places">
@@ -54,12 +59,10 @@ export function AddMissingPlaces({
               <button className="ghost" type="button" onClick={() => setOpen(false)}>
                 Back
               </button>
-              <button className="primary" type="submit">
-                Add these values
-              </button>
+              <ImportSaveButton>Add these values</ImportSaveButton>
             </div>
           ) : null}
-        </form>
+        </ImportSaveForm>
       ) : (
         <div className="form-actions">
           <button className="primary" type="button" onClick={() => setOpen(true)}>
