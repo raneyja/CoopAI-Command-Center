@@ -155,6 +155,10 @@ test("a finish-date question uses the schedule only after it is accepted", async
   assert.equal(path.list.length, 2);
   assert.equal(conversationOrder(path).includes("list"), true);
   assert.equal(conversationOrder(path).includes("expand"), false);
+  const shownPath = followUpAnswer([loaded!], "show them", path);
+  assert.ok(shownPath);
+  assert.deepEqual(shownPath.list, path.list);
+  assert.equal(shownPath.lead, path.lead);
 });
 
 test("the next question uses a newer accepted export, and a follow-up keeps the earlier records", async () => {

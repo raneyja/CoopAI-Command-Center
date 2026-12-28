@@ -171,16 +171,17 @@ export function namesNewScope(question: string) {
 export function followUpAnswer(projects: Project[], question: string, last: Answer): Answer | null {
   void projects;
   if (!isListFollowUp(question) || namesNewScope(question)) return null;
-  const rows = last.list.length ? last.list : last.evidence;
-  if (rows.length === 0 && last.rank.length === 0) return null;
+  const keepsShown = last.rank.length > 0 || last.list.length > 0 || (last.visual === "line" && last.line.length > 0);
+  if (keepsShown) return { ...last, question };
+  if (last.evidence.length === 0) return null;
   return {
     ...last,
     question,
     visual: "list",
     cardTitle: last.cardTitle || "Records",
-    list: rows,
+    list: last.evidence,
     evidence: [],
-    more: Math.max(0, rows.length - 10),
+    more: Math.max(0, last.evidence.length - 10),
     rank: [],
     sourceLine: "",
   };

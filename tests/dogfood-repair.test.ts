@@ -335,6 +335,39 @@ test("two-part ranking keeps the punch rows, the finish date, and a short first 
   assert.match(ranking.lead, /Stair is furthest behind, 85 days behind, with 31.5% installed/);
   assert.match(ranking.rest, /Device is next at 62 days behind/);
   assert.match(ranking.rest, /Dec 6 capture/);
+  const shownRanking = followUpAnswer([project], "show them", ranking);
+  assert.ok(shownRanking);
+  assert.equal(shownRanking.visual, "rank");
+  assert.equal(shownRanking.lead, ranking.lead);
+  assert.equal(shownRanking.rest, ranking.rest);
+  assert.equal(shownRanking.sourceLine, ranking.sourceLine);
+  assert.deepEqual(shownRanking.rank, ranking.rank);
+  assert.equal(shownRanking.rank.length > 0, true);
+  assert.equal(shownRanking.list.length, 0);
+  const shownResults = followUpAnswer([project], "show results", ranking);
+  assert.ok(shownResults);
+  assert.deepEqual(shownResults.rank, ranking.rank);
+  const whatAreThey = followUpAnswer([project], "what are they?", ranking);
+  assert.ok(whatAreThey);
+  assert.deepEqual(whatAreThey.rank, ranking.rank);
+
+  const shownBoth = followUpAnswer([project], "show them", both);
+  assert.ok(shownBoth);
+  assert.deepEqual(shownBoth.rank, both.rank);
+  assert.deepEqual(shownBoth.list, both.list);
+  assert.equal(shownBoth.rank.length > 0, true);
+  assert.equal(shownBoth.list.length > 0, true);
+
+  const listed = answerFromPlans([project], "Show the open punch items", [
+    plan("Show the open punch items", { ask: "list", meaning: "open", source: "procore-punch" }),
+  ]);
+  const shownList = followUpAnswer([project], "show them", listed);
+  assert.ok(shownList);
+  assert.deepEqual(shownList.list, listed.list);
+  assert.equal(shownList.list.length, listed.list.length);
+
+  const gap = answerFromPlans([project], "What is the finish date?", []);
+  assert.equal(followUpAnswer([project], "show them", gap), null);
 
   const critical = answerFromPlans([project], "What is on the critical path?", []);
   assert.equal(critical.lead, "Critical path is not available.");
