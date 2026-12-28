@@ -408,7 +408,7 @@ function keepAskedScope(projects: Project[], question: string, plan: Plan, plans
 }
 
 function ordinaryMissing(label: string) {
-  return /^(should|these|those|that|them|this|here|they|it|ones|there)$/i.test(label.trim());
+  return /^(should|these|those|that|them|this|here|they|it|ones|there|closed|closed ones|open ones)$/i.test(label.trim());
 }
 
 function namedPlacesIn(text: string, projects: Project[]) {
@@ -525,6 +525,36 @@ export function scopeNames(projects: Project[]) {
     for (const company of project.companies) names.add(company);
   }
   return [...names];
+}
+
+function placesMatch(projects: Project[], fact: Fact, asked: string[]) {
+  if (asked.length <= 1) return asked.every((place) => placeFits(projects, fact, place));
+  if (nestedPlacePath(projects, asked)) return asked.every((place) => placeFits(projects, fact, place));
+  return asked.some((place) => placeFits(projects, fact, place));
+}
+
+function nestedPlacePath(projects: Project[], asked: string[]) {
+  const wants = asked.map((name) => folded(name)).filter(Boolean);
+  if (wants.length < 2) return false;
+  return projects.some((project) =>
+    project.locations.some((node) => {
+      const path = placePathNames(project.locations, node.id);
+      return wants.every((want) => path.includes(want));
+    }),
+  );
+}
+
+function placePathNames(locations: Project["locations"], id: string) {
+  const byId = new Map(locations.map((place) => [place.id, place]));
+  const names: string[] = [];
+  const seen = new Set<string>();
+  let current = byId.get(id);
+  while (current && !seen.has(current.id)) {
+    names.push(folded(current.name));
+    seen.add(current.id);
+    current = current.parentId ? byId.get(current.parentId) : undefined;
+  }
+  return names;
 }
 
 function placeFits(projects: Project[], fact: Fact, asked: string) {
@@ -683,7 +713,8 @@ function countRest(result: PartResult) {
   const placeBit = places.length === 1 ? ` in ${places[0]}` : "";
   const overdue = facts.some((fact) => fact.overdueDays !== null);
   const kind = overdue ? "overdue work" : "work";
-  return `The open list includes ${kind}${placeBit}, including ${titles.join(" and ")}.`;
+  const list = result.plan.meaning === "closed" ? "closed list" : result.plan.meaning === "draft" ? "draft list" : "open list";
+  return `The ${list} includes ${kind}${placeBit}, including ${titles.join(" and ")}.`;
 }
 
 function scopeLine(result: PartResult) {
@@ -800,7 +831,7 @@ function filterFacts(facts: Fact[], plan: Plan, projects: Project[] = []) {
     if (plan.source && plan.source !== "issues" && fact.preset !== plan.source) return false;
     if (plan.meaning !== "any" && fact.meaning !== plan.meaning) return false;
     const places = plan.places?.length ? plan.places : plan.place ? [plan.place] : [];
-    if (places.length && !places.some((place) => placeFits(projects, fact, place))) return false;
+    if (places.length && !placesMatch(projects, fact, places)) return false;
     if (plan.trade && fact.trade.toLowerCase() !== plan.trade.toLowerCase()) return false;
     if (plan.company && fact.company.toLowerCase() !== plan.company.toLowerCase()) return false;
     if (plan.overdue && fact.overdueDays === null) return false;

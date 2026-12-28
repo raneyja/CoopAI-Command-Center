@@ -6,6 +6,7 @@ export type ChatTurn = { question: string; answer: Answer };
 export type FollowUp = {
   question: string;
   continued: boolean;
+  missingPlace?: string;
 };
 
 type Subject = {
@@ -18,10 +19,11 @@ type Subject = {
 };
 
 const POINTERS = /\b(these|those|them|that|here|this trade|these locations|those locations|those activities|these activities|the ones|just the ones)\b/;
-const DRILL = /\b(drill down|just the ones|only the ones|only those|what about|same for|how about)\b/;
+const DRILL = /\b(drill down|just the ones|only the ones|only those|what about|same for|how about|only)\b/;
 const FINISH = /\b(finish date|scheduled finish|when does|when will|finishes)\b/;
 const RISK = /\b(at risk|being delayed|risk of delay|delayed)\b/;
 const CHALLENGE = /\b(are you sure|you sure|is that right|that cannot be|that can't be)\b/;
+const STATUS = /\b(closed|draft|overdue|open ones|closed ones)\b/;
 
 export function recentChat(turns: ChatTurn[], earlier: string[] = [], last?: Answer): ChatTurn[] {
   if (turns.length) return turns.filter((turn) => turn.question).slice(-8);
@@ -41,6 +43,8 @@ export function resolveFollowUp(projects: Project[], question: string, turns: Ch
   if (!prior) return { question: asked, continued: false };
   const subject = readSubject(projects, prior);
   if (!continues(asked, subject, projects)) return { question: asked, continued: false };
+  const missingPlace = unmatchedPlace(asked, projects);
+  if (missingPlace) return { question: asked, continued: true, missingPlace };
   return { question: rewrite(asked, subject, projects), continued: true };
 }
 
@@ -64,6 +68,8 @@ function continues(question: string, subject: Subject, projects: Project[]) {
   const trade = namedTrade(question, projects);
   if (place && subject.kind === "records" && !namesFreshSource(text, subject.source)) return true;
   if (trade && subject.kind === "progress" && FINISH.test(text)) return true;
+  if (STATUS.test(text) && subject.kind === "records" && !namesFreshSource(text, subject.source)) return true;
+  if (/\b(how many|how much)\b/.test(text) && subject.kind === "records" && !namesFreshSource(text, subject.source) && !/\b(punch|rfis?|acc|cxalloy|issues?)\b/.test(text)) return true;
   if (startsFresh(text, subject, projects)) return false;
   return false;
 }
@@ -86,22 +92,29 @@ function namesFreshSource(text: string, source: string) {
 function rewrite(question: string, subject: Subject, projects: Project[]) {
   const text = folded(question);
   const place = namedPlaces(question, projects);
-  const trade = namedTrade(question, projects) || subject.trade;
+  const askedTrade = namedTrade(question, projects);
+  const trade = askedTrade || subject.trade;
   const askedSource = sourceName(text);
+  const meaning = askedMeaning(text) || subject.meaning;
+  const overdue = /\boverdue\b/.test(text);
   if (RISK.test(text) && (subject.kind === "critical" || POINTERS.test(text))) {
     return "Are any of the critical path activities at risk of being delayed?";
   }
   if ((FINISH.test(text) || /\bis that when\b/.test(text)) && trade) {
     return `What is the ${trade} finish date?`;
   }
+  if (askedTrade && (DRILL.test(text) || /\bsame for\b/.test(text))) {
+    if (subject.kind === "finish" || FINISH.test(text)) return `What is the ${askedTrade} finish date?`;
+    if (subject.kind === "progress" || subject.kind === "rank") return `What is ${askedTrade} progress?`;
+  }
   if (askedSource === "procore-punch" || askedSource === "procore-rfi" || askedSource === "acc-issues" || askedSource === "cxalloy-issues" || askedSource === "issues") {
     const source = sourcePhrase(askedSource);
-    const status = /\bopen\b/.test(text) || subject.meaning === "open" ? "open " : "";
-    const places = place.length ? place : POINTERS.test(text) ? subject.places : [];
+    const status = overdue ? "overdue " : meaning === "open" ? "open " : meaning === "closed" ? "closed " : meaning === "draft" ? "draft " : "";
+    const places = keptPlaces(place, text, subject, askedTrade);
     const where = places.length ? ` in ${joinNames(places)}` : "";
     const see = /\b(show|list|drill down|just the ones|the ones)\b/.test(text);
     if (see) return `Show the ${status}${source}${where}`.replace(/\s+/g, " ").trim();
-    return where ? `How many ${status}${source} are${where}?`.replace(/\s+/g, " ").trim() : question;
+    return where ? `How many ${status}${source} are${where}?`.replace(/\s+/g, " ").trim() : `How many ${status}${source} are there?`.replace(/\s+/g, " ").trim();
   }
   if (subject.kind === "progress" && (/\blocation\b|\bwhere\b|\bfloor\b|\bplace\b/.test(text) || POINTERS.test(text)) && trade) {
     if (!folded(question).includes(trade.toLowerCase())) return `${question.replace(/[?]+$/, "")} for ${trade}?`;
@@ -109,11 +122,11 @@ function rewrite(question: string, subject: Subject, projects: Project[]) {
   }
   if (subject.kind === "records" || subject.source) {
     const source = sourcePhrase(subject.source);
-    const status = subject.meaning === "open" ? "open " : subject.meaning === "closed" ? "closed " : "";
-    const places = place.length ? place : POINTERS.test(text) ? subject.places : [];
+    const status = overdue ? (meaning === "closed" ? "closed overdue " : meaning === "draft" ? "draft overdue " : "open overdue ") : meaning === "open" ? "open " : meaning === "closed" ? "closed " : meaning === "draft" ? "draft " : "";
+    const places = keptPlaces(place, text, subject, askedTrade);
     const where = places.length ? ` in ${joinNames(places)}` : "";
     const see = /\b(show|list|drill down|just the ones|the ones)\b/.test(text);
-    if (source && (POINTERS.test(text) || DRILL.test(text) || place.length)) {
+    if (source && (POINTERS.test(text) || DRILL.test(text) || place.length || STATUS.test(text) || overdue || /\b(how many|how much)\b/.test(text))) {
       if (see) return `Show the ${status}${source}${where}`.replace(/\s+/g, " ").trim();
       return where ? `How many ${status}${source} are${where}?`.replace(/\s+/g, " ").trim() : `How many ${status}${source} are there?`.replace(/\s+/g, " ").trim();
     }
@@ -122,10 +135,41 @@ function rewrite(question: string, subject: Subject, projects: Project[]) {
     trade && !folded(question).includes(trade.toLowerCase()) ? trade : "",
     ...((POINTERS.test(text) ? subject.places : []).filter((name) => !folded(question).includes(name.toLowerCase()))),
     subject.source && !sourceName(text) ? sourcePhrase(subject.source) : "",
-    subject.meaning === "open" && !/\bopen\b/.test(text) ? "open" : "",
+    meaning === "open" && !/\bopen\b/.test(text) && !/\bclosed\b/.test(text) ? "open" : "",
   ].filter(Boolean);
   if (kept.length === 0) return question;
   return `${question.replace(/[?]+$/, "")} for ${kept.join(", ")}?`;
+}
+
+function keptPlaces(named: string[], text: string, subject: Subject, askedTrade: string) {
+  if (named.length) return named;
+  if (askedTrade) return [];
+  if (POINTERS.test(text) || DRILL.test(text) || STATUS.test(text) || /\boverdue\b/.test(text) || /\b(how many|how much)\b/.test(text)) return subject.places;
+  return [];
+}
+
+function askedMeaning(text: string): Subject["meaning"] {
+  if (/\bclosed\b/.test(text) && !/\bopen\b/.test(text)) return "closed";
+  if (/\bdraft\b/.test(text)) return "draft";
+  if (/\b(open|outstanding)\b/.test(text)) return "open";
+  return "";
+}
+
+function unmatchedPlace(question: string, projects: Project[]) {
+  const text = folded(question);
+  const ranks = [...new Set(projects.flatMap((project) => project.locations.map((place) => place.rank.toLowerCase())).concat(["floor", "level", "hall", "zone", "building", "room"]))];
+  for (const rank of ranks.sort((a, b) => b.length - a.length)) {
+    const match = text.match(new RegExp(`\\b${escapeRegExp(rank)}\\s+([a-z0-9-]+)\\b`));
+    if (!match) continue;
+    const phrase = `${rank} ${match[1]}`;
+    const known = projects.some((project) => project.locations.some((place) => folded(place.name) === phrase));
+    if (!known) return titlePlace(phrase);
+  }
+  return "";
+}
+
+function titlePlace(phrase: string) {
+  return phrase.replace(/\b([a-z])/g, (letter) => letter.toUpperCase());
 }
 
 function readSubject(projects: Project[], turn: ChatTurn): Subject {

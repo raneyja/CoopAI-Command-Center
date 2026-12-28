@@ -354,3 +354,198 @@ test("a follow-up keeps every counted record, the last status, and the named pla
   assert.equal(about.lead.startsWith("29 "), false);
   assert.equal([...about.evidence, ...about.list].every((row) => /Hall B/.test(row.place)), true);
 });
+
+function currentRecords(project: Project, preset: string) {
+  const dataset = project.datasets.find((item) => item.preset === preset);
+  const version = dataset?.versions.find((item) => item.current);
+  return version?.records ?? [];
+}
+
+function placePath(project: Project, placeId: string | null | undefined) {
+  const byId = new Map(project.locations.map((place) => [place.id, place]));
+  const names: string[] = [];
+  let current = placeId ? byId.get(placeId) : undefined;
+  const seen = new Set<string>();
+  while (current && !seen.has(current.id)) {
+    names.push(current.name);
+    seen.add(current.id);
+    current = current.parentId ? byId.get(current.parentId) : undefined;
+  }
+  return names;
+}
+
+function underNamed(project: Project, placeId: string | null | undefined, name: string) {
+  return placePath(project, placeId).some((item) => item.toLowerCase() === name.toLowerCase());
+}
+
+async function askLive(project: Project, question: string, turns: ChatTurn[]) {
+  const answer = await answerFor([project], question, turns.map((turn) => turn.question), turns.at(-1)?.answer, turns);
+  turns.push({ question, answer });
+  return answer;
+}
+
+function rowsOf(answer: Answer) {
+  return answer.list.length ? answer.list : answer.evidence;
+}
+
+test("fresh follow-ups keep the last subject, apply a new status or nested place, and start fresh on a new question", async () => {
+  const project = await loadDemo();
+  const acc = currentRecords(project, "acc-issues");
+  const punch = currentRecords(project, "procore-punch");
+  const openAcc = acc.filter((row) => row.meaning === "open");
+  const closedAcc = acc.filter((row) => row.meaning === "closed");
+  const accAsOf = project.datasets.find((item) => item.preset === "acc-issues")?.versions.find((item) => item.current)?.exportDate ?? "";
+  const overdueAcc = openAcc.filter((row) => row.due && accAsOf && row.due < accAsOf);
+  const hallBFloor1 = openAcc.filter((row) => underNamed(project, row.placeId, "Hall B") && underNamed(project, row.placeId, "Floor 1"));
+  const hallB = openAcc.filter((row) => underNamed(project, row.placeId, "Hall B"));
+  const hallA = openAcc.filter((row) => underNamed(project, row.placeId, "Hall A"));
+  const openPunch = punch.filter((row) => row.meaning === "open");
+  assert.equal(openAcc.length > 0, true);
+  assert.equal(closedAcc.length > 0, true);
+  assert.equal(overdueAcc.length > 0, true);
+  assert.equal(hallBFloor1.length > 0, true);
+  assert.equal(hallBFloor1.length < hallB.length, true);
+  assert.equal(project.locations.some((place) => place.name === "Level 3"), false);
+
+  const turns: ChatTurn[] = [];
+  const furthest = await askLive(project, "Which trade is furthest behind?", turns);
+  assert.match(furthest.lead, /Stair is furthest behind, 85 days behind, with 31.5% installed/);
+  const location = await askLive(project, "What location is stair furthest behind in?", turns);
+  assert.match(location.lead, /Stair/);
+  assert.match(location.lead, /Floor 1/);
+  const punchThere = await askLive(project, "Are there any punch items open at these locations?", turns);
+  const punchRows = rowsOf(punchThere);
+  assert.match(punchThere.lead, /Floor 1/);
+  assert.match(punchThere.lead, /Floor 3/);
+  assert.equal(punchRows.some((row) => /Floor 3/.test(row.place)), true);
+  assert.equal(punchRows.every((row) => /Floor 1|Floor 3/.test(row.place)), true);
+  assert.equal(punchRows.length, Number(punchThere.lead.match(/^(\d+)/)?.[1]));
+
+  turns.length = 0;
+  const accOpen = await askLive(project, "How many ACC issues are open?", turns);
+  assert.equal(accOpen.lead.startsWith(`${openAcc.length} `), true);
+  assert.match(accOpen.lead, /ACC issues are open/);
+  const shown = await askLive(project, "show them", turns);
+  assert.equal(shown.list.length, openAcc.length);
+  const hallBAsk = await askLive(project, "drill down to just the ones in hall b", turns);
+  assert.match(hallBAsk.lead, /Hall B/);
+  assert.equal(hallBAsk.lead.startsWith(`${hallB.length} `), true);
+  assert.equal(rowsOf(hallBAsk).every((row) => /Hall B/.test(row.place)), true);
+  const hallAAsk = await askLive(project, "same for Hall A", turns);
+  assert.match(hallAAsk.lead, /Hall A/);
+  assert.equal(hallAAsk.lead.startsWith(`${hallA.length} `), true);
+  assert.equal(rowsOf(hallAAsk).every((row) => /Hall A/.test(row.place)), true);
+  const hallAShown = await askLive(project, "show them", turns);
+  assert.equal(hallAShown.list.length, hallA.length);
+  assert.equal(hallAShown.list.every((row) => /Hall A/.test(row.place)), true);
+
+  turns.length = 0;
+  await askLive(project, "How many ACC issues are open?", turns);
+  const nested = await askLive(project, "what about Hall B Floor 1?", turns);
+  assert.match(nested.lead, /Hall B/);
+  assert.match(nested.lead, /Floor 1/);
+  assert.equal(nested.lead.startsWith(`${hallBFloor1.length} `), true);
+  assert.equal(nested.lead.startsWith(`${openAcc.length} `), false);
+  const nestedRows = rowsOf(nested);
+  assert.equal(nestedRows.length, hallBFloor1.length);
+  assert.equal(nestedRows.every((row) => /Hall B/.test(row.place) && /Floor 1/.test(row.place)), true);
+  assert.equal(nestedRows.some((row) => /Hall A/.test(row.place)), false);
+
+  turns.length = 0;
+  await askLive(project, "How many ACC issues are open?", turns);
+  const closed = await askLive(project, "what about closed ones?", turns);
+  assert.match(closed.lead, /closed/);
+  assert.equal(/\bopen\b/.test(closed.lead), false);
+  assert.equal(closed.lead.startsWith(`${closedAcc.length} `), true);
+  assert.equal(closed.lead.startsWith(`${openAcc.length} `), false);
+  assert.equal(rowsOf(closed).length, closedAcc.length);
+
+  turns.length = 0;
+  await askLive(project, "How many ACC issues are open?", turns);
+  const missing = await askLive(project, "what about Level 3?", turns);
+  assert.equal(missing.lead, "Level 3 is not here.");
+  assert.equal(missing.lead.startsWith(`${openAcc.length} `), false);
+  assert.equal(/\bACC\b/.test(missing.lead), false);
+
+  turns.length = 0;
+  const stair = await askLive(project, "What is Stair progress?", turns);
+  assert.match(stair.lead, /Stair progress/);
+  const electrical = await askLive(project, "same for Electrical", turns);
+  assert.equal(electrical.lead, "Electrical progress is 86.5% installed vs 100% planned, 19 days behind.");
+  assert.equal(/not available/i.test(`${electrical.lead} ${electrical.rest} ${electrical.gaps.join(" ")}`), false);
+
+  turns.length = 0;
+  await askLive(project, "How many ACC issues are open?", turns);
+  const overdue = await askLive(project, "how many are overdue?", turns);
+  assert.match(overdue.lead, /ACC/);
+  assert.match(overdue.lead, /overdue/);
+  assert.equal(overdue.lead.startsWith(`${overdueAcc.length} `), true);
+  assert.equal(overdue.lead.startsWith(`${openAcc.length} `), false);
+  assert.equal(rowsOf(overdue).length, overdueAcc.length);
+
+  turns.length = 0;
+  await askLive(project, "Which trade is furthest behind?", turns);
+  const freshPunch = await askLive(project, "How many punch items are open?", turns);
+  assert.equal(freshPunch.lead.startsWith(`${openPunch.length} `), true);
+  const freshShown = await askLive(project, "show them", turns);
+  assert.equal(freshShown.list.length, openPunch.length);
+
+  turns.length = 0;
+  const onlyHall = await askLive(project, "How many ACC issues are open?", turns);
+  const onlyB = await askLive(project, "only Hall B", turns);
+  assert.match(onlyHall.lead, /ACC issues are open/);
+  assert.equal(onlyB.lead.startsWith(`${hallB.length} `), true);
+  assert.match(onlyB.lead, /Hall B/);
+
+  turns.length = 0;
+  const electricalFirst = await askLive(project, "What is Electrical progress?", turns);
+  assert.equal(electricalFirst.lead, "Electrical progress is 86.5% installed vs 100% planned, 19 days behind.");
+  const finish = await askLive(project, "What is the finish date?", turns);
+  assert.match(finish.lead, /Electrical/);
+  assert.match(finish.lead, /Oct 29, 2026/);
+  const should = await askLive(project, "Is that when electrical should as well?", turns);
+  assert.match(should.lead, /Electrical/);
+  assert.equal(/should isn't in the files/i.test(`${should.lead} ${should.rest}`), false);
+
+  turns.length = 0;
+  const path = await askLive(project, "What is on the critical path?", turns);
+  assert.equal(path.lead, "16 activities are on the critical path.");
+  const risk = await askLive(project, "are any of those activities at risk of being delayed?", turns);
+  assert.match(risk.lead, /of those 16 critical path activities/);
+
+  const both = await answerFor([project], "Which trade is furthest behind, and how many punch items are open?");
+  assert.match(both.lead, /Stair is furthest behind/);
+  assert.match(`${both.lead} ${both.rest}`, /9 punch items are open/);
+  const tradeFinish = await answerFor([project], "Which trade is furthest behind, and what is the finish date?");
+  assert.match(tradeFinish.lead, /Stair is furthest behind/);
+  assert.match(`${tradeFinish.lead} ${tradeFinish.rest}`, /Stair finishes/);
+  const afterStairFinish = await answerFor([project], "and the finish date?", [furthest.question], furthest, [{ question: furthest.question, answer: furthest }]);
+  assert.match(afterStairFinish.lead, /Stair finishes/);
+  const standalone = await answerFor([project], "What is the finish date?");
+  assert.equal(standalone.lead, "The project finishes Mar 2, 2027.");
+  const half = await answerFor([project], "Which trade is furthest behind, and how many CxAlloy issues are open?");
+  assert.match(half.lead, /Stair is furthest behind/);
+  assert.match(`${half.rest} ${half.gaps.join(" ")}`, /CxAlloy issues are not in the files/);
+
+  turns.length = 0;
+  await askLive(project, "How many ACC issues are open?", turns);
+  const hallAsk = await askLive(project, "what about Hall B?", turns);
+  assert.equal(hallAsk.lead.startsWith(`${hallB.length} `), true);
+  const nestedFresh = await askLive(project, "just the ones on Hall A Floor 1", turns);
+  const hallAFloor1 = openAcc.filter((row) => underNamed(project, row.placeId, "Hall A") && underNamed(project, row.placeId, "Floor 1"));
+  assert.match(nestedFresh.lead, /Hall A/);
+  assert.match(nestedFresh.lead, /Floor 1/);
+  assert.equal(nestedFresh.lead.startsWith(`${hallAFloor1.length} `), true);
+  assert.equal(rowsOf(nestedFresh).every((row) => /Hall A/.test(row.place) && /Floor 1/.test(row.place)), true);
+  const closedFresh = await askLive(project, "how about the closed ones?", turns);
+  const closedHallAFloor1 = closedAcc.filter((row) => underNamed(project, row.placeId, "Hall A") && underNamed(project, row.placeId, "Floor 1"));
+  assert.match(closedFresh.lead, /closed/);
+  assert.match(closedFresh.lead, /Hall A/);
+  assert.match(closedFresh.lead, /Floor 1/);
+  assert.equal(closedFresh.lead.startsWith(`${closedHallAFloor1.length} `), true);
+  turns.length = 0;
+  const sameTrade = await askLive(project, "What is Device progress?", turns);
+  assert.match(sameTrade.lead, /Device progress/);
+  const sameElectrical = await askLive(project, "same for Electrical", turns);
+  assert.equal(sameElectrical.lead, "Electrical progress is 86.5% installed vs 100% planned, 19 days behind.");
+});

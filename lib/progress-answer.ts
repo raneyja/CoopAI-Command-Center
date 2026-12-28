@@ -42,7 +42,6 @@ export function asksUnavailable(question: string) {
   if (/\b(who is holding|what is holding|holding us up|holding the job)\b/.test(text)) return true;
   if (/\b(recovered the most|catch up|caught up|dropped the most|since last week|progress since)\b/.test(text)) return true;
   if (/\b(slipped activit|ppc|commissioning|risk building)\b/.test(text)) return true;
-  if (/\b(what about|same for)\b/.test(text) && !hasProgressWords(text)) return true;
   return false;
 }
 
