@@ -94,7 +94,11 @@ function RecordToggle({ rows }: { rows: ListRow[] }) {
         <span>{open ? `Hide ${rows.length} ${noun}` : `Show ${rows.length} ${noun}`}</span>
         <Chevron open={open} />
       </button>
-      {open ? <RecordTable rows={rows} /> : null}
+      {open ? (
+        <div className="sheet-scroll">
+          <RecordTable rows={rows} />
+        </div>
+      ) : null}
     </div>
   );
 }

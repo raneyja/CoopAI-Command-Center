@@ -654,6 +654,7 @@ fieldset.entry legend { font-size: 13px; color: var(--muted); }
   .add-place, .invite-grid, .import-grid { grid-template-columns: 1fr; }
   .role-form { flex-wrap: wrap; }
   .sheet-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .sheet-scroll .sheet { width: max-content; min-width: 100%; }
   .sheet { font-size: 12px; }
   .sheet th, .sheet td { padding: 8px 6px; }
   .sheet th:first-child, .sheet td:first-child {
@@ -675,7 +676,8 @@ fieldset.entry legend { font-size: 13px; color: var(--muted); }
 .ask-card { margin-bottom: 16px; }
 .ask { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin: 8px 0 12px; }
 .ask input { background: var(--input); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
-.thread { display: grid; gap: 10px; margin-top: 8px; }
+.thread { display: grid; gap: 10px; margin-top: 8px; min-width: 0; }
+.answer-body, .turn { min-width: 0; max-width: 100%; }
 .bubble { justify-self: end; max-width: min(520px, 100%); margin: 0; padding: 10px 14px; border: 1px solid var(--line); border-radius: 14px 14px 4px 14px; background: #232323; }
 .lead { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
 .answer-head { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
@@ -791,7 +793,7 @@ fieldset.entry legend { font-size: 13px; color: var(--muted); }
   object-fit: cover;
 }
 
-.convo { gap: 0; margin-top: 0; }
+.convo { gap: 0; margin-top: 0; min-width: 0; }
 .turn + .turn { margin-top: 28px; }
 .convo .bubble { white-space: pre-wrap; }
 .convo .bubble {
@@ -823,7 +825,7 @@ fieldset.entry legend { font-size: 13px; color: var(--muted); }
 .convo .answer-more strong { font-family: inherit; font-size: 1em; font-weight: 700; }
 .convo .answer-more { display: block; margin: 16px 0 0; }
 .quiet-line { margin: 8px 0 0; font-size: 13px; font-weight: 400; line-height: 1.45; color: #9a9a96; }
-.record-block { margin: 16px 0 0; }
+.record-block { margin: 16px 0 0; min-width: 0; }
 .record-toggle {
   display: flex;
   align-items: center;
@@ -845,10 +847,10 @@ p.source-line { display: block; cursor: default; }
 .convo p.source-line { margin: 16px 0 0; }
 .chevron { flex: none; }
 .chevron.open { transform: rotate(180deg); }
-.record-block .sheet { margin-top: 10px; }
+.record-block .sheet-scroll { margin-top: 10px; min-width: 0; }
 .answer-visual { margin-top: 16px; }
 .answer-visual .sheet { font-variant-numeric: tabular-nums; }
-.sheet-scroll { overflow-x: auto; }
+.sheet-scroll { overflow-x: auto; min-width: 0; max-width: 100%; }
 .show-more {
   margin-top: 10px;
   border: 0;

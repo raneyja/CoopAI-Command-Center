@@ -51,7 +51,7 @@ There is one answer route, for a project and for the portfolio. The portfolio us
 - Code computes every number. Code rejects a number or a scope the tool did not return.
 - Show every part the data can answer. One plain sentence for each part it cannot. A failed part does not hide a verified part.
 - Partial answers are normal. Do not keep a list of allowed missing pieces.
-- A request to see records becomes a list, with that list's count at the top.
+- A short follow-up that only asks to see the last records, such as “show them”, keeps that last answer. After a count, it lists those same records, with the earlier count sentence at the top. After a ranking, a list, a chart, or a two-part answer, it keeps that ranking, list, chart, records, sentences, and source line.
 - Answer code does not mention a sample project, company, hall, or record.
 - Enter sends the question. Shift+Enter starts a new line. A follow-up stays in the open chat, on a project and across the portfolio. The plus starts a new chat.
 - The assistant does not suggest a next question, on a project or across the portfolio. An answer carries no next question, and the empty page does not offer one. Recent questions in the sidebar stay. Those are questions the person already asked. The design guide's follow-up part no longer applies.
