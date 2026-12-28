@@ -1,0 +1,258 @@
+import { isListFollowUp, type Answer } from "./answer";
+import type { Project } from "./types";
+
+export type ChatTurn = { question: string; answer: Answer };
+
+export type FollowUp = {
+  question: string;
+  continued: boolean;
+};
+
+type Subject = {
+  trade: string;
+  places: string[];
+  source: string;
+  meaning: "open" | "closed" | "draft" | "";
+  kind: "progress" | "records" | "critical" | "finish" | "rank" | "other";
+  lead: string;
+};
+
+const POINTERS = /\b(these|those|them|that|here|this trade|these locations|those locations|those activities|these activities|the ones|just the ones)\b/;
+const DRILL = /\b(drill down|just the ones|only the ones|only those|what about|same for|how about)\b/;
+const FINISH = /\b(finish date|scheduled finish|when does|when will|finishes)\b/;
+const RISK = /\b(at risk|being delayed|risk of delay|delayed)\b/;
+const CHALLENGE = /\b(are you sure|you sure|is that right|that cannot be|that can't be)\b/;
+
+export function recentChat(turns: ChatTurn[], earlier: string[] = [], last?: Answer): ChatTurn[] {
+  if (turns.length) return turns.filter((turn) => turn.question).slice(-8);
+  const questions = earlier.map((item) => item.trim()).filter(Boolean).slice(-8);
+  return questions.map((question, index) => ({
+    question,
+    answer: index === questions.length - 1 && last ? last : emptyAnswer(question),
+  }));
+}
+
+export function resolveFollowUp(projects: Project[], question: string, turns: ChatTurn[]): FollowUp {
+  const asked = question.replace(/\s+/g, " ").trim();
+  const recent = turns.filter((turn) => turn.question).slice(-8);
+  if (!asked || recent.length === 0) return { question: asked, continued: false };
+  if (isListFollowUp(asked) || CHALLENGE.test(folded(asked))) return { question: asked, continued: false };
+  const prior = substantive(recent);
+  if (!prior) return { question: asked, continued: false };
+  const subject = readSubject(projects, prior);
+  if (!continues(asked, subject, projects)) return { question: asked, continued: false };
+  return { question: rewrite(asked, subject, projects), continued: true };
+}
+
+function substantive(turns: ChatTurn[]) {
+  for (let index = turns.length - 1; index >= 0; index -= 1) {
+    const turn = turns[index];
+    if (!turn) continue;
+    if (isListFollowUp(turn.question) || CHALLENGE.test(folded(turn.question))) continue;
+    return turn;
+  }
+  return turns.at(-1) ?? null;
+}
+
+function continues(question: string, subject: Subject, projects: Project[]) {
+  const text = folded(question);
+  if (POINTERS.test(text) || DRILL.test(text)) return true;
+  if (FINISH.test(text) && subject.trade && !/\bproject finish\b/.test(text)) return true;
+  if (RISK.test(text) && (subject.kind === "critical" || /\bactivit/.test(text))) return true;
+  if (/\bis that when\b/.test(text) && (subject.trade || subject.kind === "finish")) return true;
+  const place = namedPlaces(question, projects)[0] ?? "";
+  const trade = namedTrade(question, projects);
+  if (place && subject.kind === "records" && !namesFreshSource(text, subject.source)) return true;
+  if (trade && subject.kind === "progress" && FINISH.test(text)) return true;
+  if (startsFresh(text, subject, projects)) return false;
+  return false;
+}
+
+function startsFresh(text: string, subject: Subject, projects: Project[]) {
+  if (/\b(which trade|furthest behind|furthest ahead|progress by)\b/.test(text) && !POINTERS.test(text) && !DRILL.test(text)) return true;
+  if (/\bwhat is\b/.test(text) && /\bprogress\b/.test(text) && namedTrade(text, projects) && namedTrade(text, projects) !== subject.trade) return true;
+  if (/\bcritical path\b/.test(text) && subject.kind !== "critical") return true;
+  if (/\b(how many|how much)\b/.test(text) && namesFreshSource(text, subject.source) && !POINTERS.test(text) && !DRILL.test(text)) return true;
+  if (/\b(punch|rfis?|acc|issues?)\b/.test(text) && namesFreshSource(text, subject.source) && !POINTERS.test(text) && subject.kind !== "records") return true;
+  if (FINISH.test(text) && !subject.trade && !POINTERS.test(text)) return true;
+  return false;
+}
+
+function namesFreshSource(text: string, source: string) {
+  const named = sourceName(text);
+  return Boolean(named && named !== source);
+}
+
+function rewrite(question: string, subject: Subject, projects: Project[]) {
+  const text = folded(question);
+  const place = namedPlaces(question, projects);
+  const trade = namedTrade(question, projects) || subject.trade;
+  const askedSource = sourceName(text);
+  if (RISK.test(text) && (subject.kind === "critical" || POINTERS.test(text))) {
+    return "Are any of the critical path activities at risk of being delayed?";
+  }
+  if ((FINISH.test(text) || /\bis that when\b/.test(text)) && trade) {
+    return `What is the ${trade} finish date?`;
+  }
+  if (askedSource === "procore-punch" || askedSource === "procore-rfi" || askedSource === "acc-issues" || askedSource === "cxalloy-issues" || askedSource === "issues") {
+    const source = sourcePhrase(askedSource);
+    const status = /\bopen\b/.test(text) || subject.meaning === "open" ? "open " : "";
+    const places = place.length ? place : POINTERS.test(text) ? subject.places : [];
+    const where = places.length ? ` in ${joinNames(places)}` : "";
+    const see = /\b(show|list|drill down|just the ones|the ones)\b/.test(text);
+    if (see) return `Show the ${status}${source}${where}`.replace(/\s+/g, " ").trim();
+    return where ? `How many ${status}${source} are${where}?`.replace(/\s+/g, " ").trim() : question;
+  }
+  if (subject.kind === "progress" && (/\blocation\b|\bwhere\b|\bfloor\b|\bplace\b/.test(text) || POINTERS.test(text)) && trade) {
+    if (!folded(question).includes(trade.toLowerCase())) return `${question.replace(/[?]+$/, "")} for ${trade}?`;
+    return question;
+  }
+  if (subject.kind === "records" || subject.source) {
+    const source = sourcePhrase(subject.source);
+    const status = subject.meaning === "open" ? "open " : subject.meaning === "closed" ? "closed " : "";
+    const places = place.length ? place : POINTERS.test(text) ? subject.places : [];
+    const where = places.length ? ` in ${joinNames(places)}` : "";
+    const see = /\b(show|list|drill down|just the ones|the ones)\b/.test(text);
+    if (source && (POINTERS.test(text) || DRILL.test(text) || place.length)) {
+      if (see) return `Show the ${status}${source}${where}`.replace(/\s+/g, " ").trim();
+      return where ? `How many ${status}${source} are${where}?`.replace(/\s+/g, " ").trim() : `How many ${status}${source} are there?`.replace(/\s+/g, " ").trim();
+    }
+  }
+  const kept = [
+    trade && !folded(question).includes(trade.toLowerCase()) ? trade : "",
+    ...((POINTERS.test(text) ? subject.places : []).filter((name) => !folded(question).includes(name.toLowerCase()))),
+    subject.source && !sourceName(text) ? sourcePhrase(subject.source) : "",
+    subject.meaning === "open" && !/\bopen\b/.test(text) ? "open" : "",
+  ].filter(Boolean);
+  if (kept.length === 0) return question;
+  return `${question.replace(/[?]+$/, "")} for ${kept.join(", ")}?`;
+}
+
+function readSubject(projects: Project[], turn: ChatTurn): Subject {
+  const answer = turn.answer;
+  const text = `${turn.question} ${answer.lead} ${answer.rest} ${answer.scopes.join(" ")}`;
+  const trade = namedTrade(turn.question, projects) || namedTrade(answer.lead, projects) || tradeFromLead(answer, projects);
+  const places = placesFromAnswer(projects, turn);
+  const source = sourceFromAnswer(answer, turn.question);
+  const meaning = /\bclosed\b/.test(folded(text)) && !/\bopen\b/.test(folded(text)) ? "closed" : /\bopen\b/.test(folded(text)) ? "open" : "";
+  return {
+    trade,
+    places,
+    source,
+    meaning,
+    kind: kindOf(turn, answer),
+    lead: answer.lead,
+  };
+}
+
+function kindOf(turn: ChatTurn, answer: Answer): Subject["kind"] {
+  const text = folded(`${turn.question} ${answer.lead} ${answer.cardTitle}`);
+  if (/\bcritical path\b/.test(text) || /critical activities/i.test(answer.cardTitle)) return "critical";
+  if (/\bfinish/.test(text) || /\bfinishes\b/.test(text)) return "finish";
+  if (/\bprogress\b|\bbehind\b|\bahead\b/.test(text) || answer.rank.some((row) => row.days !== undefined && row.days !== null)) return "progress";
+  if (answer.list.length || answer.evidence.length || /\b(punch|rfi|issue)/.test(text)) return "records";
+  if (answer.rank.length) return "rank";
+  return "other";
+}
+
+function tradeFromLead(answer: Answer, projects: Project[]) {
+  if (answer.rank[0] && /by trade/i.test(answer.cardTitle)) return answer.rank[0].label;
+  return namedTrade(`${answer.lead} ${answer.rest}`, projects);
+}
+
+function placesFromAnswer(projects: Project[], turn: ChatTurn) {
+  const answer = turn.answer;
+  if (answer.rank.length && /by place|by floor|location/i.test(`${answer.cardTitle} ${turn.question} ${answer.lead}`)) {
+    return answer.rank.map((row) => row.label).filter(Boolean);
+  }
+  const named = namedPlaces(`${turn.question} ${answer.lead} ${answer.rest}`, projects);
+  if (named.length) return named;
+  const rows = [...answer.list, ...answer.evidence];
+  const labels = [...new Set(rows.map((row) => row.place).filter(Boolean))];
+  if (labels.length && labels.length <= 6) return labels;
+  return [];
+}
+
+function sourceFromAnswer(answer: Answer, question: string) {
+  return sourceName(`${question} ${answer.lead} ${answer.sourceLine} ${answer.scopes.join(" ")} ${answer.list[0]?.source ?? ""} ${answer.evidence[0]?.source ?? ""}`);
+}
+
+function sourceName(text: string): string {
+  const foldedText = folded(text);
+  if (/\bcxalloy\b/.test(foldedText)) return "cxalloy-issues";
+  if (/\bacc\b/.test(foldedText)) return "acc-issues";
+  if (/\bissues?\b/.test(foldedText)) return "issues";
+  if (/\bpunch\b/.test(foldedText)) return "procore-punch";
+  if (/\brfis?\b/.test(foldedText)) return "procore-rfi";
+  if (/\bdoxel\b|\bprogress\b/.test(foldedText)) return "doxel-progress";
+  if (/\b(p6|primavera|schedule|critical path)\b/.test(foldedText)) return "p6-schedule";
+  return "";
+}
+
+function sourcePhrase(source: string) {
+  if (source === "procore-punch") return "punch items";
+  if (source === "procore-rfi") return "RFIs";
+  if (source === "acc-issues") return "ACC issues";
+  if (source === "cxalloy-issues") return "CxAlloy issues";
+  if (source === "issues") return "issues";
+  return "";
+}
+
+export function namedPlaces(question: string, projects: Project[]) {
+  const text = folded(question);
+  const names = [...new Set(projects.flatMap((project) => project.locations.map((place) => place.name)).filter(Boolean))];
+  return names
+    .sort((a, b) => b.length - a.length)
+    .filter((name) => {
+      const key = folded(name);
+      if (!key) return false;
+      return new RegExp(`\\b${escapeRegExp(key)}\\b`, "i").test(text);
+    });
+}
+
+export function namedTrade(question: string, projects: Project[]) {
+  const text = folded(question);
+  const names = [...new Set(projects.flatMap((project) => [
+    ...project.trades,
+    ...project.datasets.flatMap((dataset) => dataset.versions.flatMap((version) => version.records.flatMap((record) => [record.trade || "", record.tradeRaw || ""]))),
+  ]).filter((name) => name && name.toLowerCase() !== "overall"))];
+  const exact = names.sort((a, b) => b.length - a.length).find((name) => new RegExp(`\\b${escapeRegExp(folded(name))}\\b`, "i").test(text));
+  if (exact) return exact;
+  const words = text.split(/[^a-z0-9]+/).filter((word) => word.length >= 4);
+  return names.find((name) => words.some((word) => folded(name) === word || folded(name).startsWith(`${word} `))) ?? "";
+}
+
+function joinNames(names: string[]) {
+  if (names.length <= 1) return names[0] ?? "";
+  if (names.length === 2) return `${names[0]} and ${names[1]}`;
+  return `${names.slice(0, -1).join(", ")}, and ${names[names.length - 1]}`;
+}
+
+function escapeRegExp(value: string) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function folded(value: string) {
+  return value.replace(/\s+/g, " ").trim().toLowerCase();
+}
+
+function emptyAnswer(question: string): Answer {
+  return {
+    question,
+    lead: "",
+    rest: "",
+    scopes: [],
+    asOf: "",
+    sourceLine: "",
+    visual: "none",
+    cardTitle: "",
+    list: [],
+    evidence: [],
+    more: 0,
+    rank: [],
+    line: [],
+    callout: "",
+    gaps: [],
+    followups: [],
+  };
+}

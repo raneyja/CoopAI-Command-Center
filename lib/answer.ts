@@ -18,6 +18,7 @@ export type Plan = {
   sort: "count" | "oldest" | "overdue";
   source: PresetId | "issues" | "";
   place: string;
+  places?: string[];
   trade: string;
   company: string;
   project: string;
@@ -82,6 +83,7 @@ type Fact = {
   title: string;
   meaning: Meaning;
   place: string;
+  placeId: string;
   locationRaw: string;
   trade: string;
   company: string;
@@ -120,7 +122,7 @@ export function answerFromPlans(projects: Project[], question: string, plans: Pl
   const spans = partSpans(asked, plans);
   if (plans.length === 0) return withAbsent(compose(asked, []), absent);
   return withAbsent(
-    compose(asked, plans.map((plan, index) => run(projects, markAbsent(projects, keepNamed(asked, plan, plans, spans, index))))),
+    compose(asked, plans.map((plan, index) => run(projects, markAbsent(projects, keepAskedScope(projects, asked, keepNamed(asked, plan, plans, spans, index), plans, spans, index))))),
     absent,
   );
 }
@@ -284,14 +286,14 @@ function mixedParts(projects: Project[], question: string, plans: Plan[]): Answe
   const clauses = splitClauses(question);
   if (clauses.length < 2) return null;
   const kinds = clauses.map(clauseKind);
-  if (!kinds.some((kind) => kind === "progress" || kind === "critical" || kind === "unavailable" || kind === "finish")) return null;
+  if (!kinds.some((kind) => kind === "progress" || kind === "critical" || kind === "unavailable" || kind === "finish" || kind === "risk")) return null;
   const parts = clauses.map((clause, index) => {
     const kind = kinds[index];
-    if (kind === "progress" || kind === "critical" || kind === "unavailable" || kind === "finish") {
+    if (kind === "progress" || kind === "critical" || kind === "unavailable" || kind === "finish" || kind === "risk") {
       return localAnswer(projects, clause) ?? compose(clause, []);
     }
     const plan = planForClause(clause, plans[index] ?? plans[0]);
-    const kept = markAbsent(projects, keepNamed(clause, plan, [plan], [{ start: 0, end: clause.length }], 0));
+    const kept = markAbsent(projects, keepAskedScope(projects, clause, keepNamed(clause, plan, [plan], [{ start: 0, end: clause.length }], 0), [plan], [{ start: 0, end: clause.length }], 0));
     const part = compose(clause, [run(projects, kept)]);
     if (kept.ask === "count" && part.evidence.length) {
       return { ...part, visual: "list" as const, cardTitle: "Records", list: part.evidence, evidence: [], more: Math.max(0, part.evidence.length - 10) };
@@ -368,6 +370,45 @@ function joinAnswers(question: string, parts: Answer[]): Answer {
 
 export function usesLocalAnswer(question: string) {
   return !needsPlanner(question);
+}
+
+function keepAskedScope(projects: Project[], question: string, plan: Plan, plans: Plan[], spans: { start: number; end: number }[], index: number): Plan {
+  const next = { ...plan, places: [...(plan.places ?? [])] };
+  if (next.ask === "missing" && ordinaryMissing(next.missing)) {
+    next.ask = "count";
+    next.missing = "";
+  }
+  const whole = folded(question);
+  const span = spans[index] ?? { start: 0, end: whole.length };
+  const piece = plans.length === 1 ? whole : whole.slice(span.start, span.end) || folded(plan.text) || whole;
+  const places = namedPlacesIn(piece, projects);
+  if (places.length) {
+    next.places = places;
+    next.place = places[0] ?? "";
+  } else if (next.place && !piece.includes(folded(next.place)) && !whole.includes(folded(next.place))) {
+    next.place = "";
+    next.places = [];
+  }
+  const trade = namedTradeIn(piece, projects);
+  if (trade && (next.source === "doxel-progress" || next.source === "p6-schedule" || /\btrade\b/.test(piece))) next.trade = trade;
+  else if (trade && next.trade) next.trade = trade;
+  return next;
+}
+
+function ordinaryMissing(label: string) {
+  return /^(should|these|those|that|them|this|here|they|it|ones|there)$/i.test(label.trim());
+}
+
+function namedPlacesIn(text: string, projects: Project[]) {
+  const names = [...new Set(projects.flatMap((project) => project.locations.map((place) => place.name)).filter(Boolean))];
+  return names
+    .sort((a, b) => b.length - a.length)
+    .filter((name) => new RegExp(`\\b${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(text));
+}
+
+function namedTradeIn(text: string, projects: Project[]) {
+  const names = [...new Set(projects.flatMap((project) => project.trades).filter(Boolean))];
+  return names.sort((a, b) => b.length - a.length).find((name) => new RegExp(`\\b${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(text)) ?? "";
 }
 
 function keepNamed(question: string, plan: Plan, plans: Plan[], spans: { start: number; end: number }[], index: number): Plan {
@@ -471,6 +512,34 @@ export function scopeNames(projects: Project[]) {
   return [...names];
 }
 
+function placeFits(projects: Project[], fact: Fact, asked: string) {
+  const want = folded(asked);
+  if (!want) return true;
+  if (folded(fact.place) === want) return true;
+  const segments = fact.place.split(" · ").map((part) => folded(part));
+  if (segments.includes(want)) return true;
+  if (folded(fact.locationRaw).split(/ \/ |>|·/).map((part) => folded(part)).includes(want)) return true;
+  for (const project of projects) {
+    if (project.id !== fact.projectId) continue;
+    const nodes = project.locations.filter((place) => folded(place.name) === want);
+    if (nodes.some((node) => fact.placeId === node.id || underPlace(project.locations, fact.placeId, node.id))) return true;
+  }
+  return false;
+}
+
+function underPlace(locations: Project["locations"], id: string, ancestorId: string) {
+  if (!id || !ancestorId || id === ancestorId) return false;
+  const byId = new Map(locations.map((place) => [place.id, place]));
+  const seen = new Set<string>();
+  let current = byId.get(id);
+  while (current && !seen.has(current.id)) {
+    if (current.parentId === ancestorId) return true;
+    seen.add(current.id);
+    current = current.parentId ? byId.get(current.parentId) : undefined;
+  }
+  return false;
+}
+
 function folded(value: string) {
   return value.replace(/\s+/g, " ").trim().toLowerCase();
 }
@@ -494,7 +563,7 @@ function compose(question: string, results: PartResult[]): Answer {
     }
   }
   for (const result of missing) {
-    const sentence = absentSentence(sourceFromLabel(result.plan.missing)) || `${result.plan.missing} isn't in the files.`;
+    const sentence = ordinaryMissing(result.plan.missing) ? "" : absentSentence(sourceFromLabel(result.plan.missing)) || `${result.plan.missing} isn't in the files.`;
     if (sentenceOk(sentence, allowed)) {
       if (leads.length === 0 && gaps.length === 0 && rests.length === 0) leads.push(sentence);
       else gaps.push(sentence);
@@ -654,10 +723,10 @@ function run(projects: Project[], plan: Plan): PartResult {
   const files = filesUsed(projects, plan);
   if (plan.ask === "trend") {
     const points = trendPoints(projects, plan);
-    const facts = filterFacts(currentFacts(projects, plan), plan);
+    const facts = filterFacts(currentFacts(projects, plan), plan, projects);
     return { plan, facts, files, aside: aside(projects, plan, facts), points, rank: [] };
   }
-  const facts = filterFacts(currentFacts(projects, plan), plan);
+  const facts = filterFacts(currentFacts(projects, plan), plan, projects);
   const rank = plan.ask === "group" ? rankRows(projects, plan, facts) : [];
   return { plan, facts, files, aside: aside(projects, plan, facts), points: [], rank };
 }
@@ -683,7 +752,7 @@ function presetMatches(preset: PresetId | "", source: Plan["source"]) {
 }
 
 function aside(projects: Project[], plan: Plan, matched: Fact[]) {
-  const pool = filterFacts(currentFacts(projects, plan), { ...plan, overdue: false, olderThanDays: null });
+  const pool = filterFacts(currentFacts(projects, plan), { ...plan, overdue: false, olderThanDays: null }, projects);
   if (plan.overdue) {
     const blank = pool.filter((fact) => fact.meaning === "open" && !fact.due).length;
     if (blank > 0) return `${blank} ${noun(plan.source, blank)} ${blank === 1 ? "has" : "have"} no due date, so ${blank === 1 ? "it is" : "they are"} not in the overdue count.`;
@@ -697,13 +766,14 @@ function aside(projects: Project[], plan: Plan, matched: Fact[]) {
   return "";
 }
 
-function filterFacts(facts: Fact[], plan: Plan) {
+function filterFacts(facts: Fact[], plan: Plan, projects: Project[] = []) {
   return facts.filter((fact) => {
     if (plan.project && fact.projectName.toLowerCase() !== plan.project.toLowerCase()) return false;
     if (plan.source === "issues" && fact.preset !== "acc-issues" && fact.preset !== "cxalloy-issues") return false;
     if (plan.source && plan.source !== "issues" && fact.preset !== plan.source) return false;
     if (plan.meaning !== "any" && fact.meaning !== plan.meaning) return false;
-    if (plan.place && fact.place.toLowerCase() !== plan.place.toLowerCase()) return false;
+    const places = plan.places?.length ? plan.places : plan.place ? [plan.place] : [];
+    if (places.length && !places.some((place) => placeFits(projects, fact, place))) return false;
     if (plan.trade && fact.trade.toLowerCase() !== plan.trade.toLowerCase()) return false;
     if (plan.company && fact.company.toLowerCase() !== plan.company.toLowerCase()) return false;
     if (plan.overdue && fact.overdueDays === null) return false;
@@ -718,7 +788,7 @@ function trendPoints(projects: Project[], plan: Plan) {
     for (const dataset of project.datasets) {
       for (const version of dataset.versions) {
         if (dataset.preset === "p6-schedule" && !asksSchedule(plan)) continue;
-        const facts = filterFacts(versionFacts(project, dataset, version.exportDate, version.records), plan);
+        const facts = filterFacts(versionFacts(project, dataset, version.exportDate, version.records), plan, projects);
         dates.set(version.exportDate, (dates.get(version.exportDate) ?? 0) + facts.length);
       }
     }
@@ -729,7 +799,7 @@ function trendPoints(projects: Project[], plan: Plan) {
 }
 
 function rankRows(projects: Project[], plan: Plan, matched: Fact[]): RankRow[] {
-  const wider = filterFacts(currentFacts(projects, plan), { ...plan, meaning: "any", overdue: false, olderThanDays: null });
+  const wider = filterFacts(currentFacts(projects, plan), { ...plan, meaning: "any", overdue: false, olderThanDays: null }, projects);
   const groups = new Map<string, Fact[]>();
   for (const fact of matched) {
     const label = groupLabel(fact, plan.groupBy);
@@ -814,6 +884,7 @@ function toFact(project: Project, dataset: Dataset, asOf: string, record: Import
     title: record.title,
     meaning: record.meaning,
     place: record.placeId ? places.get(record.placeId) ?? "" : "",
+    placeId: record.placeId ?? "",
     locationRaw: record.locationRaw,
     trade: record.trade ?? "",
     company: record.company ?? "",
@@ -844,7 +915,7 @@ function state(plan: Plan) {
 }
 
 function where(plan: Plan) {
-  const bits = [plan.place, plan.trade, plan.company, plan.project].filter(Boolean);
+  const bits = [...(plan.places?.length ? plan.places : plan.place ? [plan.place] : []), plan.trade, plan.company, plan.project].filter(Boolean);
   return bits.length ? ` in ${bits.join(", ")}` : "";
 }
 

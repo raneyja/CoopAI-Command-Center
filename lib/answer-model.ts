@@ -1,4 +1,5 @@
 import { answerFromPlans, followUpAnswer, holdsEarlier, isListFollowUp, keepAskedSources, namesNewScope, scopeNames, usesLocalAnswer, type Answer, type Plan, type PlanAsk } from "./answer";
+import { recentChat, resolveFollowUp, type ChatTurn } from "./chat-context";
 import type { Meaning, Project } from "./types";
 import { PRESET_IDS } from "./types";
 
@@ -8,37 +9,41 @@ A question keeps a place, trade, company, or project when the question names it.
 
 A part that asks how many punch items, RFIs, or issues uses count. A part that asks to see the records uses list. A progress vs plan question uses source doxel-progress, including ranking, comparison, breakdown, behind or ahead, and how many days behind. Trade, area, floor, hall, level, zone, building, category, and project in a progress ranking are the thing to compare, not a missing name. How many days behind is progress. How many punch items is a punch count. Schedule activities are not punch items, RFIs, issues, or a general open-item count, unless the part asks about the schedule. A part with no data source here uses missing. A finish-date question and a critical-path question come from the accepted Primavera P6 schedule. When no schedule is accepted, those parts say the schedule is not in the files. Company ranking, change over time, and who is holding the job up have no data here.
 
-Plan each new question from the files accepted at that moment. A file still in import is not used. Do not keep a place, trade, company, project, or source from an earlier question unless the new question is a short follow-up that only asks to see the last records, such as show, show it, show them, show those, show me, show me it, show me them, show me those, list them, list those, which ones, what are they, show the list, show me the list, show results, show the results, show those results, show me the results, list the results, show records, show the records, show me the records, or list the records. That follow-up keeps the last answer as it was shown. After a count, it lists those same records with the earlier count sentence at the top. After a ranking, a list, a chart, or a two-part answer, it keeps that ranking, list, chart, records, sentences, and source line. It does not clear a ranking or turn it into an empty list. It does not read a file accepted after that answer. If the last answer has nothing to show, leave the follow-up alone. A follow-up that names a new source or a new filter is a new question. A follow-up that only challenges the last answer keeps that answer. When the new question asks how many or asks to see the records, keep a place, trade, company, or project only when that new question names it.`;
+Plan each question from the files accepted at that moment. A file still in import is not used. The question you receive may already be a rewritten follow-up that names the kept trade, place, source, status, and records. Keep those names. A place name matches that place and the places under it. A finish-date question that names a trade uses that trade. Ordinary words such as should, these, those, and that are not a missing place, trade, or file name. A short follow-up that only asks to see the last records, such as show them, keeps that last answer as it was shown. After a count, it lists those same records with the earlier count sentence at the top. After a ranking, a list, a chart, or a two-part answer, it keeps that ranking, list, chart, records, sentences, and source line. A follow-up that only challenges the last answer keeps that answer. A complete new question with its own subject starts fresh.`;
 
 export const WRITE_PROMPT = `Write the answer from the tool results only. Return JSON with lead, rest, callout, and gaps. lead is the finding first. rest is one or two more sentences that read those same figures, or empty. gaps is one plain sentence for each part that has no data. An empty list in the results is not a gap. callout names one record from the results only when the table does not already show that title, or is empty. Every number must appear in the results. Do not invent a number, a date, a trade, or a next step. Do not use these words: catalog, lookup, partial, register, field, publication, not established.`;
 
-export async function answerFor(projects: Project[], question: string, earlier: string[] = [], last?: Answer): Promise<Answer> {
-  if (!process.env.OPENAI_API_KEY) {
-    return { ...quiet(question), lead: "A model needs to be connected." };
-  }
-  const prior = earlier.map((item) => item.trim()).filter(Boolean);
+export async function answerFor(projects: Project[], question: string, earlier: string[] = [], last?: Answer, recent: ChatTurn[] = []): Promise<Answer> {
+  const turns = recentChat(recent, earlier, last);
+  const prior = turns.map((turn) => turn.question);
+  const previous = last ?? turns.at(-1)?.answer;
   if (prior.length > 0 && holdsEarlier(question, prior[prior.length - 1], scopeNames(projects))) {
-    if (last) return { ...last, question };
+    if (previous) return { ...previous, question };
     const kept = await answerFor(projects, prior[prior.length - 1], prior.slice(0, -1));
     return { ...kept, question };
   }
   if (prior.length > 0 && isListFollowUp(question) && !namesNewScope(question)) {
-    const previous = last ?? (await answerFor(projects, prior[prior.length - 1], prior.slice(0, -1)));
-    const listed = followUpAnswer(projects, question, previous);
+    const kept = previous ?? (await answerFor(projects, prior[prior.length - 1], prior.slice(0, -1)));
+    const listed = followUpAnswer(projects, question, kept);
     if (listed) return withoutRepeatedTitle(listed);
   }
-  if (usesLocalAnswer(question)) {
-    const local = answerFromPlans(projects, question, []);
-    if (local.lead || local.gaps.length) return withoutRepeatedTitle(local);
+  const resolved = resolveFollowUp(projects, question, turns);
+  const asked = resolved.question;
+  if (usesLocalAnswer(asked)) {
+    const local = answerFromPlans(projects, asked, []);
+    if (local.lead || local.gaps.length) return withoutRepeatedTitle({ ...local, question });
   }
-  const planned = await modelPlans(question, notes(projects));
+  if (!process.env.OPENAI_API_KEY) {
+    return { ...quiet(question), lead: "A model needs to be connected." };
+  }
+  const planned = await modelPlans(asked, notes(projects), turns);
   if (!planned) {
-    const local = answerFromPlans(projects, question, []);
-    if (local.lead || local.gaps.length) return withoutRepeatedTitle(local);
+    const local = answerFromPlans(projects, asked, []);
+    if (local.lead || local.gaps.length) return withoutRepeatedTitle({ ...local, question });
     return { ...quiet(question), lead: "That question did not come back in a form that can be checked." };
   }
-  const local = answerFromPlans(projects, question, keepAskedSources(question, planned));
-  return withoutRepeatedTitle(local);
+  const local = answerFromPlans(projects, asked, keepAskedSources(asked, planned));
+  return withoutRepeatedTitle({ ...local, question });
 }
 
 function withoutRepeatedTitle(answer: Answer): Answer {
@@ -81,11 +86,14 @@ export async function plansFor(projects: Project[], question: string, earlier: s
   return modelPlans(question, notes(projects));
 }
 
-async function modelPlans(question: string, context: string) {
-  const first = await complete(PLAN_PROMPT, `Project notes:\n${context}\n\nQuestion: ${question}`);
+async function modelPlans(question: string, context: string, turns: ChatTurn[] = []) {
+  const history = turns.length
+    ? `Recent chat:\n${turns.map((turn) => `Q: ${turn.question}\nA: ${[turn.answer.lead, turn.answer.rest].filter(Boolean).join(" ")}`).join("\n")}\n\n`
+    : "";
+  const first = await complete(PLAN_PROMPT, `Project notes:\n${context}\n\n${history}Question: ${question}`);
   const parsed = parsePlans(first);
   if (parsed) return parsed;
-  const second = await complete(PLAN_PROMPT, `Return JSON only.\n\nQuestion: ${question}\n\n${context}`);
+  const second = await complete(PLAN_PROMPT, `Return JSON only.\n\n${history}Question: ${question}\n\n${context}`);
   return parsePlans(second);
 }
 

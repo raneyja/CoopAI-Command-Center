@@ -52,8 +52,10 @@ export function splitClauses(question: string) {
   return parts.length ? parts : [text];
 }
 
-export function clauseKind(clause: string): "progress" | "critical" | "unavailable" | "punch" | "rfi" | "issues" | "finish" | "other" {
+export function clauseKind(clause: string): "progress" | "critical" | "unavailable" | "punch" | "rfi" | "issues" | "finish" | "risk" | "other" {
   const text = folded(clause);
+  if (/\bcritical path\b/.test(text) && /\b(at risk|being delayed|risk of delay|delayed)\b/.test(text)) return "risk";
+  if (/\b(at risk of being delayed|at risk of delay)\b/.test(text) && /\bactivit/.test(text)) return "risk";
   if (/\bcritical path\b/.test(text)) return "critical";
   if (asksUnavailable(text)) return "unavailable";
   if (/\bfinish date\b/.test(text) || /\bwhen does the project finish\b/.test(text) || /\bproject finish\b/.test(text) || /\bscheduled finish\b/.test(text)) return "finish";
@@ -86,15 +88,18 @@ export function localAnswer(projects: Project[], question: string): Answer | nul
     return clauses.length === 1 ? oneClause(projects, asked, asked) : null;
   }
   if (clauses.length === 1) return oneClause(projects, asked, asked);
-  const parts = clauses.map((clause) => oneClause(projects, asked, clause) ?? gapCard(asked, clauseGap(clause)));
+  const ranked = clauses.map((clause) => (clauseKind(clause) === "progress" ? oneClause(projects, asked, clause) : null)).find((part) => part?.rank[0] && /trade/i.test(part.cardTitle));
+  const keptTrade = ranked?.rank[0]?.label ?? "";
+  const parts = clauses.map((clause) => oneClause(projects, asked, clause, keptTrade) ?? gapCard(asked, clauseGap(clause)));
   return mergeAnswers(asked, parts);
 }
 
-function oneClause(projects: Project[], question: string, clause: string): Answer | null {
+function oneClause(projects: Project[], question: string, clause: string, keptTrade = ""): Answer | null {
   const kind = clauseKind(clause);
+  if (kind === "risk") return riskAnswer(projects, question);
   if (kind === "critical") return criticalAnswer(projects, question);
   if (kind === "unavailable") return progressCard(question, "That part is not available.", "", "");
-  if (kind === "finish") return finishAnswer(projects, question);
+  if (kind === "finish") return finishAnswer(projects, question, keptTrade);
   if (kind === "progress") return progressAnswer(projects, question, clause);
   return null;
 }
@@ -232,6 +237,7 @@ function rankLead(ask: ProgressAsk, grain: Grain, rows: RankRow[], noun: string)
   const title = ask.mode === "ahead" ? "furthest ahead" : ask.mode === "close" ? "closest to plan" : "furthest behind";
   if (tied.length > 1) return `${joinNames(tied.map((row) => row.label))} are tied for ${title}, ${phrase}.`;
   const installed = top.percent === null || top.percent === undefined ? "" : `, with ${pctPoints(top.percent)} installed`;
+  if (ask.namedTrades[0] && grain === "place") return `${ask.namedTrades[0]} is ${title} in ${top.label}, ${phrase}${installed}.`;
   return `${top.label} is ${title}, ${phrase}${installed}.`;
 }
 
@@ -563,14 +569,32 @@ function currentSchedules(projects: Project[]) {
   return found;
 }
 
-function finishAnswer(projects: Project[], question: string): Answer {
+function finishAnswer(projects: Project[], question: string, keptTrade = ""): Answer {
   const schedules = currentSchedules(projects);
   if (schedules.length === 0) {
     const card = progressCard(question, "The schedule is not in the files.", "", "");
     return card;
   }
-  const dates = [...new Set(schedules.map((item) => scheduleFinish(item.version)).filter(Boolean))];
+  const trade = keptTrade || namedScheduleTrade(question, schedules);
   const asOf = scheduleDate(schedules[0].version);
+  if (trade) {
+    const dates = schedules.flatMap((item) =>
+      item.version.records
+        .filter((record) => tradeMatches(record.trade || record.tradeRaw, trade))
+        .map((record) => record.finish || "")
+        .filter(Boolean),
+    ).sort();
+    const latest = dates.at(-1) ?? "";
+    if (!latest) {
+      const card = progressCard(question, `${trade} finish date is not in the schedule.`, asOf, "Primavera P6");
+      card.sourceLine = asOf ? `Primavera P6 · ${longDate(asOf)}` : "Primavera P6";
+      return card;
+    }
+    const card = progressCard(question, `${trade} finishes ${longDate(latest)}.`, asOf, "Primavera P6");
+    card.sourceLine = asOf ? `Primavera P6 · ${longDate(asOf)}` : "Primavera P6";
+    return card;
+  }
+  const dates = [...new Set(schedules.map((item) => scheduleFinish(item.version)).filter(Boolean))];
   if (dates.length !== 1) {
     const card = progressCard(question, "The schedule finish date is not in the files.", asOf, "Primavera P6");
     return card;
@@ -578,6 +602,70 @@ function finishAnswer(projects: Project[], question: string): Answer {
   const card = progressCard(question, `The project finishes ${longDate(dates[0])}.`, asOf, "Primavera P6");
   card.sourceLine = asOf ? `Primavera P6 · ${longDate(asOf)}` : "Primavera P6";
   return card;
+}
+
+function namedScheduleTrade(question: string, schedules: { project: Project; version: ImportVersion }[]) {
+  const text = folded(question);
+  if (/\bproject finish\b/.test(text) || /\bwhen does the project finish\b/.test(text)) return "";
+  const names = [...new Set(schedules.flatMap((item) => [
+    ...item.project.trades,
+    ...item.version.records.flatMap((record) => [record.trade || "", record.tradeRaw || ""]),
+  ]).filter(Boolean))];
+  return names.sort((a, b) => b.length - a.length).find((name) => new RegExp(`\\b${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(text)) ?? "";
+}
+
+function tradeMatches(value: string, trade: string) {
+  return folded(value) === folded(trade);
+}
+
+function riskAnswer(projects: Project[], question: string): Answer {
+  const schedules = currentSchedules(projects);
+  if (schedules.length === 0) {
+    const card = progressCard(question, "Critical path is not available.", "", "");
+    card.rest = "That comes from the schedule, and the schedule is not in the files.";
+    return card;
+  }
+  const shown = schedules.flatMap((item) =>
+    item.version.records.filter((record) => onCriticalPath(record)).map((record) => ({ item, record })),
+  );
+  const asOf = scheduleDate(schedules[0].version);
+  const dataDate = asOf;
+  const risky = shown.filter(({ record }) => activityAtRisk(record, dataDate));
+  const card = progressCard(
+    question,
+    risky.length === 0
+      ? `None of those ${shown.length} critical path ${shown.length === 1 ? "activity is" : "activities are"} at risk of delay.`
+      : `${risky.length} of those ${shown.length} critical path ${shown.length === 1 ? "activity is" : "activities are"} at risk of delay.`,
+    asOf,
+    "Primavera P6",
+  );
+  card.sourceLine = asOf ? `Primavera P6 · ${longDate(asOf)}` : "Primavera P6";
+  if (risky.length) {
+    card.visual = "list";
+    card.cardTitle = "Critical activities at risk";
+    card.list = risky.map(({ item, record }) => ({
+      projectId: item.project.id,
+      datasetId: item.dataset.id,
+      key: record.key,
+      title: record.title,
+      place: record.locationRaw,
+      due: record.finish ? longDate(record.finish) : "",
+      overdue: "",
+      ball: record.companyRaw,
+      status: record.statusRaw,
+      source: "Primavera P6",
+      color: "#9A9A96",
+    }));
+  }
+  return card;
+}
+
+function activityAtRisk(record: ImportRecord, dataDate: string) {
+  const finish = record.finish || "";
+  const baseline = record.baselineFinish || "";
+  if (finish && baseline && finish > baseline) return true;
+  const open = record.meaning !== "closed" && record.statusRaw.trim().toLowerCase() !== "complete";
+  return Boolean(open && finish && dataDate && finish < dataDate);
 }
 
 function criticalAnswer(projects: Project[], question: string): Answer {
@@ -659,6 +747,7 @@ function gapCard(question: string, gap: string): Answer {
 function clauseGap(clause: string) {
   const kind = clauseKind(clause);
   if (kind === "finish") return "The schedule is not in the files.";
+  if (kind === "risk") return "The schedule is not in the files.";
   if (kind === "unavailable" || kind === "critical") return "That part is not available.";
   return `${clause} isn't in the data, so that part has no answer.`;
 }
