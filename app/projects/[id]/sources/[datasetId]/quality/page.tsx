@@ -4,6 +4,7 @@ import { savePlaceMatches } from "@/app/import-actions";
 import { first, Notice } from "@/components/Notice";
 import { QualityPill } from "@/components/QualityPill";
 import { longDate, placeOptions } from "@/lib/import";
+import { placeGap } from "@/lib/missing-values";
 import { openProjectRows } from "@/lib/project-page";
 import { qualityReport } from "@/lib/quality";
 
@@ -103,6 +104,7 @@ export default async function QualityPage({
                   <tr key={raw}>
                     <td data-label="Location in the file">
                       {raw}
+                      {placeGap(raw, project) ? <p className="hint">{placeGap(raw, project)}</p> : null}
                       <input type="hidden" name="placeRaw" value={raw} />
                     </td>
                     <td data-label="Project location">

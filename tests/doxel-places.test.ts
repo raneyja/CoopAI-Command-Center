@@ -135,10 +135,14 @@ test("Add missing places keeps the floor on the row, including a room name that 
   assert.equal(next.find((row) => row.raw === "Floor 2 · LVL 2 SE MECH RM")?.resolved, roomOnFloor2.id);
 });
 
-test("a pair stays unmatched when its floor is not on the project", () => {
+test("a pair stays unmatched when its floor is not on the project", async () => {
   const locations = [{ id: "f1", name: "Floor 1", rank: "Level" as const, parentId: null }];
   const file = draft([["06 Dec 2026", "Electrical", "Conduit", "Underground", "EXT NE", "4", "10", "LF", "0.4", "1", "-1"]]);
   const places = valueRows(file, project(locations), null, "places");
   assert.equal(places.find((row) => row.raw === "Underground · EXT NE")?.needs, true);
   assert.deepEqual(missingDoxelPlaces(file, project(locations)), []);
+  const { missingPlaces } = await import("../lib/missing-values");
+  const offered = missingPlaces(file, project(locations));
+  assert.equal(offered.some((item) => item.name === "Underground"), true);
+  assert.equal(offered.some((item) => item.name === "EXT NE"), true);
 });

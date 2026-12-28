@@ -43,6 +43,8 @@ export function noticeText(input: {
       return "The project was not created.";
     case "need-place-name":
       return "Name the place.";
+    case "need-place-choice":
+      return "Choose the kind of place and where it sits.";
     case "short-name":
       return "Use a shorter name.";
     case "need-structure":
@@ -171,6 +173,7 @@ function addedSentence(addedRaw: string | undefined, skippedRaw: string | undefi
     company: ["company", "companies"],
     place: ["place", "places"],
     person: ["person", "people"],
+    value: ["value", "values"],
   };
   const pair = what ? words[what] : undefined;
   if (!pair) return "";

@@ -1,21 +1,28 @@
 import Link from "next/link";
 import { saveValueMap } from "@/app/import-actions";
 import { AddMissingPlaces } from "@/components/AddMissingPlaces";
+import { first, Notice } from "@/components/Notice";
 import { RememberStep } from "@/components/RememberStep";
 import { ValueMatch } from "@/components/ValueMatch";
-import { missingDoxelPlaces } from "@/lib/doxel-places";
-import { missingSchedulePlaces } from "@/lib/schedule-places";
 import { meaningLabel, valueRows } from "@/lib/import";
 import { comparePlaceNames } from "@/lib/locations";
+import { missingValues, placeGap } from "@/lib/missing-values";
 import { openProject } from "@/lib/project-page";
 import type { Meaning } from "@/lib/types";
 
 const MEANINGS: Meaning[] = ["open", "closed", "draft", "unknown"];
 
-export default async function ValuesPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function ValuesPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const opened = await openProject((await params).id);
   if (!opened) return null;
   const { project, role } = opened;
+  const query = await searchParams;
   const draft = project.draft;
   if (role === "viewer" || !draft) {
     return (
@@ -26,7 +33,10 @@ export default async function ValuesPage({ params }: { params: Promise<{ id: str
     );
   }
   const saved = project.datasets.find((item) => item.name.toLowerCase() === draft.datasetName.toLowerCase()) ?? null;
-  const places = valueRows(draft, project, saved, "places");
+  const places = valueRows(draft, project, saved, "places").map((row) => ({
+    ...row,
+    gap: row.needs ? placeGap(row.raw, project, draft) : "",
+  }));
   const statuses = valueRows(draft, project, saved, "statuses");
   const trades = valueRows(draft, project, saved, "trades");
   const companies = valueRows(draft, project, saved, "companies");
@@ -35,8 +45,20 @@ export default async function ValuesPage({ params }: { params: Promise<{ id: str
       <RememberStep projectId={project.id} step="values" />
       <h1>Match values to this project</h1>
       <p className="step">Step 3 of 3 · Values in your file that this project needs to place</p>
-      {draft.preset === "doxel-progress" ? <AddMissingPlaces projectId={project.id} places={missingDoxelPlaces(draft, project)} /> : null}
-      {draft.preset === "p6-schedule" ? <AddMissingPlaces projectId={project.id} places={missingSchedulePlaces(draft, project)} /> : null}
+      <Notice
+        n={first(query.n)}
+        name={first(query.name)}
+        added={first(query.added)}
+        skipped={first(query.skipped)}
+        what={first(query.what)}
+      />
+      <AddMissingPlaces
+        projectId={project.id}
+        values={missingValues(draft, project)}
+        ranks={project.ranks}
+        places={project.locations}
+        admin={role === "admin"}
+      />
       <form action={saveValueMap}>
         <input type="hidden" name="projectId" value={project.id} />
         <ValueMatch

@@ -16,11 +16,11 @@ import {
   removeDataset,
   saveColumns,
   saveImportSetup,
-  addMissingDoxelPlaces,
-  addMissingSchedulePlaces,
+  addMissingValues as addMissingValueRecords,
   saveMatchRecord,
   saveValues,
 } from "@/lib/store";
+import type { ConfirmedValue } from "@/lib/missing-values";
 import type { ColumnChoice, Fail, ImportDraft } from "@/lib/types";
 import { currentViewer } from "@/lib/viewer";
 
@@ -125,18 +125,27 @@ export async function saveColumnMap(formData: FormData) {
   redirect(`/projects/${id}/sources/import/values`);
 }
 
-export async function addMissingPlaces(formData: FormData) {
+export async function addMissingValues(formData: FormData) {
   const id = String(formData.get("projectId") ?? "");
   const back = `/projects/${id}/sources/import/values`;
   const viewer = await requireViewer(back);
-  const project = await projectFor(viewer.stage, id, viewer);
-  const result =
-    project?.draft?.preset === "p6-schedule"
-      ? await addMissingSchedulePlaces(viewer.stage, viewer, id)
-      : await addMissingDoxelPlaces(viewer.stage, viewer, id);
+  const confirmed: ConfirmedValue[] = [
+    ...formData.getAll("tradeAdd").map((name) => ({ kind: "trade" as const, name: String(name) })),
+    ...formData.getAll("companyAdd").map((name) => ({ kind: "company" as const, name: String(name) })),
+    ...formData.getAll("placeName").map((name, index) => ({
+      kind: "place" as const,
+      name: String(name),
+      rank: String(formData.getAll("placeRank")[index] ?? ""),
+      parentId: String(formData.getAll("placeParentId")[index] ?? ""),
+      parentName: String(formData.getAll("placeParentName")[index] ?? ""),
+      parentRank: String(formData.getAll("placeParentRank")[index] ?? ""),
+      underName: String(formData.getAll("placeUnder")[index] ?? ""),
+    })),
+  ];
+  const result = await addMissingValueRecords(viewer.stage, viewer, id, confirmed);
   revalidatePath(back);
   if (!result.ok) redirect(`${back}?${failQuery(result)}`);
-  redirect(back);
+  redirect(`${back}?n=added&added=${result.added}&skipped=${result.skipped}&what=value`);
 }
 
 export async function saveMatch(projectId: string, kind: "places" | "statuses" | "trades" | "companies", raw: string, to: string) {
