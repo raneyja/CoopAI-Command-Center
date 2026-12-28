@@ -273,11 +273,29 @@ test("a missing hall does not put the room under another hall that already has t
   const opened = await store.projectFor("production", created.id, ada);
   assert.ok(opened?.draft);
   const listed = missingPlaces(opened.draft, opened);
-  assert.equal(listed.some((item) => item.name === "Hall B" && item.rank === "Hall" && item.parentId === building.id), true);
-  assert.equal(listed.some((item) => item.name === "Floor 1" && item.rank === "Level" && item.underName === "Hall B"), true);
+  const hallOffer = listed.find((item) => item.name === "Hall B");
+  assert.ok(hallOffer);
+  assert.equal(hallOffer.needsRank, true);
+  assert.equal(hallOffer.needsParent, true);
+  assert.equal(hallOffer.rank, "");
+  assert.equal(listed.some((item) => item.name === "Floor 1"), false);
+  assert.equal(listed.some((item) => item.name === "HB-L1-S"), false);
   assert.equal(listed.some((item) => item.name === "HB-L1-S" && item.parentId === floorA.id), false);
-  assert.equal(listed.some((item) => item.name === "HB-L1-S" && item.underName === "Hall B"), true);
-  assert.equal((await store.addMissingValues("production", ada, created.id, confirmed(listed))).ok, true);
+  assert.equal(
+    (
+      await store.addMissingValues("production", ada, created.id, [
+        { kind: "place", name: "Hall B", rank: "Hall", parentId: building.id, parentName: building.name, parentRank: "Building", underName: "" },
+      ])
+    ).ok,
+    true,
+  );
+  const confirmedHall = await store.projectFor("production", created.id, ada);
+  assert.ok(confirmedHall?.draft);
+  const next = missingPlaces(confirmedHall.draft, confirmedHall);
+  assert.equal(next.some((item) => item.name === "Floor 1" && item.rank === "Level" && item.underName === "Hall B"), true);
+  assert.equal(next.some((item) => item.name === "HB-L1-S" && item.underName === "Hall B"), true);
+  assert.equal(next.some((item) => item.name === "HB-L1-S" && item.parentId === floorA.id), false);
+  assert.equal((await store.addMissingValues("production", ada, created.id, confirmed(next))).ok, true);
   const after = await store.projectFor("production", created.id, ada);
   assert.ok(after?.draft);
   const hallB = after.locations.find((place) => place.name === "Hall B" && place.parentId === building.id);
