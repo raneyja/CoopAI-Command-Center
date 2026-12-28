@@ -15,6 +15,8 @@ type Subject = {
   source: string;
   meaning: "open" | "closed" | "draft" | "";
   kind: "progress" | "records" | "critical" | "finish" | "rank" | "other";
+  measure: string;
+  records: string[];
   lead: string;
 };
 
@@ -39,27 +41,45 @@ export function resolveFollowUp(projects: Project[], question: string, turns: Ch
   const recent = turns.filter((turn) => turn.question).slice(-8);
   if (!asked || recent.length === 0) return { question: asked, continued: false };
   if (isListFollowUp(asked) || CHALLENGE.test(folded(asked))) return { question: asked, continued: false };
-  const prior = substantive(recent);
-  if (!prior) return { question: asked, continued: false };
-  const subject = readSubject(projects, prior);
+  const subject = workingSubject(projects, recent);
+  if (!subject) return { question: asked, continued: false };
   if (!continues(asked, subject, projects)) return { question: asked, continued: false };
   const missingPlace = unmatchedPlace(asked, projects);
   if (missingPlace) return { question: asked, continued: true, missingPlace };
   return { question: rewrite(asked, subject, projects), continued: true };
 }
 
-function substantive(turns: ChatTurn[]) {
+export function workingSubject(projects: Project[], turns: ChatTurn[]): Subject | null {
+  const prior = lastRealTurn(turns);
+  return prior ? readSubject(projects, prior) : null;
+}
+
+function lastRealTurn(turns: ChatTurn[]) {
   for (let index = turns.length - 1; index >= 0; index -= 1) {
     const turn = turns[index];
     if (!turn) continue;
-    if (isListFollowUp(turn.question) || CHALLENGE.test(folded(turn.question))) continue;
-    return turn;
+    if (holdsSubject(turn)) return turn;
   }
-  return turns.at(-1) ?? null;
+  return null;
+}
+
+function holdsSubject(turn: ChatTurn) {
+  if (isListFollowUp(turn.question) || CHALLENGE.test(folded(turn.question))) return false;
+  return realAnswer(turn.answer);
+}
+
+function realAnswer(answer: Answer) {
+  const lead = answer.lead.trim();
+  if (!lead) return false;
+  if (/\bis not here\.$/i.test(lead)) return false;
+  if (answer.list.length || answer.evidence.length || answer.rank.length || answer.line.length || answer.sourceLine) return true;
+  if (/\d/.test(lead) || /\b(finishes|progress|behind|ahead|open|closed|overdue)\b/i.test(lead)) return true;
+  return false;
 }
 
 function continues(question: string, subject: Subject, projects: Project[]) {
   const text = folded(question);
+  if (startsFresh(text, subject, projects)) return false;
   if (POINTERS.test(text) || DRILL.test(text)) return true;
   if (FINISH.test(text) && subject.trade && !/\bproject finish\b/.test(text)) return true;
   if (RISK.test(text) && (subject.kind === "critical" || /\bactivit/.test(text))) return true;
@@ -67,21 +87,41 @@ function continues(question: string, subject: Subject, projects: Project[]) {
   const place = namedPlaces(question, projects)[0] ?? "";
   const trade = namedTrade(question, projects);
   if (place && subject.kind === "records" && !namesFreshSource(text, subject.source)) return true;
-  if (trade && subject.kind === "progress" && FINISH.test(text)) return true;
+  if (trade && (subject.kind === "progress" || subject.kind === "rank" || subject.kind === "finish") && (FINISH.test(text) || /\bprogress\b/.test(text))) return true;
   if (STATUS.test(text) && subject.kind === "records" && !namesFreshSource(text, subject.source)) return true;
-  if (/\b(how many|how much)\b/.test(text) && subject.kind === "records" && !namesFreshSource(text, subject.source) && !/\b(punch|rfis?|acc|cxalloy|issues?)\b/.test(text)) return true;
-  if (startsFresh(text, subject, projects)) return false;
+  if (/\b(how many|how much|are there|is there)\b/.test(text) && subject.kind === "records" && dependsOnRecords(text, projects)) return true;
   return false;
 }
 
 function startsFresh(text: string, subject: Subject, projects: Project[]) {
-  if (/\b(which trade|furthest behind|furthest ahead|progress by)\b/.test(text) && !POINTERS.test(text) && !DRILL.test(text)) return true;
+  if (POINTERS.test(text) || DRILL.test(text)) return false;
+  if (asksOwnMeasure(text, subject)) return true;
+  if (/\b(which trade|furthest behind|furthest ahead|progress by)\b/.test(text)) return true;
   if (/\bwhat is\b/.test(text) && /\bprogress\b/.test(text) && namedTrade(text, projects) && namedTrade(text, projects) !== subject.trade) return true;
   if (/\bcritical path\b/.test(text) && subject.kind !== "critical") return true;
-  if (/\b(how many|how much)\b/.test(text) && namesFreshSource(text, subject.source) && !POINTERS.test(text) && !DRILL.test(text)) return true;
-  if (/\b(punch|rfis?|acc|issues?)\b/.test(text) && namesFreshSource(text, subject.source) && !POINTERS.test(text) && subject.kind !== "records") return true;
-  if (FINISH.test(text) && !subject.trade && !POINTERS.test(text)) return true;
+  if (namesFreshSource(text, subject.source)) return true;
+  if (/\b(punch|rfis?|acc|cxalloy|issues?)\b/.test(text) && subject.kind !== "records") return true;
+  if (FINISH.test(text) && !subject.trade) return true;
   return false;
+}
+
+function asksOwnMeasure(text: string, subject: Subject) {
+  const progress = /\b(progress|behind|ahead|percent complete|how far along)\b/.test(text);
+  const records = /\b(punch|rfis?|acc|cxalloy|issues?)\b/.test(text);
+  const finish = FINISH.test(text);
+  const critical = /\bcritical path\b/.test(text);
+  if (progress && subject.kind !== "progress" && subject.kind !== "rank") return true;
+  if (records && subject.kind !== "records") return true;
+  if (finish && subject.kind !== "finish" && subject.kind !== "progress" && subject.kind !== "rank") return true;
+  if (critical && subject.kind !== "critical") return true;
+  if (/\b(how many|how much)\b/.test(text) && /\b(trades?|places?|floors?|areas?|activities|projects?|categories)\b/.test(text) && subject.kind === "records") return true;
+  return false;
+}
+
+function dependsOnRecords(text: string, projects: Project[]) {
+  if (sourceName(text) || namedTrade(text, projects) || namedPlaces(text, projects).length) return false;
+  if (/\b(trades?|places?|floors?|areas?|activities|projects?|categories|progress|behind|ahead)\b/.test(text)) return false;
+  return true;
 }
 
 function namesFreshSource(text: string, source: string) {
@@ -179,12 +219,15 @@ function readSubject(projects: Project[], turn: ChatTurn): Subject {
   const places = placesFromAnswer(projects, turn);
   const source = sourceFromAnswer(answer, turn.question);
   const meaning = /\bclosed\b/.test(folded(text)) && !/\bopen\b/.test(folded(text)) ? "closed" : /\bopen\b/.test(folded(text)) ? "open" : "";
+  const kind = kindOf(turn, answer);
   return {
     trade,
     places,
     source,
     meaning,
-    kind: kindOf(turn, answer),
+    kind,
+    measure: kind === "finish" ? "finish" : kind === "progress" || kind === "rank" ? "progress" : kind === "critical" ? "critical" : kind === "records" ? "records" : "",
+    records: [...answer.list, ...answer.evidence].map((row) => row.key).filter(Boolean),
     lead: answer.lead,
   };
 }

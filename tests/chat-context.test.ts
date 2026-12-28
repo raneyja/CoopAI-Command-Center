@@ -4,9 +4,9 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { answerFromPlans, followUpAnswer, isListFollowUp, planFromQuestion, type Answer, type Plan } from "../lib/answer";
+import { answerFromPlans, followUpAnswer, isListFollowUp, planFromQuestion, usesLocalAnswer, type Answer, type Plan } from "../lib/answer";
 import { answerFor } from "../lib/answer-model";
-import { resolveFollowUp, type ChatTurn } from "../lib/chat-context";
+import { resolveFollowUp, workingSubject, type ChatTurn } from "../lib/chat-context";
 import { splitClauses } from "../lib/progress-answer";
 import { columnsFor } from "../lib/import";
 import { readTable } from "../lib/sheet";
@@ -548,4 +548,125 @@ test("fresh follow-ups keep the last subject, apply a new status or nested place
   assert.match(sameTrade.lead, /Device progress/);
   const sameElectrical = await askLive(project, "same for Electrical", turns);
   assert.equal(sameElectrical.lead, "Electrical progress is 86.5% installed vs 100% planned, 19 days behind.");
+});
+
+function quietGap(question: string, lead: string): Answer {
+  return {
+    question,
+    lead,
+    rest: "",
+    scopes: [],
+    asOf: "",
+    sourceLine: "",
+    visual: "none",
+    cardTitle: "",
+    list: [],
+    evidence: [],
+    more: 0,
+    rank: [],
+    line: [],
+    callout: "",
+    gaps: [],
+    followups: [],
+  };
+}
+
+function askFiles(project: Project, question: string, turns: ChatTurn[]): Answer {
+  if (turns.length && isListFollowUp(question)) {
+    const last = turns.at(-1)?.answer;
+    const listed = last ? followUpAnswer([project], question, last) : null;
+    if (listed) return listed;
+  }
+  const resolved = resolveFollowUp([project], question, turns);
+  if (resolved.missingPlace) return quietGap(question, `${resolved.missingPlace} is not here.`);
+  const asked = resolved.question;
+  if (usesLocalAnswer(asked)) return answerFromPlans([project], asked, []);
+  const planned = planFromQuestion(asked);
+  if (planned) return answerFromPlans([project], asked, [planned]);
+  const named = plansFor(asked);
+  if (named.length) {
+    const text = asked.toLowerCase();
+    const meaning = /\bclosed\b/.test(text) && !/\bopen\b/.test(text) ? "closed" : /\bopen\b/.test(text) ? "open" : "any";
+    return answerFromPlans([project], asked, named.map((item) => ({ ...item, meaning, overdue: /\boverdue\b/.test(text) })));
+  }
+  return answerFromPlans([project], asked, []);
+}
+
+test("a working subject survives a gap, and a complete new question starts fresh", async () => {
+  const project = await loadDemo();
+  const acc = currentRecords(project, "acc-issues");
+  const openAcc = acc.filter((row) => row.meaning === "open");
+  const hallB = openAcc.filter((row) => underNamed(project, row.placeId, "Hall B"));
+  const behind = answerFromPlans([project], "how many trades are behind?", []);
+  assert.match(behind.lead, /trades? (is|are) behind/);
+  assert.equal(/\bACC\b/.test(behind.lead), false);
+  const behindCount = Number(behind.lead.match(/^(\d+)/)?.[1] ?? 0);
+  assert.equal(behindCount > 0, true);
+  assert.equal(behind.rank.length, behindCount);
+
+  const turns: ChatTurn[] = [];
+  const step = (question: string) => {
+    const answer = askFiles(project, question, turns);
+    turns.push({ question, answer });
+    return answer;
+  };
+
+  const accOpen = step("How many ACC issues are open?");
+  assert.equal(accOpen.lead.startsWith(`${openAcc.length} `), true);
+  assert.match(accOpen.lead, /ACC issues are open/);
+  const kept = workingSubject([project], turns);
+  assert.equal(kept?.source, "acc-issues");
+  assert.equal(kept?.meaning, "open");
+  assert.equal(kept?.kind, "records");
+  assert.equal((kept?.records.length ?? 0) > 0, true);
+
+  const trades = step("how many trades are behind?");
+  assert.equal(trades.lead, behind.lead);
+  assert.equal(trades.lead.startsWith(`${openAcc.length} `), false);
+  assert.equal(/\bACC\b/.test(`${trades.lead} ${trades.rest}`), false);
+  assert.equal(trades.rank.length, behindCount);
+  assert.equal(resolveFollowUp([project], "how many trades are behind?", [{ question: accOpen.question, answer: accOpen }]).continued, false);
+
+  turns.length = 0;
+  step("How many ACC issues are open?");
+  const missing = step("what about Level 3?");
+  assert.equal(missing.lead, "Level 3 is not here.");
+  const afterGap = workingSubject([project], turns);
+  assert.equal(afterGap?.source, "acc-issues");
+  assert.equal(afterGap?.meaning, "open");
+  const hallAsk = step("what about Hall B?");
+  assert.match(hallAsk.lead, /Hall B/);
+  assert.match(hallAsk.lead, /ACC/);
+  assert.equal(hallAsk.lead.startsWith(`${hallB.length} `), true);
+  assert.equal(hallAsk.lead.startsWith(`${openAcc.length} `), false);
+  const hallRows = rowsOf(hallAsk);
+  assert.equal(hallRows.length, hallB.length);
+  assert.equal(hallRows.every((row) => /Hall B/.test(row.place)), true);
+  assert.equal(hallRows.some((row) => /Hall A/.test(row.place)), false);
+
+  turns.length = 0;
+  const liveTurns: ChatTurn[] = [];
+  const liveAcc = await askLive(project, "How many ACC issues are open?", liveTurns);
+  assert.equal(liveAcc.lead.startsWith(`${openAcc.length} `), true);
+  const liveTrades = await askLive(project, "how many trades are behind?", liveTurns);
+  assert.equal(liveTrades.lead, behind.lead);
+  assert.equal(/\bACC\b/.test(`${liveTrades.lead} ${liveTrades.rest}`), false);
+  assert.equal(liveTrades.rank.length, behindCount);
+
+  liveTurns.length = 0;
+  await askLive(project, "How many ACC issues are open?", liveTurns);
+  const liveMissing = await askLive(project, "what about Level 3?", liveTurns);
+  assert.equal(liveMissing.lead, "Level 3 is not here.");
+  const liveHall = await askLive(project, "what about Hall B?", liveTurns);
+  assert.equal(liveHall.lead.startsWith(`${hallB.length} `), true);
+  assert.match(liveHall.lead, /Hall B/);
+  assert.equal(rowsOf(liveHall).length, hallB.length);
+  assert.equal(rowsOf(liveHall).every((row) => /Hall B/.test(row.place)), true);
+
+  liveTurns.length = 0;
+  await askLive(project, "Which trade is furthest behind?", liveTurns);
+  const livePunch = await askLive(project, "How many punch items are open?", liveTurns);
+  const openPunch = currentRecords(project, "procore-punch").filter((row) => row.meaning === "open");
+  assert.equal(livePunch.lead.startsWith(`${openPunch.length} `), true);
+  assert.match(livePunch.lead, /punch/);
 });
