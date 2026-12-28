@@ -323,8 +323,7 @@ test("two-part ranking keeps the punch rows, the finish date, and a short first 
 
   const finish = answerFromPlans([project], "Which trade is furthest behind, and what is the finish date?", []);
   assert.match(finish.lead, /Stair is furthest behind, 85 days behind/);
-  assert.match([finish.rest, ...finish.gaps].join(" "), /finish date/i);
-  assert.match(finish.rest, /Doxel shows days behind/);
+  assert.match([finish.rest, ...finish.gaps].join(" "), /schedule is not in the files/i);
   assert.equal(finish.rank.length > 5, true);
 
   const electrical = answerFromPlans([project], "What is Electrical progress?", []);

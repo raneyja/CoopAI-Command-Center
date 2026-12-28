@@ -2,13 +2,13 @@ import { answerFromPlans, followUpAnswer, holdsEarlier, isListFollowUp, keepAske
 import type { Meaning, Project } from "./types";
 import { PRESET_IDS } from "./types";
 
-export const PLAN_PROMPT = `Split the question into parts. Return JSON with a parts array. Each part has text, ask (list, count, group, trend, or missing), meaning (open, closed, draft, unknown, or any), overdue (true or false), olderThanDays (a number or null), limit (a number or null), sort (count, oldest, or overdue), source (procore-rfi, procore-punch, acc-issues, cxalloy-issues, doxel-progress, issues, or empty), place, trade, company, project, groupBy (place, trade, company, project, source, or empty), and missing (a short name when ask is missing, otherwise empty).
+export const PLAN_PROMPT = `Split the question into parts. Return JSON with a parts array. Each part has text, ask (list, count, group, trend, or missing), meaning (open, closed, draft, unknown, or any), overdue (true or false), olderThanDays (a number or null), limit (a number or null), sort (count, oldest, or overdue), source (procore-rfi, procore-punch, acc-issues, cxalloy-issues, doxel-progress, p6-schedule, issues, or empty), place, trade, company, project, groupBy (place, trade, company, project, source, or empty), and missing (a short name when ask is missing, otherwise empty).
 
 A question keeps a place, trade, company, or project when the question names it. Do not drop that name because the part text is shorter than the question. A two-part question gives each part only the filters that part asked for. A missing part does not narrow another part. A part sets meaning to open, closed, or draft only when that part asks about that status. Words that ask for what is still open ask for open. Leave meaning as any when the part does not ask about a status.
 
-A part that asks how many punch items, RFIs, or issues uses count. A part that asks to see the records uses list. A progress vs plan question uses source doxel-progress, including ranking, comparison, breakdown, behind or ahead, and how many days behind. Trade, area, floor, hall, level, zone, building, category, and project in a progress ranking are the thing to compare, not a missing name. How many days behind is progress. How many punch items is a punch count. A part with no data source here uses missing. A finish-date question and a critical-path question come from the accepted Primavera P6 schedule. When no schedule is loaded, those parts are missing. Company ranking, change over time, and who is holding the job up have no data here.
+A part that asks how many punch items, RFIs, or issues uses count. A part that asks to see the records uses list. A progress vs plan question uses source doxel-progress, including ranking, comparison, breakdown, behind or ahead, and how many days behind. Trade, area, floor, hall, level, zone, building, category, and project in a progress ranking are the thing to compare, not a missing name. How many days behind is progress. How many punch items is a punch count. Schedule activities are not punch items, RFIs, issues, or a general open-item count, unless the part asks about the schedule. A part with no data source here uses missing. A finish-date question and a critical-path question come from the accepted Primavera P6 schedule. When no schedule is accepted, those parts say the schedule is not in the files. Company ranking, change over time, and who is holding the job up have no data here.
 
-Plan each new question from its own words. Do not keep a place, trade, company, project, or source from an earlier question unless the new question is a short follow-up that only asks to see the last records, such as show, show it, show them, show those, show me, show me it, show me them, show me those, list them, list those, which ones, what are they, show the list, show me the list, show results, show the results, show those results, show me the results, list the results, show records, show the records, show me the records, or list the records. That follow-up keeps the last answer's source, status, place, trade, company, and project, and asks to list those records. A follow-up that names a new source or a new filter is a new question. A follow-up that only challenges the last answer keeps that answer's scope. When the new question asks how many or asks to see the records, keep a place, trade, company, or project only when that new question names it.`;
+Plan each new question from the files accepted at that moment. A file still in import is not used. Do not keep a place, trade, company, project, or source from an earlier question unless the new question is a short follow-up that only asks to see the last records, such as show, show it, show them, show those, show me, show me it, show me them, show me those, list them, list those, which ones, what are they, show the list, show me the list, show results, show the results, show those results, show me the results, list the results, show records, show the records, show me the records, or list the records. That follow-up keeps the last answer's records, source, status, place, trade, company, and project, and asks to list those records. It does not read a file accepted after that answer. A follow-up that names a new source or a new filter is a new question. A follow-up that only challenges the last answer keeps that answer. When the new question asks how many or asks to see the records, keep a place, trade, company, or project only when that new question names it.`;
 
 export const WRITE_PROMPT = `Write the answer from the tool results only. Return JSON with lead, rest, callout, and gaps. lead is the finding first. rest is one or two more sentences that read those same figures, or empty. gaps is one plain sentence for each part that has no data. An empty list in the results is not a gap. callout names one record from the results only when the table does not already show that title, or is empty. Every number must appear in the results. Do not invent a number, a date, a trade, or a next step. Do not use these words: catalog, lookup, partial, register, field, publication, not established.`;
 
@@ -18,6 +18,7 @@ export async function answerFor(projects: Project[], question: string, earlier: 
   }
   const prior = earlier.map((item) => item.trim()).filter(Boolean);
   if (prior.length > 0 && holdsEarlier(question, prior[prior.length - 1], scopeNames(projects))) {
+    if (last) return { ...last, question };
     const kept = await answerFor(projects, prior[prior.length - 1], prior.slice(0, -1));
     return { ...kept, question };
   }
@@ -66,7 +67,10 @@ function numbersIn(text: string) {
 function notes(projects: Project[]) {
   return projects
     .map((project) => {
-      const sources = project.datasets.map((dataset) => `${dataset.name} (${dataset.preset || "file"})`).join(", ");
+      const sources = project.datasets
+        .filter((dataset) => dataset.versions.some((version) => version.current))
+        .map((dataset) => `${dataset.name} (${dataset.preset || "file"})`)
+        .join(", ");
       return `${project.name}. Places: ${project.locations.map((place) => place.name).join(", ") || "none"}. Trades: ${project.trades.join(", ") || "none"}. Companies: ${project.companies.join(", ") || "none"}. Sources: ${sources || "none"}.`;
     })
     .join("\n");

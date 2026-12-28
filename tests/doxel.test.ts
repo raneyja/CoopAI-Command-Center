@@ -159,7 +159,7 @@ test("Doxel keeps the latest capture and does not add a rollup to a detail row",
 
   const mixedFinish = answerFromPlans([project], "Which trade is furthest behind, and what is the finish date?", []);
   assert.equal(mixedFinish.lead, "Electrical is furthest behind, 19 days behind, with 86.5% installed.");
-  assert.match([mixedFinish.rest, ...mixedFinish.gaps].join(" "), /finish date/i);
+  assert.match([mixedFinish.rest, ...mixedFinish.gaps].join(" "), /schedule is not in the files/i);
 
   const company = answerFromPlans([project], "Which company is furthest behind?", []);
   assert.equal(company.lead, "That part is not available.");

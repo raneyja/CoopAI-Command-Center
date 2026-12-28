@@ -823,8 +823,8 @@ fieldset.entry legend { font-size: 13px; color: var(--muted); }
 .convo .answer-more strong { font-family: inherit; font-size: 1em; font-weight: 700; }
 .convo .answer-more { display: block; margin: 16px 0 0; }
 .quiet-line { margin: 8px 0 0; font-size: 13px; font-weight: 400; line-height: 1.45; color: #9a9a96; }
-.source-block { margin: 0 0 16px; }
-.source-line {
+.record-block { margin: 16px 0 0; }
+.record-toggle {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -842,10 +842,10 @@ fieldset.entry legend { font-size: 13px; color: var(--muted); }
   cursor: pointer;
 }
 p.source-line { display: block; cursor: default; }
-.convo .source-block, .convo p.source-line { margin: 0 0 16px; }
+.convo p.source-line { margin: 16px 0 0; }
 .chevron { flex: none; }
 .chevron.open { transform: rotate(180deg); }
-.source-block .sheet { margin-top: 10px; }
+.record-block .sheet { margin-top: 10px; }
 .answer-visual { margin-top: 16px; }
 .answer-visual .sheet { font-variant-numeric: tabular-nums; }
 .sheet-scroll { overflow-x: auto; }

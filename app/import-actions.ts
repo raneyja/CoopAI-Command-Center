@@ -187,7 +187,7 @@ export async function acceptFile(formData: FormData) {
     scope: String(formData.get("scope") ?? ""),
     oneTrade: formData.get("oneTrade") === "yes",
   }));
-  revalidatePath(`/projects/${id}/sources`);
+  refreshAssistant(id);
   if (!result.ok) redirect(`${back}?${failQuery(result)}`);
   redirect(`/projects/${id}/sources`);
 }
@@ -217,8 +217,15 @@ export async function deleteSource(formData: FormData) {
   const back = `/projects/${id}/sources`;
   const viewer = await requireViewer(back);
   await removeDataset(viewer.stage, viewer, id, datasetId);
-  revalidatePath(back);
+  refreshAssistant(id);
   redirect(back);
+}
+
+function refreshAssistant(projectId: string) {
+  revalidatePath(`/projects/${projectId}/sources`);
+  revalidatePath(`/projects/${projectId}/assistant`);
+  revalidatePath("/");
+  revalidatePath("/", "layout");
 }
 
 export async function cancelFile(formData: FormData) {

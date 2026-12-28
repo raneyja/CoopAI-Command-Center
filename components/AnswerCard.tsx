@@ -4,16 +4,46 @@ import { useState } from "react";
 import Link from "next/link";
 import type { Answer, ListRow, RankRow } from "@/lib/answer";
 
+export function sentenceRecords(answer: Answer) {
+  if (answer.visual === "list" || answer.visual === "rank" || answer.visual === "line") return [];
+  if (answer.list.length > 0 || answer.rank.length > 0) return [];
+  return answer.evidence;
+}
+
+export function conversationOrder(answer: Answer) {
+  const order: string[] = [];
+  if (answer.lead) order.push("lead");
+  if (answer.rest) order.push("rest");
+  if (answer.callout) order.push("callout");
+  if (answer.gaps.length > 0) order.push("gaps");
+  if (answer.sourceLine) order.push("source");
+  if (sentenceRecords(answer).length > 0) order.push("expand");
+  if (answer.rank.length > 0) order.push("rank");
+  if (answer.list.length > 0) order.push("list");
+  if (answer.visual === "line") order.push("chart");
+  return order;
+}
+
 export function AnswerCard({ answer, base, bare = false, conversation = false, image = "" }: { answer: Answer; base: string; bare?: boolean; conversation?: boolean; image?: string }) {
   const date = answer.asOf ? (answer.asOf.startsWith("Each") ? answer.asOf : `As of ${answer.asOf}`) : "";
+  const records = conversation ? sentenceRecords(answer) : [];
   return (
     <div className={conversation ? "thread convo" : "thread"}>
       {bare ? null : answer.question ? <p className="bubble">{answer.question}</p> : null}
       {image ? <img className="chat-image" src={image} alt="Attached image" /> : null}
       <div className="answer-body">
-        {conversation && answer.sourceLine ? <SourceLine line={answer.sourceLine} rows={answer.evidence} /> : null}
         {answer.lead ? <p className="lead">{conversation ? <Finding text={answer.lead} names={boldNames(answer)} /> : answer.lead}</p> : null}
         {answer.rest ? <p className="answer-more">{conversation ? <Finding text={answer.rest} names={boldNames(answer)} /> : answer.rest}</p> : null}
+        {conversation && answer.callout ? <p className="answer-more">{answer.callout}</p> : null}
+        {conversation
+          ? answer.gaps.map((gap) => (
+              <p className="answer-more" key={gap}>
+                <Finding text={gap} names={boldNames(answer)} />
+              </p>
+            ))
+          : null}
+        {conversation && answer.sourceLine ? <p className="quiet-line source-line">{answer.sourceLine}</p> : null}
+        {records.length > 0 ? <RecordToggle rows={records} /> : null}
         {conversation ? null : (
           answer.scopes.map((scope) => (
             <p className="hint" key={scope}>
@@ -38,12 +68,12 @@ export function AnswerCard({ answer, base, bare = false, conversation = false, i
         ) : answer.rank.length === 0 && answer.list.length === 0 && !conversation && answer.asOf ? (
           <p className="hint">{date}</p>
         ) : null}
-        {answer.callout ? <p className={conversation ? "answer-more" : "callout"}>{answer.callout}</p> : null}
-        {answer.gaps.map((gap) => (
-          <p className={conversation ? "answer-more" : undefined} key={gap}>
-            {conversation ? <Finding text={gap} names={boldNames(answer)} /> : gap}
-          </p>
-        ))}
+        {!conversation && answer.callout ? <p className="callout">{answer.callout}</p> : null}
+        {conversation
+          ? null
+          : answer.gaps.map((gap) => (
+              <p key={gap}>{gap}</p>
+            ))}
         {!conversation && answer.evidence.length > 0 ? (
           <details className="card evidence">
             <summary>Records behind this</summary>
@@ -55,13 +85,13 @@ export function AnswerCard({ answer, base, bare = false, conversation = false, i
   );
 }
 
-function SourceLine({ line, rows }: { line: string; rows: ListRow[] }) {
+function RecordToggle({ rows }: { rows: ListRow[] }) {
   const [open, setOpen] = useState(false);
-  if (rows.length === 0) return <p className="quiet-line source-line">{line}</p>;
+  const noun = rows.length === 1 ? "record" : "records";
   return (
-    <div className="source-block">
-      <button type="button" className="source-line" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
-        <span>{line}</span>
+    <div className="record-block">
+      <button type="button" className="record-toggle" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
+        <span>{open ? `Hide ${rows.length} ${noun}` : `Show ${rows.length} ${noun}`}</span>
         <Chevron open={open} />
       </button>
       {open ? <RecordTable rows={rows} /> : null}

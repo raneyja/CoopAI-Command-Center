@@ -106,7 +106,7 @@ test("a hand-written plan counts open punch, and a missing part stays beside tha
     plan("Finish date", { ask: "missing", missing: "A finish date" }),
   ]);
   assert.equal(both.lead, "2 punch items are open in East as of the Dec 15 export.");
-  assert.match([both.rest, ...both.gaps].join(" "), /finish date/i);
+  assert.match([both.rest, ...both.gaps].join(" "), /schedule is not in the files/i);
   assert.equal(both.lead.includes("0"), false);
   assert.equal([both.lead, both.rest, ...both.gaps].join(" ").includes("99"), false);
 

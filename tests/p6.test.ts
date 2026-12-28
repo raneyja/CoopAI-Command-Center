@@ -154,8 +154,8 @@ test("finish date and critical path come from the accepted schedule, and stay a 
   if (!created.ok) return;
   const empty = await store.projectFor("production", created.id, ada);
   const missing = answerFromPlans([empty!], "What is the finish date?", []);
-  assert.equal(missing.lead, "A finish date isn't in the files.");
-  assert.match(missing.rest, /schedule finish date is not loaded/);
+  assert.equal(missing.lead, "The schedule is not in the files.");
+  assert.equal(missing.rest, "");
   const missingPath = answerFromPlans([empty!], "What is the critical path?", []);
   assert.match(missingPath.rest, /schedule is not in the files/);
 
