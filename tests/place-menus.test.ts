@@ -108,8 +108,19 @@ test("a saved location match is one place, including when the last rank is left 
     companies: [],
   });
   assert.equal(started.ok, true);
-  const saved = await store.saveValues("production", ada, created.id, {
+  const stopped = await store.saveValues("production", ada, created.id, {
     places: [{ raw: "Data Center Demo 2025>Floor 1>DRY COOLER WEST", to: floorId }],
+    statuses: [{ raw: "Open", to: "open" }],
+    trades: [],
+    companies: [],
+  });
+  assert.equal(stopped.ok, true);
+  const unfinished = await store.projectFor("production", created.id, ada);
+  assert.ok(unfinished?.draft);
+  assert.deepEqual(unfinished.draft.places, []);
+  const zoneId = unfinished.locations.find((place) => place.name === "DRY COOLER WEST")?.id ?? "";
+  const saved = await store.saveValues("production", ada, created.id, {
+    places: [{ raw: "Data Center Demo 2025>Floor 1>DRY COOLER WEST", to: zoneId }],
     statuses: [{ raw: "Open", to: "open" }],
     trades: [],
     companies: [],
@@ -117,9 +128,9 @@ test("a saved location match is one place, including when the last rank is left 
   assert.equal(saved.ok, true);
   const ready = await store.projectFor("production", created.id, ada);
   assert.ok(ready?.draft);
-  assert.deepEqual(ready.draft.places, [{ raw: "Data Center Demo 2025>Floor 1>DRY COOLER WEST", to: floorId }]);
+  assert.deepEqual(ready.draft.places, [{ raw: "Data Center Demo 2025>Floor 1>DRY COOLER WEST", to: zoneId }]);
   const review = reviewImport(ready, ready.draft, null);
-  assert.equal(review.records[0]?.placeId, floorId);
+  assert.equal(review.records[0]?.placeId, zoneId);
   assert.equal(ready.ranks.length, 4);
 
   const shorter = await store.createProjectRecord("production", {

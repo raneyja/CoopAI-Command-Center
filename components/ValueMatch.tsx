@@ -77,7 +77,9 @@ export function ValueMatch({
                       ranks={ranks}
                       places={places}
                       resolved={row.resolved}
-                      onSave={(placeId) => keep("places", "locations", row.raw, placeId)}
+                      onSave={(placeId) => {
+                        if (placeId === "") keep("places", "locations", row.raw, "");
+                      }}
                     />
                   </td>
                   <td data-label="">

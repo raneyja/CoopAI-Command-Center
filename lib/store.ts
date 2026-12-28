@@ -4,7 +4,7 @@ import type { Answer } from "./answer";
 import { sql, transaction } from "./db";
 import { doxelPlaceKey, missingDoxelPlaces } from "./doxel-places";
 import { missingSchedulePlaces } from "./schedule-places";
-import { addPlace, cleanName, cleanProjectName, fillPlace, listPieces, removePlace, renamePlace } from "./locations";
+import { addPlace, cleanName, cleanProjectName, fillPlace, finishedPlaceId, listPieces, removePlace, renamePlace } from "./locations";
 import {
   columnGate,
   datasetName,
@@ -559,7 +559,9 @@ export async function saveValues(
     const placeIds = new Set(project.locations.map((place) => place.id));
     const tradeNames = new Set(project.trades);
     const companyNames = new Set(project.companies);
-    project.draft.places = savedChoices(places, input.places).filter((choice) => placeIds.has(choice.to));
+    project.draft.places = savedChoices(places, input.places)
+      .map((choice) => ({ raw: choice.raw, to: finishedPlaceId(choice.raw, choice.to, project.locations, project.ranks) }))
+      .filter((choice) => choice.to && placeIds.has(choice.to));
     project.draft.statuses = savedChoices(statuses, input.statuses).filter((choice) => isMeaning(choice.to));
     project.draft.trades = savedChoices(trades, input.trades).filter((choice) => tradeNames.has(choice.to));
     project.draft.companies = savedChoices(companies, input.companies).filter((choice) => companyNames.has(choice.to));
@@ -642,7 +644,7 @@ export async function saveMatchRecord(
     if (!rows.some((row) => row.raw === raw)) return { ok: false, code: "missing-import" };
     const allowed =
       to === "" ||
-      (kind === "places" && project.locations.some((place) => place.id === to)) ||
+      (kind === "places" && finishedPlaceId(raw, to, project.locations, project.ranks) === to) ||
       (kind === "statuses" && isMeaning(to)) ||
       (kind === "trades" && project.trades.includes(to)) ||
       (kind === "companies" && project.companies.includes(to));
