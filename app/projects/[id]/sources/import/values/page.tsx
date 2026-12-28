@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { saveValueMap } from "@/app/import-actions";
 import { AddMissingPlaces } from "@/components/AddMissingPlaces";
+import { ImportSaveButton, ImportSaveForm } from "@/components/ImportSave";
 import { first, Notice } from "@/components/Notice";
+import { noticeText } from "@/lib/notices";
 import { RememberStep } from "@/components/RememberStep";
 import { ValueMatch } from "@/components/ValueMatch";
 import { meaningLabel, valueRows } from "@/lib/import";
@@ -28,6 +30,7 @@ export default async function ValuesPage({
     return (
       <>
         <h1>Match values to this project</h1>
+        <Notice n={first(query.n)} name={first(query.name)} />
         <p>{role === "viewer" ? "An admin or a member imports a file." : "Upload a file first."}</p>
       </>
     );
@@ -40,26 +43,39 @@ export default async function ValuesPage({
   const statuses = valueRows(draft, project, saved, "statuses");
   const trades = valueRows(draft, project, saved, "trades");
   const companies = valueRows(draft, project, saved, "companies");
+  const fail = noticeText({
+    n: first(query.n),
+    name: first(query.name),
+    added: first(query.added),
+    skipped: first(query.skipped),
+    what: first(query.what),
+  });
+  const addFail = ["short-name", "too-many", "too-many-names", "need-place-choice", "need-place-name", "admin-only"].includes(first(query.n) ?? "");
+  const saveFail = fail && first(query.n) !== "added" ? fail : "";
   return (
     <>
       <RememberStep projectId={project.id} step="values" />
       <h1>Match values to this project</h1>
       <p className="step">Step 3 of 3 · Values in your file that this project needs to place</p>
-      <Notice
-        n={first(query.n)}
-        name={first(query.name)}
-        added={first(query.added)}
-        skipped={first(query.skipped)}
-        what={first(query.what)}
-      />
+      {saveFail ? null : (
+        <Notice
+          n={first(query.n)}
+          name={first(query.name)}
+          added={first(query.added)}
+          skipped={first(query.skipped)}
+          what={first(query.what)}
+        />
+      )}
       <AddMissingPlaces
         projectId={project.id}
         values={missingValues(draft, project)}
         ranks={project.ranks}
         places={project.locations}
         admin={role === "admin"}
+        fileName={draft.fileName}
+        error={addFail ? saveFail : ""}
       />
-      <form action={saveValueMap}>
+      <ImportSaveForm kind="matches" action={saveValueMap} fileName={draft.fileName} error={addFail ? "" : saveFail}>
         <input type="hidden" name="projectId" value={project.id} />
         <ValueMatch
           key={`${project.locations.map((place) => place.id).join(",")}|${places.map((row) => `${row.raw}:${row.resolved}`).join(",")}`}
@@ -79,11 +95,9 @@ export default async function ValuesPage({
           <Link className="ghost" href={`/projects/${project.id}/sources/import/columns`}>
             Back
           </Link>
-          <button className="primary" type="submit">
-            Review import
-          </button>
+          <ImportSaveButton>Review import</ImportSaveButton>
         </div>
-      </form>
+      </ImportSaveForm>
     </>
   );
 }
