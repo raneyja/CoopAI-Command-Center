@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { Shell } from "@/components/Shell";
 import { roleLabel } from "@/lib/members";
 import { openProject, visibleProjects } from "@/lib/project-page";
+import { listChats } from "@/lib/store";
 
 export default async function ProjectLayout({
   children,
@@ -24,12 +25,14 @@ export default async function ProjectLayout({
     notFound();
   }
   const { projects } = await visibleProjects();
+  const chats = await listChats(opened.viewer.stage, opened.viewer, opened.project.id);
   return (
     <Shell
       viewerName={opened.viewer.name}
       viewerRole={roleLabel(opened.role)}
       projects={projects.map((item) => ({ id: item.id, name: item.name }))}
-      project={{ id: opened.project.id, name: opened.project.name, questions: opened.project.questions }}
+      project={{ id: opened.project.id, name: opened.project.name }}
+      chats={chats}
     >
       {children}
     </Shell>

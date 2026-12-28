@@ -6,7 +6,7 @@ import { Shell } from "@/components/Shell";
 import { openingGreeting } from "@/lib/greeting";
 import { longDate } from "@/lib/import";
 import { findMember } from "@/lib/members";
-import { portfolioDashboards, portfolioQuestions, readChat } from "@/lib/store";
+import { listChats, portfolioDashboards, readChat } from "@/lib/store";
 import { visibleProjects, visibleProjectsWithRows } from "@/lib/project-page";
 import { STRUCTURES } from "@/lib/setup";
 import type { Project } from "@/lib/types";
@@ -24,7 +24,7 @@ export default async function ProjectsPage({
   const savedChat = viewer && chatId ? await readChat(viewer.stage, viewer, chatId) : null;
   const saved = savedChat && savedChat.projectId === "" ? savedChat.turns : [];
   const turns = saved.length > 0 ? saved : viewer && question ? [{ question, answer: await answerFor(projects, question) }] : [];
-  const recent = viewer ? (await portfolioQuestions(viewer.stage)).slice(0, 6) : [];
+  const chats = viewer ? await listChats(viewer.stage, viewer, "") : [];
   const boards = viewer ? (await portfolioDashboards(viewer.stage)) : [];
   const attachProjects = viewer
     ? projects.flatMap((project) => {
@@ -39,6 +39,7 @@ export default async function ProjectsPage({
     <Shell
       viewerName={viewer?.name ?? ""}
       projects={projects.map((project) => ({ id: project.id, name: project.name }))}
+      chats={chats}
     >
       {viewer ? (
         <PortfolioStage
@@ -62,17 +63,6 @@ export default async function ProjectsPage({
               parent={first(query.parent)}
               structure={first(query.structure)}
             />
-          }
-          recent={
-            recent.length > 0 ? (
-              <p className="hint">
-                {recent.map((line) => (
-                  <a key={line} href={`/?q=${encodeURIComponent(line)}`}>
-                    {line}
-                  </a>
-                ))}
-              </p>
-            ) : null
           }
           after={
             <section className="project-home">

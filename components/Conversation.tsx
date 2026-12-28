@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { continueChat, type Turn } from "@/app/ask-actions";
 import { AnswerCard } from "@/components/AnswerCard";
 import { Composer } from "@/components/Composer";
@@ -33,6 +34,7 @@ export function Conversation({
   fit?: boolean;
   onStarted?: () => void;
 }) {
+  const router = useRouter();
   const [turns, setTurns] = useState(initialTurns);
   const [chatId, setChatId] = useState(initialChatId);
   const [pending, setPending] = useState("");
@@ -66,7 +68,7 @@ export function Conversation({
       setTurns((current) => [...current, { question, answer: result.answer, image: result.image }]);
       setChatId(result.chatId);
       const path = projectId ? `/projects/${projectId}/assistant?chat=${result.chatId}` : `/?chat=${result.chatId}`;
-      window.history.replaceState(null, "", path);
+      router.replace(path);
     } catch {
       setFailed("The answer did not come back.");
       setSending(false);

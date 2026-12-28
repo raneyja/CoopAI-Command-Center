@@ -4,7 +4,7 @@ Update this file when a step changes. In the status note to the founder, show th
 
 | Stage | Step | Status |
 | --- | --- | --- |
-| 1. Shell | Dark sidebar, project name, and recent questions | Done |
+| 1. Shell | Dark sidebar, project name, and recent chats | Done |
 | 1. Shell | Portfolio, Assistant, Dashboards, Sources, Settings | Done |
 | 1. Shell | Location tree on a new project | Done |
 | 1. Shell | Phone layout | Done |

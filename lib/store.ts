@@ -39,6 +39,8 @@ type StoredTurn = { question: string; answer: Answer; image?: string };
 type StoredChat = { id: string; projectId: string; owner: string; turns: StoredTurn[] };
 type StoreFile = { projects: Project[]; questions?: string[]; dashboards?: Dashboard[]; chats?: StoredChat[] };
 
+export type RailChat = { id: string; title: string };
+
 export async function listProjects(stage: DataStage, person: Person) {
   return (await read(stage))
     .projects.filter((project) => findMember(project.members, person))
@@ -82,6 +84,16 @@ export async function readChat(stage: DataStage, person: Person, chatId: string)
   return chat ? structuredClone(chat) : null;
 }
 
+export async function listChats(stage: DataStage, person: Person, projectId: string): Promise<RailChat[]> {
+  return ((await readShell(stage)).chats ?? [])
+    .filter((chat) => chat.owner === person.sub && chat.projectId === projectId && chat.turns.length > 0)
+    .map((chat) => ({ id: chat.id, title: chatTitle(chat) }));
+}
+
+function chatTitle(chat: StoredChat) {
+  return chat.turns.map((turn) => turn.question.replace(/\s+/g, " ").trim()).find(Boolean) ?? "";
+}
+
 export async function writeTurn(
   stage: DataStage,
   person: Person,
@@ -93,12 +105,13 @@ export async function writeTurn(
     const owned = store.chats.find((chat) => chat.id === input.chatId && chat.owner === person.sub && chat.projectId === input.projectId);
     if (owned) {
       owned.turns = [...owned.turns, { question: input.question, answer: input.answer, image: input.image }].slice(-40);
+      store.chats = [owned, ...store.chats.filter((chat) => chat !== owned)];
       id = owned.id;
       return { ok: true };
     }
     id = crypto.randomUUID();
     const turns = [...input.prior, { question: input.question, answer: input.answer, image: input.image }].filter((turn) => turn.question || turn.image).slice(-40);
-    store.chats = [{ id, projectId: input.projectId, owner: person.sub, turns }, ...store.chats].slice(0, 30);
+    store.chats = [{ id, projectId: input.projectId, owner: person.sub, turns }, ...store.chats];
     return { ok: true };
   });
   return id;
