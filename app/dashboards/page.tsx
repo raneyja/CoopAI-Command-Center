@@ -3,7 +3,7 @@ import { createBoard } from "@/app/dashboard-actions";
 import { first, Notice } from "@/components/Notice";
 import { Shell } from "@/components/Shell";
 import { findMember } from "@/lib/members";
-import { portfolioDashboards } from "@/lib/store";
+import { listChats, portfolioDashboards } from "@/lib/store";
 import { visibleProjects } from "@/lib/project-page";
 
 export default async function PortfolioDashboardsPage({
@@ -25,8 +25,9 @@ export default async function PortfolioDashboardsPage({
     const member = findMember(project.members, viewer);
     return member && member.role !== "viewer";
   });
+  const chats = await listChats(viewer.stage, viewer, "");
   return (
-    <Shell viewerName={viewer.name} projects={projects.map((project) => ({ id: project.id, name: project.name }))}>
+    <Shell viewerName={viewer.name} projects={projects.map((project) => ({ id: project.id, name: project.name }))} chats={chats}>
       <Notice n={first(query.n)} name={first(query.name)} child={first(query.child)} parent={first(query.parent)} structure={first(query.structure)} />
       <h1>Dashboards</h1>
       <p className="sub">Across the projects you can open</p>
