@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ancestorIds, chooseRank, chosenPlaceId, fillPlace, placesUnder } from "@/lib/locations";
+import { ancestorIds, chooseRank, chosenPlaceId, fillPlace, finishedPlaceId, placesUnder } from "@/lib/locations";
 import type { LocationNode, Rank } from "@/lib/types";
 
 export function PlaceMenus({
@@ -37,7 +37,7 @@ export function PlaceMenus({
 
   return (
     <div className="place-menus">
-      <input type="hidden" name="placeTo" value={picked ? chosenPlaceId(chosen) : ""} />
+      <input type="hidden" name="placeTo" value={picked ? finishedPlaceId(raw, chosenPlaceId(chosen), places, ranks) : ""} />
       {menus.map((menu, index) => (
         <select
           key={menu.rank}
@@ -47,7 +47,7 @@ export function PlaceMenus({
             const next = chooseRank(chosen, index, event.target.value);
             setPicked(true);
             setChosen(next);
-            onSave?.(chosenPlaceId(next));
+            if (index === 0 && event.target.value === "") onSave?.("");
           }}
         >
           <option value="">{index === 0 ? "Leave unmatched" : ""}</option>

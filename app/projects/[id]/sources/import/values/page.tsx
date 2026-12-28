@@ -6,6 +6,7 @@ import { ValueMatch } from "@/components/ValueMatch";
 import { missingDoxelPlaces } from "@/lib/doxel-places";
 import { missingSchedulePlaces } from "@/lib/schedule-places";
 import { meaningLabel, valueRows } from "@/lib/import";
+import { comparePlaceNames } from "@/lib/locations";
 import { openProject } from "@/lib/project-page";
 import type { Meaning } from "@/lib/types";
 
@@ -48,8 +49,8 @@ export default async function ValuesPage({ params }: { params: Promise<{ id: str
           trades={trades}
           companies={companies}
           statusChoices={MEANINGS.map((meaning) => ({ value: meaning, label: meaningLabel(meaning) }))}
-          tradeChoices={project.trades.map((trade) => ({ value: trade, label: trade }))}
-          companyChoices={project.companies.map((company) => ({ value: company, label: company }))}
+          tradeChoices={[...project.trades].sort(comparePlaceNames).map((trade) => ({ value: trade, label: trade }))}
+          companyChoices={[...project.companies].sort(comparePlaceNames).map((company) => ({ value: company, label: company }))}
         />
         <p className="hint">Unmatched records still import. Their location stays unmatched until you place it.</p>
         <div className="form-actions">

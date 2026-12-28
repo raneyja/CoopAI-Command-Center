@@ -154,7 +154,45 @@ export function ancestorIds(nodes: LocationNode[], id: string) {
 export function placesUnder(nodes: LocationNode[], rank: Rank, parentId: string | null) {
   return nodes
     .filter((node) => node.rank === rank && node.parentId === parentId)
-    .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+    .sort((a, b) => comparePlaceNames(a.name, b.name));
+}
+
+export function comparePlaceNames(left: string, right: string) {
+  const a = nameChunks(left);
+  const b = nameChunks(right);
+  const count = Math.max(a.length, b.length);
+  for (let index = 0; index < count; index += 1) {
+    const one = a[index];
+    const two = b[index];
+    if (one == null) return -1;
+    if (two == null) return 1;
+    const oneNumber = /^\d+$/.test(one);
+    const twoNumber = /^\d+$/.test(two);
+    if (oneNumber && twoNumber) {
+      const diff = Number(one) - Number(two);
+      if (diff !== 0) return diff;
+      continue;
+    }
+    const order = one.localeCompare(two, undefined, { sensitivity: "base" });
+    if (order !== 0) return order;
+  }
+  return 0;
+}
+
+export function finishedPlaceId(raw: string, placeId: string, places: LocationNode[], ranks: Rank[]) {
+  if (!placeId) return "";
+  const place = places.find((item) => item.id === placeId);
+  if (!place) return "";
+  const pieces = locationPieces(raw);
+  const last = placeKey(pieces[pieces.length - 1] ?? "");
+  if (last && placeKey(place.name) === last) return placeId;
+  const deepest = ranks[ranks.length - 1];
+  if (deepest && place.rank === deepest) return placeId;
+  return "";
+}
+
+function nameChunks(value: string) {
+  return value.trim().match(/\d+|\D+/g) ?? [];
 }
 
 export function chosenPlaceId(ids: string[]) {

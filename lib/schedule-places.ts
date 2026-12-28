@@ -32,7 +32,6 @@ function missingParent(raw: string, project: Project): MissingSchedulePlace | nu
   if (pieces.length === 0 || pieces.some((piece) => !piece)) return null;
   const room = pieces[pieces.length - 1] ?? "";
   if (!room || room.length > 80) return null;
-  if (project.locations.some((place) => placeKey(place.name) === placeKey(room))) return null;
   const level = namedLevel(pieces.slice(0, -1), project.locations);
   if (level) {
     if (!hallAgrees(pieces.slice(0, -1), project.locations, level.id)) return null;
@@ -54,19 +53,22 @@ function namedLevel(pieces: string[], locations: LocationNode[]) {
   const levels = locations.filter((place) => place.rank === "Level" && names.includes(placeKey(place.name)));
   const uniqueNames = [...new Set(levels.map((place) => placeKey(place.name)))];
   if (uniqueNames.length !== 1) return null;
-  const hits = levels.filter((place) => placeKey(place.name) === uniqueNames[0]);
+  let hits = levels.filter((place) => placeKey(place.name) === uniqueNames[0]);
+  if (hits.length !== 1) {
+    const halls = locations.filter((place) => place.rank === "Hall" && names.includes(placeKey(place.name)));
+    if (halls.length === 0) return null;
+    hits = hits.filter((level) => halls.some((hall) => sitsUnder(locations, level.id, hall.id)));
+  }
   return hits.length === 1 ? hits[0] ?? null : null;
 }
 
 function hallAgrees(pieces: string[], locations: LocationNode[], levelId: string) {
-  const halls: LocationNode[] = [];
   for (const piece of pieces) {
     const hits = locations.filter((place) => place.rank === "Hall" && placeKey(place.name) === placeKey(piece));
     if (hits.length === 0) continue;
-    if (hits.length !== 1 || !hits[0]) return false;
-    if (!halls.some((hall) => hall.id === hits[0]?.id)) halls.push(hits[0]);
+    if (!hits.some((hall) => sitsUnder(locations, levelId, hall.id))) return false;
   }
-  return halls.every((hall) => sitsUnder(locations, levelId, hall.id));
+  return true;
 }
 
 function sitsUnder(locations: LocationNode[], id: string, ancestorId: string) {
