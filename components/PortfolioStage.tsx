@@ -23,7 +23,6 @@ export function PortfolioStage({
   started: boolean;
   before: ReactNode;
   after: ReactNode;
-  recent: ReactNode;
   projectId: string;
   placeholder: string;
   canSave: boolean;

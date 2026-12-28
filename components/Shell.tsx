@@ -3,20 +3,24 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
+import { RecentChats } from "@/components/RecentChats";
+import type { RailChat } from "@/lib/recent-chats";
 
-type ProjectLink = { id: string; name: string; questions?: string[] };
+type ProjectLink = { id: string; name: string };
 
 export function Shell({
   viewerName,
   viewerRole,
   projects,
   project,
+  chats = [],
   children,
 }: {
   viewerName: string;
   viewerRole?: string;
   projects: ProjectLink[];
   project?: ProjectLink;
+  chats?: RailChat[];
   children: React.ReactNode;
 }) {
   const path = usePathname();
@@ -92,16 +96,7 @@ export function Shell({
               <Link className={linkClass(section, "Settings")} href={`/projects/${project.id}/settings`}>
                 Settings
               </Link>
-              <div className="nav-label">Recent questions</div>
-              {(project.questions ?? []).length === 0 ? (
-                <p className="question">No questions yet.</p>
-              ) : (
-                (project.questions ?? []).slice(0, 6).map((question) => (
-                  <Link className="question" key={question} href={`/projects/${project.id}/assistant?q=${encodeURIComponent(question)}`}>
-                    {question}
-                  </Link>
-                ))
-              )}
+              {viewerName ? <RecentChats chats={chats} base={`/projects/${project.id}/assistant`} /> : null}
             </>
           ) : (
             <>
@@ -111,6 +106,7 @@ export function Shell({
                   {item.name}
                 </Link>
               ))}
+              {viewerName ? <RecentChats chats={chats} base="/" /> : null}
             </>
           )}
         </div>
