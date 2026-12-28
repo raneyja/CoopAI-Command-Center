@@ -8,6 +8,7 @@ import { columnsFor, reviewImport, scheduleReview, valueRows } from "../lib/impo
 import { matchDoxelPlace } from "../lib/doxel-places";
 import { fillPlace } from "../lib/locations";
 import { readP6 } from "../lib/p6";
+import { missingPlaces } from "../lib/missing-values";
 import { missingSchedulePlaces } from "../lib/schedule-places";
 import { readTable } from "../lib/sheet";
 import type { ImportDraft, LocationNode, Person, Project } from "../lib/types";
@@ -133,17 +134,15 @@ function hallDraft(locations: string[]): ImportDraft {
   return draft;
 }
 
-test("a missing room is added only when the named level sits under the named hall", () => {
+test("a missing room stays under the hall named in the file, including a floor that hall does not have yet", () => {
   const job = projectWith(twoHalls);
   const draft = hallDraft(["Level 4 / East Hall / Room 99", "Level 4 / West Hall / Room 88", "Level 4 / Room 77"]);
-  const missing = missingSchedulePlaces(draft, job);
-  assert.deepEqual(
-    missing.map((item) => item.room),
-    ["Room 77", "Room 99"],
-  );
-  assert.equal(missing.every((item) => item.floorId === "l4"), true);
-  assert.equal(missing.some((item) => item.room === "Room 88"), false);
-  assert.equal(job.locations.some((place) => place.rank === "Level" && place.parentId === "w"), false);
+  const missing = missingPlaces(draft, job);
+  assert.equal(missing.some((item) => item.name === "Room 99" && item.parentId === "l4"), true);
+  assert.equal(missing.some((item) => item.name === "Room 77" && item.parentId === "l4"), true);
+  assert.equal(missing.some((item) => item.name === "Level 4" && item.parentId === "w"), true);
+  assert.equal(missing.some((item) => item.name === "Room 88" && item.underName === "West Hall"), true);
+  assert.equal(missing.some((item) => item.name === "Room 88" && item.parentId === "l4"), false);
 });
 
 test("Add missing places keeps a west hall room unmatched and does not create a second level", async () => {

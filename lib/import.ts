@@ -184,7 +184,7 @@ export function placeOptions(project: Project): PlaceOption[] {
     .sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: "base" }));
 }
 
-export type ValueRow = { raw: string; label?: string; count: number; resolved: string; needs: boolean };
+export type ValueRow = { raw: string; label?: string; count: number; resolved: string; needs: boolean; gap?: string };
 
 export function valueRows(
   draft: ImportDraft,

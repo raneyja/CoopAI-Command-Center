@@ -2,7 +2,8 @@ import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import path from "node:path";
 import type { Answer } from "./answer";
 import { sql, transaction } from "./db";
-import { doxelPlaceKey, missingDoxelPlaces } from "./doxel-places";
+import { doxelPlaceKey, matchDoxelPlace, missingDoxelPlaces } from "./doxel-places";
+import { applyMissingValues, matchAddedValues, type ConfirmedValue } from "./missing-values";
 import { missingSchedulePlaces } from "./schedule-places";
 import { addPlace, cleanName, cleanProjectName, fillPlace, finishedPlaceId, listPieces, removePlace, renamePlace } from "./locations";
 import {
@@ -591,6 +592,76 @@ export async function addMissingDoxelPlaces(stage: DataStage, person: Person, pr
     }
     return { ok: true };
   });
+}
+
+export async function addMissingValues(
+  stage: DataStage,
+  person: Person,
+  projectId: string,
+  confirmed: ConfirmedValue[],
+): Promise<Added | Fail> {
+  return update(stage, (store) => {
+    const project = store.projects.find((item) => item.id === projectId);
+    if (!project?.draft) return { ok: false, code: "missing-import" };
+    const gate = requireAdmin(project, person);
+    if (!gate.ok) return gate;
+    const result = applyMissingValues(project, confirmed);
+    matchAddedValues(project);
+    if (result.added === 0) {
+      if (result.reason === "Use a shorter name.") return { ok: false, code: "short-name" };
+      if (result.reason === "This project already has 400 places.") return { ok: false, code: "too-many" };
+      if (result.reason === "This list already has 200 names.") return { ok: false, code: "too-many-names" };
+      if (result.reason === "Choose the kind of place." || result.reason === "Choose where this place sits.") {
+        return { ok: false, code: "need-place-choice" };
+      }
+      return { ok: false, code: "need-place-name" };
+    }
+    return { ok: true, added: result.added, skipped: result.skipped };
+  });
+}
+
+export async function addMissingQualityPlaces(
+  stage: DataStage,
+  person: Person,
+  projectId: string,
+  datasetId: string,
+  confirmed: ConfirmedValue[],
+): Promise<Added | Fail> {
+  return update(stage, (store) => {
+    const project = store.projects.find((item) => item.id === projectId);
+    if (!project) return { ok: false, code: "missing-project" };
+    const gate = requireAdmin(project, person);
+    if (!gate.ok) return gate;
+    const dataset = project.datasets.find((item) => item.id === datasetId);
+    const current = dataset?.versions.find((version) => version.current);
+    if (!dataset || !current) return { ok: false, code: "missing-import" };
+    const result = applyMissingValues(project, confirmed.filter((item) => item.kind === "place"));
+    for (const record of current.records) {
+      if (!record.locationRaw || record.placeId) continue;
+      const placeId = qualityPlaceId(dataset.preset, record.locationRaw, project.locations);
+      if (!placeId) continue;
+      record.placeId = placeId;
+      dataset.places = dataset.places.filter((choice) => choice.raw !== record.locationRaw);
+      dataset.places.push({ raw: record.locationRaw, to: placeId });
+    }
+    if (result.added === 0) {
+      if (result.reason === "Use a shorter name.") return { ok: false, code: "short-name" };
+      if (result.reason === "This project already has 400 places.") return { ok: false, code: "too-many" };
+      if (result.reason === "Choose the kind of place." || result.reason === "Choose where this place sits.") {
+        return { ok: false, code: "need-place-choice" };
+      }
+      return { ok: false, code: "need-place-name" };
+    }
+    return { ok: true, added: result.added, skipped: result.skipped };
+  }, true);
+}
+
+function qualityPlaceId(preset: string, raw: string, locations: Project["locations"]) {
+  if (preset === "doxel-progress") {
+    const [floor = "", room = ""] = raw.split(" · ");
+    return matchDoxelPlace(floor, room, locations);
+  }
+  return fillPlace(raw, locations).placeId;
 }
 
 export async function addMissingSchedulePlaces(stage: DataStage, person: Person, projectId: string): Promise<Ok | Fail> {

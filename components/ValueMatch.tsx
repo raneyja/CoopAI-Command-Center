@@ -81,6 +81,7 @@ export function ValueMatch({
                         if (placeId === "") keep("places", "locations", row.raw, "");
                       }}
                     />
+                    {row.needs && row.gap ? <p className="hint">{row.gap}</p> : null}
                   </td>
                   <td data-label="">
                     <Pill needs={row.needs} />
@@ -106,7 +107,7 @@ export function ValueMatch({
         title="Trades"
         id="trades"
         emptyFile="No trade values in this file."
-        missing={rows.trades.length > 0 && tradeChoices.length === 0 ? "Add trades in settings, then match them here." : ""}
+        missing={rows.trades.length > 0 && tradeChoices.length === 0 ? "This project has no trades yet." : ""}
         rows={rows.trades}
         prefix="trade"
         label="Project trade"
@@ -118,7 +119,7 @@ export function ValueMatch({
         title="Companies"
         id="companies"
         emptyFile="No company values in this file."
-        missing={rows.companies.length > 0 && companyChoices.length === 0 ? "Add companies in settings, then match them here." : ""}
+        missing={rows.companies.length > 0 && companyChoices.length === 0 ? "This project has no companies yet." : ""}
         rows={rows.companies}
         prefix="company"
         label="Project company"

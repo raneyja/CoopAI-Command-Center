@@ -1,9 +1,11 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { savePlaceMatches } from "@/app/import-actions";
+import { AddMissingPlaces } from "@/components/AddMissingPlaces";
 import { first, Notice } from "@/components/Notice";
 import { QualityPill } from "@/components/QualityPill";
 import { longDate, placeOptions } from "@/lib/import";
+import { missingPlacesFor, placeGap } from "@/lib/missing-values";
 import { openProjectRows } from "@/lib/project-page";
 import { qualityReport } from "@/lib/quality";
 
@@ -32,7 +34,26 @@ export default async function QualityPage({
     <>
       <h1>Data quality · {dataset.name}</h1>
       <p className="sub">How complete the current import is, and what that means for answers.</p>
-      <Notice n={first(query.n)} name={first(query.name)} child={first(query.child)} parent={first(query.parent)} structure={first(query.structure)} />
+      <Notice
+        n={first(query.n)}
+        name={first(query.name)}
+        child={first(query.child)}
+        parent={first(query.parent)}
+        structure={first(query.structure)}
+        added={first(query.added)}
+        skipped={first(query.skipped)}
+        what={first(query.what)}
+      />
+      {canImport && unmatched.length > 0 ? (
+        <AddMissingPlaces
+          projectId={project.id}
+          datasetId={dataset.id}
+          values={missingPlacesFor(unmatched, project)}
+          ranks={project.ranks}
+          places={project.locations}
+          admin={role === "admin"}
+        />
+      ) : null}
       <section className="card">
         <div className="members-top">
           <h2>Completeness</h2>
@@ -103,6 +124,7 @@ export default async function QualityPage({
                   <tr key={raw}>
                     <td data-label="Location in the file">
                       {raw}
+                      {placeGap(raw, project) ? <p className="hint">{placeGap(raw, project)}</p> : null}
                       <input type="hidden" name="placeRaw" value={raw} />
                     </td>
                     <td data-label="Project location">
