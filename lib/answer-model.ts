@@ -1,4 +1,4 @@
-import { answerFromPlans, followUpAnswer, holdsEarlier, isListFollowUp, keepAskedSources, namesNewScope, scopeNames, usesLocalAnswer, type Answer, type Plan, type PlanAsk } from "./answer";
+import { answerFromPlans, followUpAnswer, holdsEarlier, isListFollowUp, keepAskedSources, namesNewScope, planFromQuestion, scopeNames, usesLocalAnswer, type Answer, type Plan, type PlanAsk } from "./answer";
 import { recentChat, resolveFollowUp, type ChatTurn } from "./chat-context";
 import type { Meaning, Project } from "./types";
 import { PRESET_IDS } from "./types";
@@ -32,6 +32,10 @@ export async function answerFor(projects: Project[], question: string, earlier: 
   if (usesLocalAnswer(asked)) {
     const local = answerFromPlans(projects, asked, []);
     if (local.lead || local.gaps.length) return withoutRepeatedTitle({ ...local, question });
+  }
+  if (resolved.continued) {
+    const planned = planFromQuestion(asked);
+    if (planned) return withoutRepeatedTitle({ ...answerFromPlans(projects, asked, [planned]), question });
   }
   if (!process.env.OPENAI_API_KEY) {
     return { ...quiet(question), lead: "A model needs to be connected." };

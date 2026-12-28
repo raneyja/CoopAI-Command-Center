@@ -4,8 +4,10 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { answerFromPlans, followUpAnswer, isListFollowUp, type Answer, type Plan } from "../lib/answer";
+import { answerFromPlans, followUpAnswer, isListFollowUp, planFromQuestion, type Answer, type Plan } from "../lib/answer";
+import { answerFor } from "../lib/answer-model";
 import { resolveFollowUp, type ChatTurn } from "../lib/chat-context";
+import { splitClauses } from "../lib/progress-answer";
 import { columnsFor } from "../lib/import";
 import { readTable } from "../lib/sheet";
 import type { ImportDraft, LocationNode, Person, Project } from "../lib/types";
@@ -192,9 +194,12 @@ test("chat follow-ups keep the last subject, and a new question starts fresh", a
   assert.equal(punchThere.lead.startsWith("9 "), false);
   assert.match(punchThere.lead, /Floor 1/);
   assert.match(punchThere.lead, /Floor 3/);
-  const punchPlaces = [...punchThere.evidence, ...punchThere.list].map((row) => row.place);
+  const punchRows = [...punchThere.evidence, ...punchThere.list];
+  const punchPlaces = punchRows.map((row) => row.place);
   assert.equal(punchPlaces.length > 0, true);
   assert.equal(punchPlaces.every((place) => /Floor 1|Floor 3/.test(place)), true);
+  assert.equal(punchRows.some((row) => /Floor 3/.test(row.place)), true);
+  assert.equal(punchRows.length, Number(punchThere.lead.match(/^(\d+)/)?.[1] ?? punchRows.length));
 
   turns.length = 0;
   const acc = step("How many ACC issues are open?");
@@ -205,6 +210,8 @@ test("chat follow-ups keep the last subject, and a new question starts fresh", a
   const hallB = step("drill down to just the ones in hall b");
   assert.equal(hallB.lead.startsWith("0 "), false);
   assert.match(hallB.lead, /Hall B/);
+  assert.match(hallB.lead, /open/);
+  assert.equal(/\boverdue\b/.test(hallB.lead), false);
   const hallRows = hallB.list.length ? hallB.list : hallB.evidence;
   assert.equal(hallRows.length > 0, true);
   assert.equal(hallRows.every((row) => /Hall B/.test(row.place)), true);
@@ -269,4 +276,81 @@ test("chat follow-ups keep the last subject, and a new question starts fresh", a
   ]);
   assert.match(half.lead, /Stair is furthest behind/);
   assert.match(`${half.rest} ${half.gaps.join(" ")}`, /CxAlloy issues are not in the files/);
+});
+
+test("a follow-up keeps every counted record, the last status, and the named place", async () => {
+  const project = await loadDemo();
+  assert.deepEqual(splitClauses("How many open punch items are in Floor 1 and Floor 3?"), [
+    "How many open punch items are in Floor 1 and Floor 3?",
+  ]);
+  assert.equal(splitClauses("Which trade is furthest behind, and how many punch items are open?").length, 2);
+  assert.equal(splitClauses("Open punch in East, and every punch item").length, 2);
+
+  const rewrittenPunch = "How many open punch items are in Floor 1 and Floor 3?";
+  const split = answerFromPlans([project], rewrittenPunch, [
+    plan("How many open punch items are in Floor 1", { ask: "count", meaning: "open", source: "procore-punch", place: "Floor 1" }),
+    plan("Floor 3?", { ask: "count", meaning: "open", source: "procore-punch", place: "Floor 3" }),
+  ]);
+  const splitRows = [...split.evidence, ...split.list];
+  assert.equal(splitRows.some((row) => /Floor 1/.test(row.place)), true);
+  assert.equal(splitRows.some((row) => /Floor 3/.test(row.place)), true);
+  assert.equal(splitRows.every((row) => /Floor 1|Floor 3/.test(row.place)), true);
+
+  const one = answerFromPlans([project], rewrittenPunch, [planFromQuestion(rewrittenPunch)!]);
+  const oneRows = [...one.evidence, ...one.list];
+  assert.match(one.lead, /Floor 1/);
+  assert.match(one.lead, /Floor 3/);
+  assert.equal(oneRows.some((row) => /Floor 3/.test(row.place)), true);
+  assert.equal(oneRows.length, Number(one.lead.match(/^(\d+)/)?.[1]));
+
+  const hallAsk = "Show the open ACC issues in Hall B";
+  const overdue = answerFromPlans([project], hallAsk, [
+    plan(hallAsk, { ask: "list", meaning: "any", overdue: true, source: "acc-issues" }),
+  ]);
+  assert.match(overdue.lead, /open/);
+  assert.match(overdue.lead, /Hall B/);
+  assert.equal(/\boverdue\b/.test(overdue.lead), false);
+  assert.equal(overdue.list.every((row) => /Hall B/.test(row.place)), true);
+  assert.equal(overdue.list.some((row) => /Hall A|CUP/.test(row.place)), false);
+
+  const dropped = answerFromPlans([project], "How many open ACC issues are in Hall B?", [
+    plan("How many open ACC issues are in Hall B?", { ask: "count", meaning: "open", source: "acc-issues" }),
+  ]);
+  assert.match(dropped.lead, /Hall B/);
+  assert.equal(dropped.lead.startsWith("29 "), false);
+  assert.equal(dropped.evidence.every((row) => /Hall B/.test(row.place)), true);
+
+  const turns: ChatTurn[] = [];
+  const first = await answerFor([project], "Which trade is furthest behind?");
+  turns.push({ question: first.question, answer: first });
+  const location = await answerFor([project], "What location is stair furthest behind in?", turns.map((turn) => turn.question), first, turns);
+  turns.push({ question: location.question, answer: location });
+  const punchThere = await answerFor([project], "Are there any punch items open at these locations?", turns.map((turn) => turn.question), location, turns);
+  const liveRows = [...punchThere.evidence, ...punchThere.list];
+  assert.match(punchThere.lead, /Floor 1/);
+  assert.match(punchThere.lead, /Floor 3/);
+  assert.equal(liveRows.some((row) => /Floor 3/.test(row.place)), true);
+  assert.equal(liveRows.length, Number(punchThere.lead.match(/^(\d+)/)?.[1]));
+
+  const acc = answerFromPlans([project], "How many ACC issues are open?", [
+    plan("How many ACC issues are open?", { ask: "count", meaning: "open", source: "acc-issues" }),
+  ]);
+  const shown = followUpAnswer([project], "show them", acc);
+  assert.ok(shown);
+  const hallTurns: ChatTurn[] = [
+    { question: acc.question, answer: acc },
+    { question: "show them", answer: shown },
+  ];
+  const hallB = await answerFor([project], "drill down to just the ones in hall b", hallTurns.map((turn) => turn.question), shown, hallTurns);
+  assert.match(hallB.lead, /open/);
+  assert.match(hallB.lead, /Hall B/);
+  assert.equal(/\boverdue\b/.test(hallB.lead), false);
+  const hallRows = hallB.list.length ? hallB.list : hallB.evidence;
+  assert.equal(hallRows.every((row) => /Hall B/.test(row.place)), true);
+  assert.equal(hallRows.some((row) => /Hall A|CUP/.test(row.place)), false);
+
+  const about = await answerFor([project], "what about Hall B?", [acc.question], acc, [{ question: acc.question, answer: acc }]);
+  assert.match(about.lead, /Hall B/);
+  assert.equal(about.lead.startsWith("29 "), false);
+  assert.equal([...about.evidence, ...about.list].every((row) => /Hall B/.test(row.place)), true);
 });

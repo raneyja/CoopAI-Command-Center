@@ -48,8 +48,27 @@ export function asksUnavailable(question: string) {
 
 export function splitClauses(question: string) {
   const text = question.replace(/\s+/g, " ").trim();
-  const parts = text.split(/\s*,\s*and\s+|\s+and\s+|\s*,\s*plus\s+|\s+plus\s+|;\s+/i).map((part) => part.trim()).filter(Boolean);
+  const parts: string[] = [];
+  const split = /\s*,\s*and\s+|\s+and\s+|\s*,\s*plus\s+|\s+plus\s+|;\s+/gi;
+  let start = 0;
+  let match = split.exec(text);
+  while (match) {
+    const next = text.slice(match.index + match[0].length);
+    if (clauseBreak(match[0], next)) {
+      const piece = text.slice(start, match.index).trim();
+      if (piece) parts.push(piece);
+      start = match.index + match[0].length;
+    }
+    match = split.exec(text);
+  }
+  const last = text.slice(start).trim();
+  if (last) parts.push(last);
   return parts.length ? parts : [text];
+}
+
+function clauseBreak(separator: string, next: string) {
+  if (/[,;]/.test(separator)) return true;
+  return /^(how many|how much|what|which|who|whom|when|where|why|show|list|are there|is there|tell me|give me|count|open|every|all)\b/i.test(next.trim());
 }
 
 export function clauseKind(clause: string): "progress" | "critical" | "unavailable" | "punch" | "rfi" | "issues" | "finish" | "risk" | "other" {

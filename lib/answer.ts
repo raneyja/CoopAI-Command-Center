@@ -195,25 +195,32 @@ export function keepAskedSources(question: string, plans: Plan[]): Plan[] {
   const records = new Set(["procore-rfi", "procore-punch", "acc-issues", "cxalloy-issues", "issues"]);
   const kept = plans.filter((plan) => !records.has(plan.source) || named.includes(plan.source));
   if (kept.some((plan) => named.includes(plan.source))) return kept;
+  const built = planFromQuestion(question);
+  return built ? [built] : plans;
+}
+
+export function planFromQuestion(question: string): Plan | null {
+  const named = namedSources(question).filter((source) => source === "procore-rfi" || source === "procore-punch" || source === "acc-issues" || source === "cxalloy-issues" || source === "issues");
+  if (named.length !== 1) return null;
   const text = folded(question);
   const ask = /\b(show|list|see the records|which records|what are they)\b/.test(text) ? "list" : "count";
-  const meaning = /\bclosed\b/.test(text) && !/\bopen\b/.test(text) ? "closed" : /\bdraft\b/.test(text) ? "draft" : /\b(open|outstanding|still open)\b/.test(text) ? "open" : "any";
-  return named.map((source) => ({
+  const meaning = askedMeaning(text) || "any";
+  return {
     text: question,
     ask,
     meaning,
-    overdue: false,
+    overdue: /\boverdue\b/.test(text),
     olderThanDays: null,
     limit: null,
     sort: "count",
-    source,
+    source: named[0] ?? "",
     place: "",
     trade: "",
     company: "",
     project: "",
     groupBy: "",
     missing: "",
-  }));
+  };
 }
 
 function namedSources(question: string): Plan["source"][] {
@@ -380,7 +387,8 @@ function keepAskedScope(projects: Project[], question: string, plan: Plan, plans
   }
   const whole = folded(question);
   const span = spans[index] ?? { start: 0, end: whole.length };
-  const piece = plans.length === 1 ? whole : whole.slice(span.start, span.end) || folded(plan.text) || whole;
+  const oneAsk = splitClauses(question).length === 1;
+  const piece = oneAsk || plans.length === 1 ? whole : whole.slice(span.start, span.end) || folded(plan.text) || whole;
   const places = namedPlacesIn(piece, projects);
   if (places.length) {
     next.places = places;
@@ -389,6 +397,10 @@ function keepAskedScope(projects: Project[], question: string, plan: Plan, plans
     next.place = "";
     next.places = [];
   }
+  if (!/\boverdue\b/.test(piece) && !/\boverdue\b/.test(whole)) next.overdue = false;
+  else if (/\boverdue\b/.test(piece) || (oneAsk && /\boverdue\b/.test(whole))) next.overdue = true;
+  const asked = askedMeaning(piece) || (oneAsk ? askedMeaning(whole) : "");
+  if (asked) next.meaning = asked;
   const trade = namedTradeIn(piece, projects);
   if (trade && (next.source === "doxel-progress" || next.source === "p6-schedule" || /\btrade\b/.test(piece))) next.trade = trade;
   else if (trade && next.trade) next.trade = trade;
@@ -463,7 +475,10 @@ function clauseSpans(whole: string) {
   const split = /,\s*and\s+|\s+and\s+|,\s*plus\s+|\s+plus\s+|;\s+/g;
   let match = split.exec(whole);
   while (match) {
-    cuts.push(match.index + match[0].length);
+    const next = whole.slice(match.index + match[0].length);
+    if (/[,;]/.test(match[0]) || /^(how many|how much|what|which|who|whom|when|where|why|show|list|are there|is there|tell me|give me|count|open|every|all)\b/.test(next)) {
+      cuts.push(match.index + match[0].length);
+    }
     match = split.exec(whole);
   }
   if (cuts.length === 1) return [{ start: 0, end: whole.length }];
@@ -571,7 +586,9 @@ function compose(question: string, results: PartResult[]): Answer {
   }
   const visual = pickVisual(answered);
   const primary = answered.find((result) => result.plan.ask === visualAsk(visual)) ?? answered[0];
-  const rows = primary ? listRows(sortFacts(primary.facts, primary.plan)) : [];
+  const counted = answered.filter((result) => result.plan.ask === "count" || result.plan.ask === "list");
+  const merged = counted.length > 1 ? uniqueFacts(counted.flatMap((result) => result.facts)) : primary?.facts ?? [];
+  const rows = primary ? listRows(sortFacts(merged.length ? merged : primary.facts, primary.plan)) : [];
   const shown = visual === "list" ? rows : [];
   const rank = visual === "rank" && primary ? (primary.plan.limit ? primary.rank.slice(0, primary.plan.limit) : primary.rank) : [];
   const titles = rows.map((row) => row.title).filter(Boolean);
@@ -596,6 +613,16 @@ function compose(question: string, results: PartResult[]): Answer {
     followups: [],
   };
   return card;
+}
+
+function uniqueFacts(facts: Fact[]) {
+  const seen = new Set<string>();
+  return facts.filter((fact) => {
+    const key = `${fact.projectId}:${fact.datasetId}:${fact.key}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
 function pickVisual(results: PartResult[]): Answer["visual"] {
