@@ -1,0 +1,136 @@
+import { assignPersonProjects, changePersonRole, invitePerson, removeCustomerPerson, resendPersonInvite } from "@/app/people-actions";
+import { first, Notice } from "@/components/Notice";
+import { Shell } from "@/components/Shell";
+import { customerPeople, customerSeat, listProjectShells } from "@/lib/store";
+import { currentViewer } from "@/lib/viewer";
+
+export default async function PeoplePage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const viewer = await currentViewer();
+  const query = await searchParams;
+  if (!viewer) {
+    return (
+      <Shell viewerName="" projects={[]}>
+        <h1>Sign in to open this page.</h1>
+      </Shell>
+    );
+  }
+  const seat = await customerSeat(viewer.stage, viewer);
+  const listed = await customerPeople(viewer.stage, viewer);
+  const projects = await listProjectShells(viewer.stage, viewer);
+  if (!seat || seat.role !== "admin" || !listed) {
+    return (
+      <Shell viewerName={viewer.name} projects={projects.map((project) => ({ id: project.id, name: project.name }))}>
+        <h1>This page is not here.</h1>
+      </Shell>
+    );
+  }
+
+  return (
+    <Shell
+      viewerName={viewer.name}
+      viewerRole="Admin"
+      projects={projects.map((project) => ({ id: project.id, name: project.name }))}
+      peopleHref="/people"
+    >
+      <Notice n={first(query.n)} name={first(query.name)} />
+      <h1>People</h1>
+      <p className="sub">{listed.name}</p>
+      <section className="card">
+        {listed.people.length === 0 ? <p className="hint">No people yet.</p> : null}
+        {listed.people.map((person) => (
+          <div key={person.email} style={{ marginTop: 16 }}>
+            <strong>{person.name || person.email}</strong>
+            <p className="hint">{person.email}</p>
+            <form action={changePersonRole}>
+              <input type="hidden" name="email" value={person.email} />
+              <label className="entry">
+                <span>Role</span>
+                <select name="role" defaultValue={person.role}>
+                  <option value="admin">Admin</option>
+                  <option value="standard">Standard user</option>
+                </select>
+              </label>
+              <div className="form-actions">
+                <button className="ghost" type="submit">
+                  Save role
+                </button>
+              </div>
+            </form>
+            {person.role === "standard" ? (
+              <form action={assignPersonProjects}>
+                <input type="hidden" name="email" value={person.email} />
+                <fieldset className="entry">
+                  <legend>Projects</legend>
+                  {listed.projects.map((project) => (
+                    <label key={project.id} className="entry check">
+                      <input type="checkbox" name="projectId" value={project.id} defaultChecked={person.projectIds.includes(project.id)} />
+                      <span>{project.name}</span>
+                    </label>
+                  ))}
+                </fieldset>
+                <div className="form-actions">
+                  <button className="ghost" type="submit">
+                    Save projects
+                  </button>
+                </div>
+              </form>
+            ) : null}
+            <form action={removeCustomerPerson}>
+              <input type="hidden" name="email" value={person.email} />
+              <div className="form-actions">
+                <button className="ghost" type="submit">
+                  Remove
+                </button>
+              </div>
+            </form>
+          </div>
+        ))}
+      </section>
+      {listed.invites.length > 0 ? (
+        <section className="card" style={{ marginTop: 16 }}>
+          <h2>Invites</h2>
+          {listed.invites.map((invite) => (
+            <div key={invite.id}>
+              <p>
+                {invite.name} · {invite.email} · {invite.role === "standard" ? "Standard user" : "Admin"}
+              </p>
+              <form action={resendPersonInvite}>
+                <input type="hidden" name="inviteId" value={invite.id} />
+                <button className="ghost" type="submit">
+                  Resend
+                </button>
+              </form>
+            </div>
+          ))}
+        </section>
+      ) : null}
+      <form className="card" action={invitePerson} style={{ marginTop: 16 }}>
+        <h2>Invite a person</h2>
+        <label className="entry">
+          <span>Name</span>
+          <input name="name" required maxLength={80} autoComplete="off" />
+        </label>
+        <label className="entry">
+          <span>Email</span>
+          <input name="email" type="email" required maxLength={120} autoComplete="off" />
+        </label>
+        <label className="entry">
+          <span>Role</span>
+          <select name="role" defaultValue="standard">
+            <option value="admin">Admin</option>
+            <option value="standard">Standard user</option>
+          </select>
+        </label>
+        <div className="form-actions">
+          <button className="primary" type="submit">
+            Save invite
+          </button>
+        </div>
+      </form>
+    </Shell>
+  );
+}

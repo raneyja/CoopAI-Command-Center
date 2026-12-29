@@ -1,9 +1,11 @@
+import Link from "next/link";
 import { changeRole, invitePerson, removePerson, renamePerson } from "@/app/actions";
 import { EditScope, NameEdit } from "@/components/NameEdit";
 import { first, Notice } from "@/components/Notice";
 import { SettingsFrame } from "@/components/SettingsFrame";
 import { findMember, roleLabel } from "@/lib/members";
 import { openProject } from "@/lib/project-page";
+import { customerSeat } from "@/lib/store";
 import { ROLES } from "@/lib/types";
 
 export default async function MembersPage({
@@ -18,6 +20,18 @@ export default async function MembersPage({
   const opened = await openProject(id);
   if (!opened) return null;
   const { project, role, viewer } = opened;
+  const seat = await customerSeat(viewer.stage, viewer);
+  if (seat?.legacy === false) {
+    return (
+      <SettingsFrame projectId={project.id} projectName={project.name} tab="general" title="Project settings">
+        <section className="card">
+          <p>
+            Invite a person and assign projects on <Link href="/people">People</Link>.
+          </p>
+        </section>
+      </SettingsFrame>
+    );
+  }
   const canManage = role === "admin";
   const you = findMember(project.members, viewer);
   const admins = project.members.filter((member) => member.role === "admin").length;

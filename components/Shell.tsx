@@ -14,6 +14,8 @@ export function Shell({
   projects,
   project,
   chats = [],
+  hideSources = false,
+  peopleHref,
   children,
 }: {
   viewerName: string;
@@ -21,6 +23,8 @@ export function Shell({
   projects: ProjectLink[];
   project?: ProjectLink;
   chats?: RailChat[];
+  hideSources?: boolean;
+  peopleHref?: string;
   children: React.ReactNode;
 }) {
   const path = usePathname();
@@ -53,7 +57,7 @@ export function Shell({
   }, []);
 
   const section = sectionName(path);
-  const crumb = project ? crumbFor(project.name, path) : "Projects";
+  const crumb = project ? crumbFor(project.name, path, Boolean(peopleHref)) : "Projects";
 
   return (
     <div className="shell">
@@ -75,6 +79,11 @@ export function Shell({
               Dashboards
             </Link>
           )}
+          {project || !peopleHref ? null : (
+            <Link className={path.startsWith("/people") ? "nav-link active" : "nav-link"} href={peopleHref}>
+              People
+            </Link>
+          )}
           {project ? (
             <>
               <div className="nav-label">Project</div>
@@ -90,12 +99,21 @@ export function Shell({
               <Link className={linkClass(section, "Dashboards")} href={`/projects/${project.id}/dashboards`}>
                 Dashboards
               </Link>
-              <Link className={linkClass(section, "Sources")} href={`/projects/${project.id}/sources`}>
-                Sources
-              </Link>
-              <Link className={linkClass(section, "Settings")} href={`/projects/${project.id}/settings`}>
-                Settings
-              </Link>
+              {hideSources ? null : (
+                <>
+                  <Link className={linkClass(section, "Sources")} href={`/projects/${project.id}/sources`}>
+                    Sources
+                  </Link>
+                  <Link className={linkClass(section, "Settings")} href={`/projects/${project.id}/settings`}>
+                    Settings
+                  </Link>
+                </>
+              )}
+              {peopleHref ? (
+                <Link className={path.startsWith("/people") ? "nav-link active" : "nav-link"} href={peopleHref}>
+                  People
+                </Link>
+              ) : null}
               {viewerName ? <RecentChats chats={chats} base={`/projects/${project.id}/assistant`} /> : null}
             </>
           ) : (
@@ -157,11 +175,11 @@ function sectionName(path: string) {
   return "Assistant";
 }
 
-function crumbFor(projectName: string, path: string) {
+function crumbFor(projectName: string, path: string, customerPeople: boolean) {
   if (path.includes("/settings/locations")) return `${projectName} / Settings / Locations`;
   if (path.includes("/settings/trades")) return `${projectName} / Settings / Trades`;
   if (path.includes("/settings/companies")) return `${projectName} / Settings / Companies`;
-  if (path.includes("/settings/members")) return `${projectName} / Settings / Members`;
+  if (path.includes("/settings/members")) return customerPeople ? `${projectName} / Settings` : `${projectName} / Settings / Members`;
   if (path.includes("/sources/import/columns")) return `${projectName} / Sources / Match columns`;
   if (path.includes("/sources/import/values")) return `${projectName} / Sources / Match values`;
   if (path.includes("/sources/import/review")) return `${projectName} / Sources / Review`;

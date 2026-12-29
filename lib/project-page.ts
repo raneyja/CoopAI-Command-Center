@@ -1,8 +1,8 @@
 import { cache } from "react";
 import { notFound } from "next/navigation";
-import { findMember } from "@/lib/members";
-import { listProjectShells, listProjects, projectFor, projectShell } from "@/lib/store";
-import type { Project, Role } from "@/lib/types";
+import { listProjectShells, listProjects, projectFor, projectShell, roleForProject } from "@/lib/store";
+import type { SeatRole } from "@/lib/roles";
+import type { Project } from "@/lib/types";
 import { currentViewer, type Viewer } from "@/lib/viewer";
 
 export async function requireProject(id: string): Promise<Project | null> {
@@ -11,17 +11,17 @@ export async function requireProject(id: string): Promise<Project | null> {
   return opened.project;
 }
 
-export const openProject = cache(async (id: string): Promise<{ project: Project; role: Role; viewer: Viewer } | null> => {
+export const openProject = cache(async (id: string): Promise<{ project: Project; role: SeatRole; viewer: Viewer } | null> => {
   const viewer = await currentViewer();
   if (!viewer) return null;
   const project = await projectShell(viewer.stage, id, viewer);
   if (!project) notFound();
-  const member = findMember(project.members, viewer);
-  if (!member) notFound();
-  return { project, role: member.role, viewer };
+  const role = await roleForProject(viewer.stage, viewer, id);
+  if (!role) notFound();
+  return { project, role, viewer };
 });
 
-export const openProjectRows = cache(async (id: string): Promise<{ project: Project; role: Role; viewer: Viewer } | null> => {
+export const openProjectRows = cache(async (id: string): Promise<{ project: Project; role: SeatRole; viewer: Viewer } | null> => {
   const opened = await openProject(id);
   if (!opened) return null;
   const full = await projectFor(opened.viewer.stage, id, opened.viewer);

@@ -27,8 +27,9 @@ import {
   portfolioBag,
   projectOnCustomer,
 } from "./customers";
-import { cleanEmail, displayName, emailKey, findMember, inviteMember, isRole, personLines, removeMember, renameMember, requireAdmin, requireImporter, setMemberRole, usableEmail } from "./members";
+import { cleanEmail, displayName, emailKey, findMember, inviteMember, isRole, personLines, removeMember, renameMember, setMemberRole, usableEmail } from "./members";
 import { inviteEmailMatches, inviteExpired, inviteExpiry, newInviteToken } from "./invite";
+import { canCreateOn, customerRole, isCustomerRole, mayAdmin, mayImport, maySave, roleOnProject, usesLegacyRoles } from "./roles";
 import { sendInviteMail } from "./mail";
 import {
   bindOperator,
@@ -81,7 +82,19 @@ export async function listProjectShells(stage: DataStage, person: Person) {
 }
 
 export async function canCreateProject(stage: DataStage, person: Person) {
-  return Boolean(customerFor((await readShell(stage)).customers ?? [], person));
+  const customer = customerFor((await readShell(stage)).customers ?? [], person);
+  return Boolean(customer && canCreateOn(customer, person));
+}
+
+export async function customerSeat(stage: DataStage, person: Person) {
+  const customer = customerFor((await readShell(stage)).customers ?? [], person);
+  if (!customer) return null;
+  return {
+    legacy: usesLegacyRoles(customer),
+    role: customerRole(customer, person),
+    id: customer.id,
+    name: customer.name,
+  };
 }
 
 export async function inviteOnly(stage: DataStage, person: Person) {
@@ -192,6 +205,7 @@ export async function createCustomerAccount(stage: DataStage, person: Person, na
       name: company,
       people: [],
       invites: [],
+      legacyRoles: false,
       subscription: { startDate: "", endDate: "", seats: 0, status: "active" },
     });
     return { ok: true, id };
@@ -326,8 +340,11 @@ export async function confirmInviteRecord(stage: DataStage, person: Person, toke
     placePerson(store.customers ?? [], found.customer, person);
     const placed = found.customer.people.find((item) => emailKey(item.email) === emailKey(person.email) || (person.sub && item.sub === person.sub));
     if (placed) {
-      placed.admin = true;
-      if (found.invite.name && !placed.name) placed.name = found.invite.name;
+      const role = found.invite.role === "standard" ? "standard" : "admin";
+      placed.role = role;
+      placed.admin = role === "admin";
+      placed.projectIds = placed.projectIds ?? [];
+      if (found.invite.name) placed.name = found.invite.name;
     }
     found.customer.invites = (found.customer.invites ?? []).filter((item) => item.id !== found.invite.id);
     return { ok: true };
@@ -341,6 +358,151 @@ export async function setInviteExpiry(stage: DataStage, token: string, expiresAt
     found.invite.expiresAt = expiresAt;
     return { ok: true };
   });
+}
+
+export async function inviteCustomerPersonRecord(
+  stage: DataStage,
+  person: Person,
+  input: { name: string; email: string; role: string },
+  origin = "",
+): Promise<Ok | Fail> {
+  const name = input.name.replace(/\s+/g, " ").trim().slice(0, 80);
+  const email = cleanEmail(input.email);
+  if (!name) return { ok: false, code: "need-person-name" };
+  if (!email) return { ok: false, code: "need-email" };
+  if (!usableEmail(email)) return { ok: false, code: "bad-email" };
+  if (!isCustomerRole(input.role)) return { ok: false, code: "bad-role" };
+  const role = input.role;
+  const token = newInviteToken();
+  const sentAt = new Date().toISOString();
+  const expiresAt = inviteExpiry(new Date(sentAt));
+  const invitedBy = person.name || person.email;
+  const stored = await update(stage, (store) => {
+    const customer = customerFor(store.customers ?? [], person);
+    if (!customer || usesLegacyRoles(customer) || customerRole(customer, person) !== "admin") {
+      return { ok: false, code: "admin-only" };
+    }
+    keepCustomerAccount(customer);
+    const current = customerFor(store.customers ?? [], { sub: "", email, name });
+    if (current && current.id !== customer.id) return { ok: false, code: "dup-person" };
+    if (customer.people.some((item) => emailKey(item.email) === emailKey(email))) return { ok: false, code: "dup-invite" };
+    if ((customer.invites ?? []).some((item) => emailKey(item.email) === emailKey(email))) return { ok: false, code: "dup-invite" };
+    customer.invites = customer.invites ?? [];
+    customer.invites.push({ id: crypto.randomUUID(), name, email, role, token, invitedBy, sentAt, expiresAt });
+    return { ok: true, company: customer.name };
+  });
+  if (!stored.ok) return stored;
+  await sendInviteMail({ to: email, company: stored.company, invitedBy, link: confirmLink(origin, token) });
+  return { ok: true };
+}
+
+export async function resendCustomerPersonInviteRecord(
+  stage: DataStage,
+  person: Person,
+  inviteId: string,
+  origin = "",
+): Promise<Ok | Fail> {
+  const token = newInviteToken();
+  const sentAt = new Date().toISOString();
+  const expiresAt = inviteExpiry(new Date(sentAt));
+  const invitedBy = person.name || person.email;
+  const stored = await update(stage, (store) => {
+    const customer = customerFor(store.customers ?? [], person);
+    if (!customer || usesLegacyRoles(customer) || customerRole(customer, person) !== "admin") {
+      return { ok: false, code: "admin-only" };
+    }
+    const invite = (customer.invites ?? []).find((item) => item.id === inviteId);
+    if (!invite) return { ok: false, code: "missing-invite" };
+    invite.token = token;
+    invite.invitedBy = invitedBy;
+    invite.sentAt = sentAt;
+    invite.expiresAt = expiresAt;
+    return { ok: true, company: customer.name, email: invite.email };
+  });
+  if (!stored.ok) return stored;
+  await sendInviteMail({ to: stored.email, company: stored.company, invitedBy, link: confirmLink(origin, token) });
+  return { ok: true };
+}
+
+export async function customerPeople(stage: DataStage, person: Person) {
+  const store = await readShell(stage);
+  const customer = customerFor(store.customers ?? [], person);
+  if (!customer || usesLegacyRoles(customer) || customerRole(customer, person) !== "admin") return null;
+  const projects = store.projects
+    .filter((project) => project.customerId === customer.id)
+    .map((project) => ({ id: project.id, name: project.name }))
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+  return {
+    name: customer.name,
+    projects,
+    people: customer.people.map((item) => ({
+      sub: item.sub,
+      email: item.email,
+      name: item.name,
+      role: item.role === "standard" ? "standard" : "admin",
+      projectIds: item.projectIds ?? [],
+    })),
+    invites: (customer.invites ?? []).map((invite) => ({
+      id: invite.id,
+      name: invite.name,
+      email: invite.email,
+      role: invite.role,
+    })),
+  };
+}
+
+export async function setCustomerRoleRecord(stage: DataStage, person: Person, email: string, role: string): Promise<Ok | Fail> {
+  if (!isCustomerRole(role)) return { ok: false, code: "bad-role" };
+  return update(stage, (store) => {
+    const customer = customerFor(store.customers ?? [], person);
+    if (!customer || usesLegacyRoles(customer) || customerRole(customer, person) !== "admin") {
+      return { ok: false, code: "admin-only" };
+    }
+    const seat = customer.people.find((item) => emailKey(item.email) === emailKey(email));
+    if (!seat) return { ok: false, code: "missing-person" };
+    seat.role = role;
+    seat.admin = role === "admin";
+    if (role === "admin") seat.projectIds = [];
+    return { ok: true };
+  });
+}
+
+export async function assignProjectsRecord(stage: DataStage, person: Person, email: string, projectIds: string[]): Promise<Ok | Fail> {
+  return update(stage, (store) => {
+    const customer = customerFor(store.customers ?? [], person);
+    if (!customer || usesLegacyRoles(customer) || customerRole(customer, person) !== "admin") {
+      return { ok: false, code: "admin-only" };
+    }
+    const seat = customer.people.find((item) => emailKey(item.email) === emailKey(email));
+    if (!seat || seat.role !== "standard") return { ok: false, code: "missing-person" };
+    const allowed = new Set(store.projects.filter((project) => project.customerId === customer.id).map((project) => project.id));
+    seat.projectIds = [...new Set(projectIds.filter((id) => allowed.has(id)))];
+    return { ok: true };
+  });
+}
+
+export async function removeCustomerPersonRecord(stage: DataStage, person: Person, email: string): Promise<Ok | Fail> {
+  return update(stage, (store) => {
+    const customer = customerFor(store.customers ?? [], person);
+    if (!customer || usesLegacyRoles(customer) || customerRole(customer, person) !== "admin") {
+      return { ok: false, code: "admin-only" };
+    }
+    const seat = customer.people.find((item) => emailKey(item.email) === emailKey(email));
+    if (!seat) return { ok: false, code: "missing-person" };
+    customer.people = customer.people.filter((item) => item !== seat);
+    for (const project of store.projects) {
+      if (project.customerId !== customer.id) continue;
+      project.members = project.members.filter((member) => emailKey(member.email) !== emailKey(email) && (!seat.sub || member.sub !== seat.sub));
+    }
+    return { ok: true };
+  });
+}
+
+export async function roleForProject(stage: DataStage, person: Person, projectId: string) {
+  const store = await readShell(stage);
+  const project = store.projects.find((item) => item.id === projectId);
+  if (!project) return null;
+  return seatRole(store, project, person);
 }
 
 export async function inviteTokenFor(stage: DataStage, customerId: string, email: string) {
@@ -536,7 +698,7 @@ export async function createProjectRecord(
   try {
     return await update(stage, (store) => {
       const customer = customerFor(store.customers ?? [], input.person);
-      if (!customer) return { ok: false, code: "not-created" };
+      if (!customer || !canCreateOn(customer, input.person)) return { ok: false, code: "not-created" };
       let trades: string[] = [];
       let companies: string[] = [];
       if (input.copyFromId) {
@@ -591,7 +753,7 @@ export async function updateProjectRecord(
   return update(stage, (store) => {
     const project = heldProject(store, id, person);
     if (!project) return { ok: false, code: "missing-project" };
-    const gate = requireAdmin(project, person);
+    const gate = mayAdmin(seatRole(store, project, person));
     if (!gate.ok) return gate;
     project.name = cleanName(input.name);
     project.owner = cleanName(input.owner).slice(0, 80);
@@ -605,7 +767,7 @@ export async function deleteProjectRecord(stage: DataStage, person: Person, id: 
   return update(stage, (store) => {
     const project = heldProject(store, id, person);
     if (!project) return { ok: false, code: "missing-project" };
-    const gate = requireAdmin(project, person);
+    const gate = mayAdmin(seatRole(store, project, person));
     if (!gate.ok) return gate;
     const before = store.projects.length;
     store.projects = store.projects.filter((item) => item.id !== id);
@@ -625,7 +787,7 @@ export async function addPlaceRecord(
   return update(stage, (store) => {
     const project = heldProject(store, projectId, person);
     if (!project) return { ok: false, code: "missing-project" };
-    const gate = requireAdmin(project, person);
+    const gate = mayAdmin(seatRole(store, project, person));
     if (!gate.ok) return gate;
     let added = 0;
     let skipped = 0;
@@ -686,7 +848,7 @@ export async function renamePlaceRecord(
   return update(stage, (store) => {
     const project = heldProject(store, projectId, person);
     if (!project) return { ok: false, code: "missing-project" };
-    const gate = requireAdmin(project, person);
+    const gate = mayAdmin(seatRole(store, project, person));
     if (!gate.ok) return gate;
     return renamePlace(project, placeId, name);
   });
@@ -696,7 +858,7 @@ export async function removePlaceRecord(stage: DataStage, person: Person, projec
   return update(stage, (store) => {
     const project = heldProject(store, projectId, person);
     if (!project) return { ok: false, code: "missing-project" };
-    const gate = requireAdmin(project, person);
+    const gate = mayAdmin(seatRole(store, project, person));
     if (!gate.ok) return gate;
     return removePlace(project, placeId);
   });
@@ -736,6 +898,8 @@ export async function inviteMemberRecord(
   return update(stage, (store) => {
     const project = heldProject(store, projectId, person);
     if (!project) return { ok: false, code: "missing-project" };
+    const closed = refuseProjectPeople(store, person);
+    if (closed) return closed;
     const invited = inviteMember(project, { ...input, id: crypto.randomUUID(), actor: person });
     if (!invited.ok) return invited;
     return placeInvite(store, project, input.email, input.name);
@@ -751,8 +915,10 @@ export async function invitePeopleRecord(
   return update(stage, (store) => {
     const project = heldProject(store, projectId, person);
     if (!project) return { ok: false, code: "missing-project" };
-    const gate = requireAdmin(project, person);
+    const gate = mayAdmin(seatRole(store, project, person));
     if (!gate.ok) return gate;
+    const closed = refuseProjectPeople(store, person);
+    if (closed) return closed;
     if (!isRole(input.role)) return { ok: false, code: "bad-role" };
     const lines = personLines(input.people);
     if (lines.length === 0) return { ok: false, code: "need-person-name" };
@@ -811,6 +977,8 @@ export async function renameMemberRecord(
   return update(stage, (store) => {
     const project = heldProject(store, projectId, person);
     if (!project) return { ok: false, code: "missing-project" };
+    const closed = refuseProjectPeople(store, person);
+    if (closed) return closed;
     return renameMember(project, { ...input, actor: person });
   });
 }
@@ -824,6 +992,8 @@ export async function setMemberRoleRecord(
   return update(stage, (store) => {
     const project = heldProject(store, projectId, person);
     if (!project) return { ok: false, code: "missing-project" };
+    const closed = refuseProjectPeople(store, person);
+    if (closed) return closed;
     return setMemberRole(project, { ...input, actor: person });
   });
 }
@@ -832,6 +1002,8 @@ export async function removeMemberRecord(stage: DataStage, person: Person, proje
   return update(stage, (store) => {
     const project = heldProject(store, projectId, person);
     if (!project) return { ok: false, code: "missing-project" };
+    const closed = refuseProjectPeople(store, person);
+    if (closed) return closed;
     return removeMember(project, { memberId, actor: person });
   });
 }
@@ -853,7 +1025,7 @@ export async function beginImport(
       const project = heldProject(store, projectId, person);
       const dataset = project?.datasets.find((item) => item.name.toLowerCase() === named.name.toLowerCase());
       if (!project || !dataset) return { ok: false, code: "missing-project" };
-      const gate = requireImporter(project, person);
+      const gate = mayImport(seatRole(store, project, person));
       if (!gate.ok) return gate;
       dataset.rejections.push({
         id: crypto.randomUUID(),
@@ -872,7 +1044,7 @@ export async function beginImport(
   return update(stage, (store) => {
     const project = heldProject(store, projectId, person);
     if (!project) return { ok: false, code: "missing-project" };
-    const gate = requireImporter(project, person);
+    const gate = mayImport(seatRole(store, project, person));
     if (!gate.ok) return gate;
     project.draft = {
       ...draft,
@@ -897,7 +1069,7 @@ export async function saveImportSetup(
   return update(stage, (store) => {
     const project = heldProject(store, projectId, person);
     if (!project?.draft) return { ok: false, code: "missing-import" };
-    const gate = requireImporter(project, person);
+    const gate = mayImport(seatRole(store, project, person));
     if (!gate.ok) return gate;
     project.draft.exportDate = input.exportDate;
     project.draft.dateOrder = dateOrder;
@@ -918,7 +1090,7 @@ export async function saveColumns(
   return update(stage, (store) => {
     const project = heldProject(store, projectId, person);
     if (!project?.draft) return { ok: false, code: "missing-import" };
-    const allowed = requireImporter(project, person);
+    const allowed = mayImport(seatRole(store, project, person));
     if (!allowed.ok) return allowed;
     if (columns.length !== project.draft.headers.length) return { ok: false, code: "need-choice" };
     const changed = columns.some((column, index) => column.use !== project.draft?.columns[index]?.use);
@@ -946,7 +1118,7 @@ export async function saveValues(
   return update(stage, (store) => {
     const project = heldProject(store, projectId, person);
     if (!project?.draft) return { ok: false, code: "missing-import" };
-    const gate = requireImporter(project, person);
+    const gate = mayImport(seatRole(store, project, person));
     if (!gate.ok) return gate;
     const saved = project.datasets.find((item) => item.name.toLowerCase() === project.draft?.datasetName.toLowerCase()) ?? null;
     const places = valueRows(project.draft, project, saved, "places");
@@ -971,7 +1143,7 @@ export async function addMissingDoxelPlaces(stage: DataStage, person: Person, pr
   return update(stage, (store) => {
     const project = heldProject(store, projectId, person);
     if (!project?.draft) return { ok: false, code: "missing-import" };
-    const gate = requireImporter(project, person);
+    const gate = mayImport(seatRole(store, project, person));
     if (!gate.ok) return gate;
     if (project.draft.preset !== "doxel-progress") return { ok: false, code: "missing-import" };
     const missing = missingDoxelPlaces(project.draft, project);
@@ -999,7 +1171,7 @@ export async function addMissingValues(
   return update(stage, (store) => {
     const project = heldProject(store, projectId, person);
     if (!project?.draft) return { ok: false, code: "missing-import" };
-    const gate = requireAdmin(project, person);
+    const gate = mayAdmin(seatRole(store, project, person));
     if (!gate.ok) return gate;
     const result = applyMissingValues(project, confirmed);
     matchAddedValues(project);
@@ -1026,7 +1198,7 @@ export async function addMissingQualityPlaces(
   return update(stage, (store) => {
     const project = heldProject(store, projectId, person);
     if (!project) return { ok: false, code: "missing-project" };
-    const gate = requireAdmin(project, person);
+    const gate = mayAdmin(seatRole(store, project, person));
     if (!gate.ok) return gate;
     const dataset = project.datasets.find((item) => item.id === datasetId);
     const current = dataset?.versions.find((version) => version.current);
@@ -1064,7 +1236,7 @@ export async function addMissingSchedulePlaces(stage: DataStage, person: Person,
   return update(stage, (store) => {
     const project = heldProject(store, projectId, person);
     if (!project?.draft) return { ok: false, code: "missing-import" };
-    const gate = requireImporter(project, person);
+    const gate = mayImport(seatRole(store, project, person));
     if (!gate.ok) return gate;
     if (project.draft.preset !== "p6-schedule") return { ok: false, code: "missing-import" };
     const missing = missingSchedulePlaces(project.draft, project);
@@ -1104,7 +1276,7 @@ export async function saveMatchRecord(
   return update(stage, (store) => {
     const project = heldProject(store, projectId, person);
     if (!project?.draft) return { ok: false, code: "missing-import" };
-    const gate = requireImporter(project, person);
+    const gate = mayImport(seatRole(store, project, person));
     if (!gate.ok) return gate;
     const saved = project.datasets.find((item) => item.name.toLowerCase() === project.draft?.datasetName.toLowerCase()) ?? null;
     const rows = valueRows(project.draft, project, saved, kind);
@@ -1133,7 +1305,7 @@ export async function acceptImport(
   return update(stage, (store) => {
     const project = heldProject(store, projectId, person);
     if (!project?.draft) return { ok: false, code: "missing-import" };
-    const gate = requireImporter(project, person);
+    const gate = mayImport(seatRole(store, project, person));
     if (!gate.ok) return gate;
     const columns = columnGate(project.draft.columns, project.draft.preset || "");
     if (!columns.ok) return columns;
@@ -1211,7 +1383,7 @@ export async function addProjectName(
   return update(stage, (store) => {
     const project = heldProject(store, projectId, person);
     if (!project) return { ok: false, code: "missing-project" };
-    const gate = requireAdmin(project, person);
+    const gate = mayAdmin(seatRole(store, project, person));
     if (!gate.ok) return gate;
     const names = project[list];
     let added = 0;
@@ -1264,7 +1436,7 @@ export async function renameProjectName(
   return update(stage, (store) => {
     const project = heldProject(store, projectId, person);
     if (!project) return { ok: false, code: "missing-project" };
-    const gate = requireAdmin(project, person);
+    const gate = mayAdmin(seatRole(store, project, person));
     if (!gate.ok) return gate;
     const names = project[list];
     const index = names.findIndex((item) => item === from);
@@ -1304,7 +1476,7 @@ export async function matchCurrentPlaces(
   return update(stage, (store) => {
     const project = heldProject(store, projectId, person);
     if (!project) return { ok: false, code: "missing-project" };
-    const gate = requireImporter(project, person);
+    const gate = mayImport(seatRole(store, project, person));
     if (!gate.ok) return gate;
     const dataset = project.datasets.find((item) => item.id === datasetId);
     const current = dataset?.versions.find((version) => version.current);
@@ -1327,7 +1499,9 @@ export async function portfolioDashboards(stage: DataStage, person: Person) {
   const store = await readShell(stage);
   const customer = customerFor(store.customers ?? [], person);
   if (!customer) return [];
-  return structuredClone(customerDashboards(store, customer.id));
+  const boards = customerDashboards(store, customer.id);
+  if (usesLegacyRoles(customer) || customerRole(customer, person) === "admin") return structuredClone(boards);
+  return structuredClone(boards.filter((board) => board.ownerSub && board.ownerSub === person.sub));
 }
 
 export async function createDashboard(stage: DataStage, person: Person, projectId: string, name: string): Promise<Created | Fail> {
@@ -1440,18 +1614,12 @@ function builder(store: StoreFile, person: Person, projectId: string): Ok | Fail
   if (!projectId) {
     const customer = customerFor(store.customers ?? [], person);
     if (!customer) return { ok: false, code: "missing-project" };
-    const allowed = store.projects.some((project) => {
-      if (!projectOnCustomer(project, customer.id)) return false;
-      const member = findMember(project.members, person);
-      return member && member.role !== "viewer";
-    });
+    const allowed = store.projects.some((project) => maySave(roleOnProject(customer, project, person)));
     return allowed ? { ok: true } : { ok: false, code: "dashboard-role" };
   }
   const project = heldProject(store, projectId, person);
   if (!project) return { ok: false, code: "missing-project" };
-  const member = findMember(project.members, person);
-  if (!member) return { ok: false, code: "missing-project" };
-  if (member.role === "viewer") return { ok: false, code: "dashboard-role" };
+  if (!maySave(seatRole(store, project, person))) return { ok: false, code: "dashboard-role" };
   return { ok: true };
 }
 
@@ -1459,7 +1627,7 @@ export async function removeDataset(stage: DataStage, person: Person, projectId:
   return update(stage, (store) => {
     const project = heldProject(store, projectId, person);
     if (!project) return { ok: false, code: "missing-project" };
-    const gate = requireImporter(project, person);
+    const gate = mayImport(seatRole(store, project, person));
     if (!gate.ok) return gate;
     const before = project.datasets.length;
     project.datasets = project.datasets.filter((dataset) => dataset.id !== datasetId);
@@ -1477,7 +1645,7 @@ export async function rememberImportStep(
   return update(stage, (store) => {
     const project = heldProject(store, projectId, person);
     if (!project?.draft) return { ok: false, code: "missing-import" };
-    const gate = requireImporter(project, person);
+    const gate = mayImport(seatRole(store, project, person));
     if (!gate.ok) return gate;
     project.draft.leftAt = step;
     return { ok: true };
@@ -1488,7 +1656,7 @@ export async function cancelImport(stage: DataStage, person: Person, projectId: 
   return update(stage, (store) => {
     const project = heldProject(store, projectId, person);
     if (!project) return { ok: false, code: "missing-project" };
-    const gate = requireImporter(project, person);
+    const gate = mayImport(seatRole(store, project, person));
     if (!gate.ok) return gate;
     project.draft = null;
     return { ok: true };
@@ -1757,11 +1925,23 @@ function cleanDate(value: string) {
   return text;
 }
 
+function refuseProjectPeople(store: StoreFile, person: Person): Fail | null {
+  const customer = customerFor(store.customers ?? [], person);
+  if (!customer || usesLegacyRoles(customer)) return null;
+  return { ok: false, code: "bad-role" };
+}
+
+function seatRole(store: StoreFile, project: Project, person: Person) {
+  const customer = customerFor(store.customers ?? [], person);
+  if (!customer) return null;
+  return roleOnProject(customer, project, person);
+}
+
 function visibleProjects(store: StoreFile, person: Person) {
   const customer = customerFor(store.customers ?? [], person);
   if (!customer) return [];
   return store.projects
-    .filter((project) => projectOnCustomer(project, customer.id) && findMember(project.members, person))
+    .filter((project) => Boolean(roleOnProject(customer, project, person)))
     .map((project) => structuredClone(project))
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
 }
@@ -1770,7 +1950,7 @@ function heldProject(store: StoreFile, id: string, person: Person) {
   const customer = customerFor(store.customers ?? [], person);
   if (!customer) return null;
   const project = store.projects.find((item) => item.id === id);
-  if (!project || !projectOnCustomer(project, customer.id) || !findMember(project.members, person)) return null;
+  if (!project || !roleOnProject(customer, project, person)) return null;
   return project;
 }
 

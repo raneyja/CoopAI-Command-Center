@@ -6,7 +6,7 @@ import { Shell } from "@/components/Shell";
 import { openingGreeting } from "@/lib/greeting";
 import { longDate } from "@/lib/import";
 import { findMember } from "@/lib/members";
-import { canCreateProject, ensureFounder, inviteOnly, listChats, portfolioDashboards, readChat } from "@/lib/store";
+import { canCreateProject, customerSeat, ensureFounder, inviteOnly, listChats, portfolioDashboards, readChat } from "@/lib/store";
 import { visibleProjects, visibleProjectsWithRows } from "@/lib/project-page";
 import { STRUCTURES } from "@/lib/setup";
 import type { Project } from "@/lib/types";
@@ -29,6 +29,14 @@ export default async function ProjectsPage({
       </Shell>
     );
   }
+  const seat = viewer ? await customerSeat(viewer.stage, viewer) : null;
+  if (viewer && seat?.role === "standard" && projects.length === 0) {
+    return (
+      <Shell viewerName={viewer.name} viewerRole="Standard user" projects={[]}>
+        <h1>Ask your admin.</h1>
+      </Shell>
+    );
+  }
   const savedChat = viewer && chatId ? await readChat(viewer.stage, viewer, chatId) : null;
   const saved = savedChat && savedChat.projectId === "" ? savedChat.turns : [];
   const turns = saved.length > 0 ? saved : viewer && question ? [{ question, answer: await answerFor(projects, question) }] : [];
@@ -38,6 +46,7 @@ export default async function ProjectsPage({
   const attachProjects = viewer
     ? projects.flatMap((project) => {
         const member = findMember(project.members, viewer);
+        if (seat?.role === "standard") return [{ id: project.id, name: project.name }];
         return member && member.role !== "viewer" ? [{ id: project.id, name: project.name }] : [];
       })
     : [];
@@ -47,8 +56,10 @@ export default async function ProjectsPage({
   return (
     <Shell
       viewerName={viewer?.name ?? ""}
+      viewerRole={seat?.role === "standard" ? "Standard user" : seat?.role === "admin" ? "Admin" : undefined}
       projects={projects.map((project) => ({ id: project.id, name: project.name }))}
       chats={chats}
+      peopleHref={seat?.role === "admin" ? "/people" : undefined}
     >
       {viewer ? (
         <PortfolioStage

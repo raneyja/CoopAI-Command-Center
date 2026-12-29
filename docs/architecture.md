@@ -36,7 +36,7 @@ Jonathan is the first operator. He and any operator he adds can open the operato
 
 An operator invite is sent from welcome@coopai.space. The email names the company, who invited them, and a confirm link. The link lasts 7 days. Resend sends a new link and the old link stops working. The invited person confirms with the signed-in account, and that account's email must match the invite. A signed-in person who is not on a customer and has no confirmed invite sees that CoopAI is invite only. People already on the CoopAI test customer still open the demo.
 
-The first members screen is project role only: admin, member, viewer. Limiting which datasets a person can see waits until a second tool is connected. Portfolio is not a separate role.
+On a new customer the roles are Admin and Standard user. Admin is for the whole customer. A standard user sees only the projects an admin assigns, and cannot open Sources or Settings. Project Settings on a new customer does not offer Member or Viewer. People are invited and assigned on the People screen. The CoopAI test customer keeps Admin, Member, and Viewer. Limiting which datasets a person can see waits until a second tool is connected. Portfolio is not a separate role.
 
 ## Location tree
 

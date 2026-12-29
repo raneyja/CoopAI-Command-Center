@@ -119,7 +119,7 @@ export function noticeText(input: {
     case "bad-email":
       return "Enter a work email.";
     case "bad-role":
-      return "Choose admin, member, or viewer.";
+      return "Choose a role.";
     case "dup-person":
       return "That person is already on this project.";
     case "dup-member-name":

@@ -15,7 +15,7 @@ export default async function DashboardsPage({
   const opened = await openProject(id);
   if (!opened) return null;
   const { project, role } = opened;
-  const canSave = role === "admin" || role === "member";
+  const canSave = role === "admin" || role === "member" || role === "standard";
   return (
     <>
       <h1>Dashboards</h1>
