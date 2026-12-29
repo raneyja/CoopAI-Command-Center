@@ -6,7 +6,7 @@ import { Shell } from "@/components/Shell";
 import { openingGreeting } from "@/lib/greeting";
 import { longDate } from "@/lib/import";
 import { findMember } from "@/lib/members";
-import { canCreateProject, listChats, portfolioDashboards, readChat } from "@/lib/store";
+import { canCreateProject, ensureFounder, listChats, portfolioDashboards, readChat } from "@/lib/store";
 import { visibleProjects, visibleProjectsWithRows } from "@/lib/project-page";
 import { STRUCTURES } from "@/lib/setup";
 import type { Project } from "@/lib/types";
@@ -21,6 +21,7 @@ export default async function ProjectsPage({
   const chatId = first(query.chat) ?? "";
   const loaded = question ? await visibleProjectsWithRows() : await visibleProjects();
   const { viewer, projects } = loaded;
+  if (viewer) await ensureFounder(viewer.stage, viewer);
   const savedChat = viewer && chatId ? await readChat(viewer.stage, viewer, chatId) : null;
   const saved = savedChat && savedChat.projectId === "" ? savedChat.turns : [];
   const turns = saved.length > 0 ? saved : viewer && question ? [{ question, answer: await answerFor(projects, question) }] : [];

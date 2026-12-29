@@ -1,4 +1,5 @@
 import { emailKey } from "./members";
+import { keepCustomerAccount } from "./operators";
 import type { Customer, CustomerPerson, Dashboard, Person, Project } from "./types";
 
 export const TEST_CUSTOMER_ID = "coopai-test";
@@ -100,6 +101,9 @@ export function keepCustomers(store: CustomerStore) {
     for (const member of project.members) {
       if (placePerson(customers, customer, member)) changed = true;
     }
+  }
+  for (const customer of customers) {
+    if (keepCustomerAccount(customer)) changed = true;
   }
   return changed;
 }

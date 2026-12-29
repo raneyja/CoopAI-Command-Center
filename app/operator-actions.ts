@@ -1,0 +1,79 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { failQuery } from "@/lib/notices";
+import {
+  addOperatorRecord,
+  createCustomerAccount,
+  inviteCustomerAdminRecord,
+  removeOperatorRecord,
+  saveSubscriptionRecord,
+} from "@/lib/store";
+import type { Fail, Person } from "@/lib/types";
+import { currentViewer, type Viewer } from "@/lib/viewer";
+
+export async function createCustomer(formData: FormData) {
+  const viewer = await requireViewer("/operator");
+  const result = await createCustomerAccount(viewer.stage, asPerson(viewer), String(formData.get("name") ?? ""));
+  revalidatePath("/operator");
+  if (!result.ok) redirect(`/operator?${failQuery(result)}`);
+  redirect(`/operator/customers/${result.id}`);
+}
+
+export async function saveSubscription(formData: FormData) {
+  const id = String(formData.get("customerId") ?? "");
+  const back = `/operator/customers/${id}`;
+  const viewer = await requireViewer(back);
+  const result = await saveSubscriptionRecord(viewer.stage, asPerson(viewer), id, {
+    startDate: String(formData.get("startDate") ?? ""),
+    endDate: String(formData.get("endDate") ?? ""),
+    seats: String(formData.get("seats") ?? ""),
+    status: String(formData.get("status") ?? ""),
+  });
+  revalidatePath(back);
+  if (!result.ok) redirect(`${back}?${failQuery(result)}`);
+  redirect(back);
+}
+
+export async function inviteCustomerAdmin(formData: FormData) {
+  const id = String(formData.get("customerId") ?? "");
+  const back = `/operator/customers/${id}`;
+  const viewer = await requireViewer(back);
+  const result = await inviteCustomerAdminRecord(viewer.stage, asPerson(viewer), id, {
+    name: String(formData.get("name") ?? ""),
+    email: String(formData.get("email") ?? ""),
+  });
+  revalidatePath(back);
+  if (!result.ok) redirect(`${back}?${failQuery(result)}`);
+  redirect(back);
+}
+
+export async function addOperator(formData: FormData) {
+  const viewer = await requireViewer("/operator/operators");
+  const result = await addOperatorRecord(viewer.stage, asPerson(viewer), {
+    name: String(formData.get("name") ?? ""),
+    email: String(formData.get("email") ?? ""),
+  });
+  revalidatePath("/operator/operators");
+  if (!result.ok) redirect(`/operator/operators?${failQuery(result)}`);
+  redirect("/operator/operators");
+}
+
+export async function removeOperator(formData: FormData) {
+  const viewer = await requireViewer("/operator/operators");
+  const result = await removeOperatorRecord(viewer.stage, asPerson(viewer), String(formData.get("email") ?? ""));
+  revalidatePath("/operator/operators");
+  if (!result.ok) redirect(`/operator/operators?${failQuery(result)}`);
+  redirect("/operator/operators");
+}
+
+async function requireViewer(back: string) {
+  const viewer = await currentViewer();
+  if (!viewer) redirect(`${back}?${failQuery({ ok: false, code: "sign-in" } satisfies Fail)}`);
+  return viewer;
+}
+
+function asPerson(viewer: Viewer): Person {
+  return { sub: viewer.sub, email: viewer.email, name: viewer.name };
+}

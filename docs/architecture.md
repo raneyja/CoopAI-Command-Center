@@ -32,6 +32,8 @@ Sign-in for this build is the host sign-in. The email and password screen in the
 
 Each project, dashboard, answer, chat, recent question, source file, and evidence row belongs to one customer. A person belongs to one customer. A person on one customer cannot open another customer's project, answer, dashboard, or evidence. Existing projects sit on the CoopAI test customer. A signed-in person who is not on a customer cannot see those projects and cannot create a project.
 
+Jonathan is the first operator. He and any operator he adds can open the operator screens: the customer list, a new customer, the subscription, seats, people, invites, and the operator list. Only Jonathan adds or removes operators. An operator manages the company account. An operator who is not on that customer cannot open that customer's project, answer, dashboard, chat, or evidence. A customer person cannot open the operator screens. A new customer starts empty.
+
 The first members screen is project role only: admin, member, viewer. Limiting which datasets a person can see waits until a second tool is connected. Portfolio is not a separate role.
 
 ## Location tree

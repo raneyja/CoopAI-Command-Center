@@ -35,10 +35,30 @@ export type CustomerPerson = {
   name: string;
 };
 
+export const SUBSCRIPTION_STATUSES = ["active", "suspended", "ended"] as const;
+
+export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUSES)[number];
+
+export type Subscription = {
+  startDate: string;
+  endDate: string;
+  seats: number;
+  status: SubscriptionStatus;
+};
+
+export type CustomerInvite = {
+  id: string;
+  name: string;
+  email: string;
+  role: "admin";
+};
+
 export type Customer = {
   id: string;
   name: string;
   people: CustomerPerson[];
+  subscription?: Subscription;
+  invites?: CustomerInvite[];
 };
 
 export const COLUMN_USES = [
