@@ -1,4 +1,4 @@
-import { answerFromPlans, followUpAnswer, holdsEarlier, isListFollowUp, keepAskedSources, namesNewScope, planFromQuestion, scopeNames, usesLocalAnswer, type Answer, type Plan, type PlanAsk } from "./answer";
+import { answerFromPlans, followUpAnswer, holdsEarlier, isListFollowUp, keepAskedSources, namesNewScope, plansFromQuestion, scopeNames, usesLocalAnswer, type Answer, type Plan, type PlanAsk } from "./answer";
 import { lastRealAnswer, recentChat, resolveFollowUp, type ChatTurn } from "./chat-context";
 import type { Meaning, Project } from "./types";
 import { PRESET_IDS } from "./types";
@@ -9,7 +9,7 @@ A question keeps a place, trade, company, or project when the question names it.
 
 A part that asks how many punch items, RFIs, or issues uses count. A part that asks to see the records uses list. A progress vs plan question uses source doxel-progress, including ranking, comparison, breakdown, behind or ahead, and how many days behind. Trade, area, floor, hall, level, zone, building, category, and project in a progress ranking are the thing to compare, not a missing name. How many days behind is progress. How many punch items is a punch count. Schedule activities are not punch items, RFIs, issues, or a general open-item count, unless the part asks about the schedule. A part with no data source here uses missing. A finish-date question and a critical-path question come from the accepted Primavera P6 schedule. When no schedule is accepted, those parts say the schedule is not in the files. Company ranking, change over time, and who is holding the job up have no data here.
 
-Plan each question from the files accepted at that moment. A file still in import is not used. The question you receive may already be a rewritten follow-up that names the kept trade, place, source, status, and records. Keep those names. The chat keeps a working subject from the last real computed answer: measure, source, status, place, trade, and records, taken from the source line, scopes, card title, listed records, and ranking. A gap sentence, a missing place, show them, and are you sure leave that subject in place. Continue when the question stays on the current subject: a place, a status, a pointer, show them, or are you sure. Continue when the measure stays the same and only the trade changes. Continue when the trade stays the same and the measure changes between progress and finish date. Start fresh when the question names a measure or source the current subject does not carry, including after what about, how about, or how many. A question that names trades, places, floors, areas, or categories keeps that grain. A named status replaces the last status. Keep the last status only when the new question does not name one. Two places named as one path mean both, including places under them. Two sibling places from the last answer still mean either of those places. A place the project does not have is not here. A place name matches that place and the places under it. A finish-date question that names a trade uses that trade. Ordinary words such as should, these, those, that, and closed ones are not a missing place, trade, or file name. Show them lists the last real records, even when the sentence on screen is a gap. After a count, it lists those same records with the earlier count sentence at the top. After a ranking, a list, a chart, or a two-part answer, it keeps that ranking, list, chart, records, sentences, and source line. Are you sure keeps the last answer on screen.`;
+Plan each question from the files accepted at that moment. A file still in import is not used. The question you receive may already be a rewritten follow-up that names the kept trade, place, source, status, and records. Keep those names. Read every new question as its own ask first. A question that stands alone names enough to answer: a source, a trade, a place, a measure, or the project. Plan that question. Do not keep a trade or place from the recent chat. A question that left the last subject keeps the measure and changes the scope. Plan the rewritten question. Do not keep the trade or place the question replaced. A continuing follow-up fills only the missing slots from the last real answer. A question that names trades, places, floors, areas, or categories keeps that grain. A named status replaces the last status. Keep the last status only when the new question does not name one. Two places named as one path mean both, including places under them. Two sibling places from the last answer still mean either of those places. A place the project does not have is not here. A place name matches that place and the places under it. A finish-date question that names a trade uses that trade. Finish dates is the same measure as finish date. A finish-date question for other trades uses each other trade and that trade's latest scheduled finish. Ordinary words such as should, these, those, that, and closed ones are not a missing place, trade, or file name. Show them lists the last real records, even when the sentence on screen is a gap. After a count, it lists those same records with the earlier count sentence at the top. After a ranking, a list, a chart, or a two-part answer, it keeps that ranking, list, chart, records, sentences, and source line. Are you sure keeps the last answer on screen.`;
 
 export const WRITE_PROMPT = `Write the answer from the tool results only. Return JSON with lead, rest, callout, and gaps. lead is the finding first. rest is one or two more sentences that read those same figures, or empty. gaps is one plain sentence for each part that has no data. An empty list in the results is not a gap. callout names one record from the results only when the table does not already show that title, or is empty. Every number must appear in the results. Do not invent a number, a date, a trade, or a next step. Do not use these words: catalog, lookup, partial, register, field, publication, not established.`;
 
@@ -36,14 +36,13 @@ export async function answerFor(projects: Project[], question: string, earlier: 
     const local = answerFromPlans(projects, asked, []);
     if (local.lead || local.gaps.length) return withoutRepeatedTitle({ ...local, question });
   }
-  if (resolved.continued) {
-    const planned = planFromQuestion(asked);
-    if (planned) return withoutRepeatedTitle({ ...answerFromPlans(projects, asked, [planned]), question });
-  }
+  const plannedFromQuestion = plansFromQuestion(asked);
+  if (plannedFromQuestion.length) return withoutRepeatedTitle({ ...answerFromPlans(projects, asked, plannedFromQuestion), question });
   if (!process.env.OPENAI_API_KEY) {
     return { ...quiet(question), lead: "A model needs to be connected." };
   }
-  const planned = await modelPlans(asked, notes(projects), turns);
+  const history = resolved.stance === "stay" ? turns : [];
+  const planned = await modelPlans(asked, notes(projects), history, resolved.stance);
   if (!planned) {
     const local = answerFromPlans(projects, asked, []);
     if (local.lead || local.gaps.length) return withoutRepeatedTitle({ ...local, question });
@@ -93,14 +92,19 @@ export async function plansFor(projects: Project[], question: string, earlier: s
   return modelPlans(question, notes(projects));
 }
 
-async function modelPlans(question: string, context: string, turns: ChatTurn[] = []) {
+async function modelPlans(question: string, context: string, turns: ChatTurn[] = [], stance: "alone" | "stay" | "leave" = "alone") {
   const history = turns.length
     ? `Recent chat:\n${turns.map((turn) => `Q: ${turn.question}\nA: ${[turn.answer.lead, turn.answer.rest].filter(Boolean).join(" ")}`).join("\n")}\n\n`
     : "";
-  const first = await complete(PLAN_PROMPT, `Project notes:\n${context}\n\n${history}Question: ${question}`);
+  const told = stance === "stay"
+    ? ""
+    : stance === "leave"
+      ? "This question left the last subject. Plan only the question below. Do not keep a trade or place from an earlier answer.\n\n"
+      : "This question stands alone. Plan only the question below. Do not keep a trade or place from an earlier answer.\n\n";
+  const first = await complete(PLAN_PROMPT, `Project notes:\n${context}\n\n${history}${told}Question: ${question}`);
   const parsed = parsePlans(first);
   if (parsed) return parsed;
-  const second = await complete(PLAN_PROMPT, `Return JSON only.\n\n${history}Question: ${question}\n\n${context}`);
+  const second = await complete(PLAN_PROMPT, `Return JSON only.\n\n${history}${told}Question: ${question}\n\n${context}`);
   return parsePlans(second);
 }
 

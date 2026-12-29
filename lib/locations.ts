@@ -208,7 +208,12 @@ export function chooseRank(current: string[], index: number, value: string) {
   return next;
 }
 
+export function locationUnconfirmed(raw: string) {
+  return /\b(location confirmation pending|confirmation pending|location not confirmed|location not supplied)\b/i.test(raw);
+}
+
 export function fillPlace(raw: string, nodes: LocationNode[]) {
+  if (locationUnconfirmed(raw)) return { ids: [] as string[], placeId: "" };
   const pieces = locationPieces(raw);
   if (pieces.length === 0 || pieces.some((piece) => !piece)) return { ids: [] as string[], placeId: "" };
   const last = placeKey(pieces[pieces.length - 1] ?? "");

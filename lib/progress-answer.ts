@@ -76,7 +76,7 @@ export function clauseKind(clause: string): "progress" | "critical" | "unavailab
   if (/\b(at risk of being delayed|at risk of delay)\b/.test(text) && /\bactivit/.test(text)) return "risk";
   if (/\bcritical path\b/.test(text)) return "critical";
   if (asksUnavailable(text)) return "unavailable";
-  if (/\bfinish date\b/.test(text) || /\bwhen does the project finish\b/.test(text) || /\bproject finish\b/.test(text) || /\bscheduled finish\b/.test(text)) return "finish";
+  if (/\bfinish dates?\b/.test(text) || /\bwhen does the project finish\b/.test(text) || /\bproject finish\b/.test(text) || /\bscheduled finish\b/.test(text)) return "finish";
   if (asksProgress(clause)) return "progress";
   if (/\bpunch\b/.test(text)) return "punch";
   if (/\brfis?\b/.test(text)) return "rfi";
@@ -547,7 +547,7 @@ function mergeAnswers(question: string, parts: Answer[]): Answer {
   const card = progressCard(question, ranked?.lead || leads[0] || gaps[0] || "", "", "");
   const restBits = parts.flatMap((part) => [part.lead === card.lead ? "" : part.lead, part.rest, ...part.gaps.filter((gap) => gap !== card.lead)].filter(Boolean));
   const finishAnswered = parts.some((part) => /\bfinishes\b/i.test(part.lead) || /finish date/i.test(`${part.lead} ${part.rest}`) || /schedule is not in the files/i.test(`${part.lead} ${part.rest}`));
-  if (/\bfinish date\b/i.test(question) && !finishAnswered && !restBits.some((bit) => /finish date|schedule is not in the files/i.test(bit))) {
+  if (/\bfinish dates?\b/i.test(question) && !finishAnswered && !restBits.some((bit) => /finish dates?|schedule is not in the files/i.test(bit))) {
     restBits.push("The schedule is not in the files.");
   }
   card.rest = restBits.join(" ");
@@ -601,8 +601,9 @@ function finishAnswer(projects: Project[], question: string, keptTrade = ""): An
     const card = progressCard(question, "The schedule is not in the files.", "", "");
     return card;
   }
-  const trade = keptTrade || namedScheduleTrade(question, schedules);
   const asOf = scheduleDate(schedules[0].version);
+  if (asksOtherTradeFinishes(question)) return otherTradeFinishAnswer(question, schedules, keptTrade, asOf);
+  const trade = keptTrade || namedScheduleTrade(question, schedules);
   if (trade) {
     const dates = schedules.flatMap((item) =>
       item.version.records
@@ -618,6 +619,7 @@ function finishAnswer(projects: Project[], question: string, keptTrade = ""): An
     }
     const card = progressCard(question, `${trade} finishes ${longDate(latest)}.`, asOf, "Primavera P6");
     card.sourceLine = asOf ? `Primavera P6 · ${longDate(asOf)}` : "Primavera P6";
+    card.scopes = [trade, "finish"];
     return card;
   }
   const dates = [...new Set(schedules.map((item) => scheduleFinish(item.version)).filter(Boolean))];
@@ -627,12 +629,74 @@ function finishAnswer(projects: Project[], question: string, keptTrade = ""): An
   }
   const card = progressCard(question, `The project finishes ${longDate(dates[0])}.`, asOf, "Primavera P6");
   card.sourceLine = asOf ? `Primavera P6 · ${longDate(asOf)}` : "Primavera P6";
+  card.scopes = ["finish"];
   return card;
+}
+
+function asksOtherTradeFinishes(question: string) {
+  const text = folded(question);
+  return /\bother trades\b/.test(text) || /\btrades other than\b/.test(text) || /\bthe other trades\b/.test(text);
+}
+
+function otherTradeFinishAnswer(
+  question: string,
+  schedules: { project: Project; dataset: Dataset; version: ImportVersion }[],
+  keptTrade: string,
+  asOf: string,
+): Answer {
+  const skip = folded(keptTrade || excludedTrade(question, schedules));
+  const latest = new Map<string, string>();
+  for (const item of schedules) {
+    for (const record of item.version.records) {
+      const trade = (record.trade || record.tradeRaw || "").trim();
+      if (!trade || trade.toLowerCase() === "overall") continue;
+      if (skip && folded(trade) === skip) continue;
+      const finish = record.finish || "";
+      if (!finish) continue;
+      const prior = latest.get(trade) ?? "";
+      if (!prior || finish > prior) latest.set(trade, finish);
+    }
+  }
+  const rows = [...latest.entries()]
+    .sort((a, b) => b[1].localeCompare(a[1]) || a[0].localeCompare(b[0]))
+    .map(([trade, finish]) => ({
+      label: trade,
+      count: 0,
+      total: 0,
+      overdue: 0,
+      asOf: asOf ? longDate(asOf) : "",
+      source: "Primavera P6",
+      color: "#9A9A96",
+      finish: longDate(finish),
+    }));
+  if (rows.length === 0) {
+    const card = progressCard(question, "The other trade finish dates are not in the schedule.", asOf, "Primavera P6");
+    card.sourceLine = asOf ? `Primavera P6 · ${longDate(asOf)}` : "Primavera P6";
+    return card;
+  }
+  const first = rows[0];
+  const lead = rows.length === 1
+    ? `${first.label} finishes ${first.finish}.`
+    : `${rows.length} other trades have a scheduled finish. ${first.label} finishes ${first.finish}.`;
+  const card = progressCard(question, lead, asOf, "Primavera P6");
+  card.sourceLine = asOf ? `Primavera P6 · ${longDate(asOf)}` : "Primavera P6";
+  card.visual = "rank";
+  card.cardTitle = "Finish dates by trade";
+  card.rank = rows;
+  card.scopes = ["finish"];
+  return card;
+}
+
+function excludedTrade(question: string, schedules: { project: Project; version: ImportVersion }[]) {
+  const text = folded(question);
+  const named = text.match(/\b(?:besides|other than|except)\s+([a-z0-9][a-z0-9 /-]*)/);
+  if (!named?.[1]) return "";
+  return namedScheduleTrade(named[1], schedules);
 }
 
 function namedScheduleTrade(question: string, schedules: { project: Project; version: ImportVersion }[]) {
   const text = folded(question);
-  if (/\bproject finish\b/.test(text) || /\bwhen does the project finish\b/.test(text)) return "";
+  if (/\bproject finish\b/.test(text) || /\bwhen does the project finish\b/.test(text) || asksOtherTradeFinishes(question)) return "";
   const names = [...new Set(schedules.flatMap((item) => [
     ...item.project.trades,
     ...item.version.records.flatMap((record) => [record.trade || "", record.tradeRaw || ""]),

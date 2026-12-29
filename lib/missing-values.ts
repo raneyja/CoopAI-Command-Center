@@ -1,5 +1,5 @@
 import { doxelPairs, matchDoxelPlace } from "./doxel-places";
-import { fillPlace, locationPieces, matchCompany } from "./locations";
+import { fillPlace, locationPieces, locationUnconfirmed, matchCompany } from "./locations";
 import type { ImportDraft, LocationNode, Project, Rank } from "./types";
 
 export type MissingTrade = { kind: "trade"; name: string };
@@ -305,6 +305,7 @@ function resolvePlace(draft: ImportDraft, raw: string, project: Project) {
     const pair = doxelPairs(draft).find((item) => item.raw === raw);
     return pair ? matchDoxelPlace(pair.floor, pair.room, project.locations) : "";
   }
+  if (locationUnconfirmed(raw)) return "";
   return fillPlace(raw, project.locations).placeId;
 }
 

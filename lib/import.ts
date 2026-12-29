@@ -1,5 +1,5 @@
 import { doxelPairs, doxelPlaceKey, matchDoxelPlace } from "./doxel-places";
-import { cleanName, fillPlace, matchCompany } from "./locations";
+import { cleanName, fillPlace, locationUnconfirmed, matchCompany } from "./locations";
 import { presetMeaning, presetUse } from "./presets";
 import type {
   ColumnChoice,
@@ -493,6 +493,7 @@ function resolveOne(
   project: Project,
   options: PlaceOption[],
 ) {
+  if (kind === "places" && locationUnconfirmed(raw)) return "";
   const posted = draft[kind].find((choice) => choice.raw === raw);
   if (draft.valuesConfirmed || posted) return posted?.to ?? "";
   const kept = saved?.[kind].find((choice) => choice.raw === raw)?.to;

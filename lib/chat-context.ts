@@ -7,6 +7,7 @@ export type FollowUp = {
   question: string;
   continued: boolean;
   missingPlace?: string;
+  stance: "alone" | "stay" | "leave";
 };
 
 type Subject = {
@@ -21,7 +22,10 @@ type Subject = {
 };
 
 const POINTERS = /\b(these|those|them|this trade|these locations|those locations|those activities|these activities|the ones|just the ones)\b/;
-const FINISH = /\b(finish date|scheduled finish|when does|when will|finishes)\b/;
+const FINISH = /\b(finish dates?|scheduled finish|when does|when will|finishes)\b/;
+const PROJECT_SCOPE = /\b(entire project|whole project|whole job|the project|project-wide|across the project)\b/;
+const OTHER_TRADES = /\b(other trades|the other trades|trades other than)\b/;
+const CORRECTION = /\b(no,? i meant|i meant|actually)\b/;
 const RISK = /\b(at risk|being delayed|risk of delay|delayed)\b/;
 const CHALLENGE = /\b(are you sure|you sure|is that right|that cannot be|that can't be)\b/;
 const STATUS = /\b(closed|draft|overdue|open ones|closed ones)\b/;
@@ -40,14 +44,16 @@ export function recentChat(turns: ChatTurn[], earlier: string[] = [], last?: Ans
 export function resolveFollowUp(projects: Project[], question: string, turns: ChatTurn[]): FollowUp {
   const asked = question.replace(/\s+/g, " ").trim();
   const recent = turns.filter((turn) => turn.question).slice(-8);
-  if (!asked || recent.length === 0) return { question: asked, continued: false };
-  if (isListFollowUp(asked) || CHALLENGE.test(folded(asked))) return { question: asked, continued: false };
+  if (!asked || recent.length === 0) return { question: asked, continued: false, stance: "alone" };
+  if (isListFollowUp(asked) || CHALLENGE.test(folded(asked))) return { question: asked, continued: false, stance: "stay" };
   const subject = workingSubject(projects, recent);
-  if (!subject) return { question: completeQuestion(asked, projects), continued: false };
-  if (!continues(asked, subject, projects)) return { question: completeQuestion(asked, projects), continued: false };
+  if (!subject) return { question: completeQuestion(asked, projects), continued: false, stance: "alone" };
   const missingPlace = unmatchedPlace(asked, projects);
-  if (missingPlace) return { question: asked, continued: true, missingPlace };
-  return { question: rewrite(asked, subject, projects), continued: true };
+  if (missingPlace) return { question: asked, continued: true, missingPlace, stance: "stay" };
+  const stance = followStance(asked, subject, projects);
+  if (stance === "alone") return { question: completeQuestion(asked, projects), continued: false, stance };
+  if (stance === "leave") return { question: leaveQuestion(asked, subject, projects), continued: false, stance };
+  return { question: rewrite(asked, subject, projects), continued: true, stance: "stay" };
 }
 
 export function workingSubject(projects: Project[], turns: ChatTurn[]): Subject | null {
@@ -82,32 +88,49 @@ function realAnswer(answer: Answer) {
   return false;
 }
 
-function continues(question: string, subject: Subject, projects: Project[]) {
+function followStance(question: string, subject: Subject, projects: Project[]): FollowUp["stance"] {
   const ask = readAsk(question, projects);
-  if (startsFresh(ask, subject)) return false;
+  const text = folded(question);
+  if (leavesSubject(ask, subject, text)) return "leave";
+  if (staysOnSubject(question, ask, subject)) return "stay";
+  return "alone";
+}
+
+function leavesSubject(ask: Ask, subject: Subject, text: string) {
+  if (ask.pointer) return false;
+  if (PROJECT_SCOPE.test(text) || CORRECTION.test(text) && PROJECT_SCOPE.test(text)) return Boolean(subject.measure);
+  if (OTHER_TRADES.test(text) && (subject.measure === "finish" || subject.measure === "progress" || FINISH.test(text))) return true;
+  if (ask.trade && subject.trade && ask.trade !== subject.trade && sameOrKeptMeasure(ask, subject)) return true;
+  if (ask.trade && subject.measure === "finish" && !PROGRESS.test(text) && !ask.source) return true;
+  if (ask.source && subject.source && ask.source !== subject.source && ask.source !== "issues" && subject.measure === "records" && !ask.measure) return true;
+  if (ask.places.length && subject.places.length && ask.places.join("|") !== subject.places.join("|") && subject.measure === "records" && !completeRecordAsk(ask, text)) return true;
+  return false;
+}
+
+function staysOnSubject(question: string, ask: Ask, subject: Subject) {
+  const text = folded(question);
   if (ask.pointer) return true;
-  if (ask.places.length && subject.measure === "records") return true;
+  if (ask.places.length && subject.measure === "records" && !completeRecordAsk(ask, text)) return true;
   if (ask.missingPlace && subject.measure === "records") return true;
-  if ((ask.meaning || ask.overdue) && subject.measure === "records") return true;
-  if (ask.trade && subject.measure && ask.measure === subject.measure && ask.trade !== subject.trade) return true;
+  if ((ask.meaning || ask.overdue) && subject.measure === "records" && !ask.source) return true;
   if (subject.trade && sameTradeMeasure(ask, subject)) return true;
-  if (ask.measure === "progress" && subject.measure === "progress" && (ask.trade === subject.trade || !ask.trade) && /\b(location|where|floor|place)\b/.test(folded(question))) return true;
-  if (RISK.test(folded(question)) && subject.measure === "critical") return true;
-  if (/\bis that when\b/.test(folded(question)) && (subject.trade || subject.measure === "finish")) return true;
+  if (FINISH.test(text) && !ask.trade && !PROJECT_SCOPE.test(text) && (subject.trade || subject.measure === "finish" || subject.measure === "progress")) return true;
+  if (ask.measure === "progress" && subject.measure === "progress" && (ask.trade === subject.trade || !ask.trade) && /\b(location|where|floor|place)\b/.test(text)) return true;
+  if (RISK.test(text) && subject.measure === "critical") return true;
+  if (/\bis that when\b/.test(text) && (subject.trade || subject.measure === "finish")) return true;
+  if (/\bsame for\b/.test(text) && (ask.trade || ask.places.length || subject.measure)) return true;
   if (subject.measure === "records" && dependsOnRecords(ask)) return true;
   return false;
 }
 
-function startsFresh(ask: Ask, subject: Subject) {
-  if (ask.pointer) return false;
-  if (ask.measure && subject.measure && ask.measure !== subject.measure && !sameTradeMeasure(ask, subject)) return true;
-  if (ask.source && subject.source && ask.source !== subject.source && ask.source !== "issues") return true;
-  if (ask.source && subject.measure !== "records") return true;
-  if (ask.grain && subject.measure === "records") return true;
-  if (ask.trade && subject.measure === "records") return true;
-  if (ask.measure === "finish" && !subject.trade && subject.measure !== "finish") return true;
-  if (ask.measure === "critical" && subject.measure !== "critical") return true;
-  return false;
+function sameOrKeptMeasure(ask: Ask, subject: Subject) {
+  if (!ask.measure) return true;
+  if (ask.measure === subject.measure) return true;
+  return sameTradeMeasure(ask, subject) || (subject.measure === "progress" && ask.measure === "finish") || (subject.measure === "finish" && ask.measure === "progress");
+}
+
+function completeRecordAsk(ask: Ask, text: string) {
+  return Boolean(ask.source) && (ask.count || /\b(how many|are there|is there|show|list)\b/.test(text));
 }
 
 function sameTradeMeasure(ask: Ask, subject: Subject) {
@@ -163,11 +186,36 @@ function readAsk(question: string, projects: Project[]): Ask {
 function completeQuestion(question: string, projects: Project[]) {
   const ask = readAsk(question, projects);
   const grain = namedGrain(question);
-  if (ask.grain && !ask.source && grain) return `How many ${grain} are behind?`;
+  if (ask.grain && !ask.source && grain && !FINISH.test(folded(question))) return `How many ${grain} are behind?`;
   if (ask.trade && ask.measure === "progress" && !PROGRESS.test(folded(question)) && !FINISH.test(folded(question))) {
     return `What is ${ask.trade} progress?`;
   }
+  if (PROJECT_SCOPE.test(folded(question)) && FINISH.test(folded(question))) return "What is the project finish date?";
   return question;
+}
+
+function leaveQuestion(question: string, subject: Subject, projects: Project[]) {
+  const text = folded(question);
+  const ask = readAsk(question, projects);
+  const measure = FINISH.test(text) || subject.measure === "finish" ? "finish" : subject.measure;
+  if (OTHER_TRADES.test(text) && measure === "finish") {
+    return subject.trade
+      ? `What are the finish dates for the other trades besides ${subject.trade}?`
+      : "What are the finish dates for the other trades?";
+  }
+  if ((PROJECT_SCOPE.test(text) || CORRECTION.test(text)) && measure === "finish") return "What is the project finish date?";
+  if ((PROJECT_SCOPE.test(text) || CORRECTION.test(text)) && measure === "records") {
+    const source = sourcePhrase(ask.source || subject.source);
+    const status = ask.meaning || subject.meaning;
+    const label = status === "open" ? "open " : status === "closed" ? "closed " : status === "draft" ? "draft " : "";
+    if (source) return `How many ${label}${source} are there?`.replace(/\s+/g, " ").trim();
+  }
+  if ((PROJECT_SCOPE.test(text) || CORRECTION.test(text)) && measure === "progress") return "What is the project progress?";
+  if (ask.trade && measure === "finish" && !PROGRESS.test(text)) return `What is the ${ask.trade} finish date?`;
+  if (ask.trade && (measure === "progress" || measure === "rank" || PROGRESS.test(text))) return `What is ${ask.trade} progress?`;
+  if (ask.places.length && measure === "records") return rewrite(question, { ...subject, places: ask.places, trade: "" }, projects);
+  if (ask.source && ask.source !== subject.source) return completeQuestion(question, projects);
+  return completeQuestion(question, projects);
 }
 
 function namedGrain(question: string) {
