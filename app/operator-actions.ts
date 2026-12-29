@@ -2,12 +2,15 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { headers } from "next/headers";
 import { failQuery } from "@/lib/notices";
+import { appOrigin } from "@/lib/mail";
 import {
   addOperatorRecord,
   createCustomerAccount,
   inviteCustomerAdminRecord,
   removeOperatorRecord,
+  resendCustomerInviteRecord,
   saveSubscriptionRecord,
 } from "@/lib/store";
 import type { Fail, Person } from "@/lib/types";
@@ -40,10 +43,32 @@ export async function inviteCustomerAdmin(formData: FormData) {
   const id = String(formData.get("customerId") ?? "");
   const back = `/operator/customers/${id}`;
   const viewer = await requireViewer(back);
-  const result = await inviteCustomerAdminRecord(viewer.stage, asPerson(viewer), id, {
-    name: String(formData.get("name") ?? ""),
-    email: String(formData.get("email") ?? ""),
-  });
+  const result = await inviteCustomerAdminRecord(
+    viewer.stage,
+    asPerson(viewer),
+    id,
+    {
+      name: String(formData.get("name") ?? ""),
+      email: String(formData.get("email") ?? ""),
+    },
+    await requestOrigin(),
+  );
+  revalidatePath(back);
+  if (!result.ok) redirect(`${back}?${failQuery(result)}`);
+  redirect(back);
+}
+
+export async function resendCustomerInvite(formData: FormData) {
+  const id = String(formData.get("customerId") ?? "");
+  const back = `/operator/customers/${id}`;
+  const viewer = await requireViewer(back);
+  const result = await resendCustomerInviteRecord(
+    viewer.stage,
+    asPerson(viewer),
+    id,
+    String(formData.get("inviteId") ?? ""),
+    await requestOrigin(),
+  );
   revalidatePath(back);
   if (!result.ok) redirect(`${back}?${failQuery(result)}`);
   redirect(back);
@@ -76,4 +101,9 @@ async function requireViewer(back: string) {
 
 function asPerson(viewer: Viewer): Person {
   return { sub: viewer.sub, email: viewer.email, name: viewer.name };
+}
+
+async function requestOrigin() {
+  const header = await headers();
+  return appOrigin(header.get("x-forwarded-host") ?? header.get("host"), header.get("x-forwarded-proto"));
 }

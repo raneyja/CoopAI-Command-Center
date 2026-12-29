@@ -65,6 +65,7 @@ export function invitesOf(customer: Customer): CustomerInvite[] {
 }
 
 export function customerHasAdmin(projects: Project[], customer: Customer) {
+  if (customer.people.some((person) => person.admin)) return true;
   const projectIds = new Set(projects.filter((project) => project.customerId === customer.id).map((project) => project.id));
   for (const project of projects) {
     if (!projectIds.has(project.id)) continue;

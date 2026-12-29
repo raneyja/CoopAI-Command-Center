@@ -3,7 +3,7 @@ import { createBoard } from "@/app/dashboard-actions";
 import { first, Notice } from "@/components/Notice";
 import { Shell } from "@/components/Shell";
 import { findMember } from "@/lib/members";
-import { listChats, portfolioDashboards } from "@/lib/store";
+import { inviteOnly, listChats, portfolioDashboards } from "@/lib/store";
 import { visibleProjects } from "@/lib/project-page";
 
 export default async function PortfolioDashboardsPage({
@@ -17,6 +17,13 @@ export default async function PortfolioDashboardsPage({
     return (
       <Shell viewerName="" projects={[]}>
         <h1>Sign in to open dashboards.</h1>
+      </Shell>
+    );
+  }
+  if (await inviteOnly(viewer.stage, viewer)) {
+    return (
+      <Shell viewerName={viewer.name} projects={[]}>
+        <h1>CoopAI is invite only.</h1>
       </Shell>
     );
   }
