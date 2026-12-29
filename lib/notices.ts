@@ -61,6 +61,12 @@ export function noticeText(input: {
       return "This invite link has ended.";
     case "invite-email":
       return name ? `This invite is for ${name}.` : "This invite is for a different email.";
+    case "invite-sent":
+      return "The invite was sent.";
+    case "invite-resent":
+      return "The invite was sent again.";
+    case "invite-saved":
+      return "The invite was saved and the email did not send.";
     case "founder-only":
       return "Only the first operator can change the operator list.";
     case "dup-operator":

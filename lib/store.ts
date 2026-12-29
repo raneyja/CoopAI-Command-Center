@@ -270,13 +270,14 @@ export async function inviteCustomerAdminRecord(
     return { ok: true, company: customer.name };
   });
   if (!stored.ok) return stored;
-  await sendInviteMail({
-    to: email,
+  const mail = await sendInviteMail({
+    name,
+    email,
     company: stored.company,
     invitedBy,
     link: confirmLink(origin, token),
   });
-  return { ok: true };
+  return { ok: true, sent: mail.sent };
 }
 
 export async function resendCustomerInviteRecord(
@@ -303,16 +304,17 @@ export async function resendCustomerInviteRecord(
     invite.invitedBy = invitedBy;
     invite.sentAt = sentAt;
     invite.expiresAt = expiresAt;
-    return { ok: true, company: customer.name, email: invite.email };
+    return { ok: true, company: customer.name, email: invite.email, name: invite.name };
   });
   if (!stored.ok) return stored;
-  await sendInviteMail({
-    to: stored.email,
+  const mail = await sendInviteMail({
+    name: stored.name,
+    email: stored.email,
     company: stored.company,
     invitedBy,
     link: confirmLink(origin, token),
   });
-  return { ok: true };
+  return { ok: true, sent: mail.sent };
 }
 
 export async function readInviteConfirm(stage: DataStage, token: string) {
@@ -392,8 +394,14 @@ export async function inviteCustomerPersonRecord(
     return { ok: true, company: customer.name };
   });
   if (!stored.ok) return stored;
-  await sendInviteMail({ to: email, company: stored.company, invitedBy, link: confirmLink(origin, token) });
-  return { ok: true };
+  const mail = await sendInviteMail({
+    name,
+    email,
+    company: stored.company,
+    invitedBy,
+    link: confirmLink(origin, token),
+  });
+  return { ok: true, sent: mail.sent };
 }
 
 export async function resendCustomerPersonInviteRecord(
@@ -417,11 +425,17 @@ export async function resendCustomerPersonInviteRecord(
     invite.invitedBy = invitedBy;
     invite.sentAt = sentAt;
     invite.expiresAt = expiresAt;
-    return { ok: true, company: customer.name, email: invite.email };
+    return { ok: true, company: customer.name, email: invite.email, name: invite.name };
   });
   if (!stored.ok) return stored;
-  await sendInviteMail({ to: stored.email, company: stored.company, invitedBy, link: confirmLink(origin, token) });
-  return { ok: true };
+  const mail = await sendInviteMail({
+    name: stored.name,
+    email: stored.email,
+    company: stored.company,
+    invitedBy,
+    link: confirmLink(origin, token),
+  });
+  return { ok: true, sent: mail.sent };
 }
 
 export async function customerPeople(stage: DataStage, person: Person) {

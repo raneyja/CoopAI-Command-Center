@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { failQuery } from "@/lib/notices";
-import { appOrigin } from "@/lib/mail";
+import { appOrigin, inviteNotice } from "@/lib/mail";
 import {
   assignProjectsRecord,
   inviteCustomerPersonRecord,
@@ -28,7 +28,7 @@ export async function invitePerson(formData: FormData) {
   );
   revalidatePath("/people");
   if (!result.ok) redirect(`/people?${failQuery(result)}`);
-  redirect("/people");
+  redirect(`/people?n=${inviteNotice(result.sent === true, false)}`);
 }
 
 export async function resendPersonInvite(formData: FormData) {
@@ -36,7 +36,7 @@ export async function resendPersonInvite(formData: FormData) {
   const result = await resendCustomerPersonInviteRecord(viewer.stage, viewer, String(formData.get("inviteId") ?? ""), await requestOrigin());
   revalidatePath("/people");
   if (!result.ok) redirect(`/people?${failQuery(result)}`);
-  redirect("/people");
+  redirect(`/people?n=${inviteNotice(result.sent === true, true)}`);
 }
 
 export async function changePersonRole(formData: FormData) {

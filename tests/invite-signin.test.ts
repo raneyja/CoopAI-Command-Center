@@ -145,16 +145,76 @@ test("invite mail is sent from welcome@coopai.space when the mail credential is 
     );
     assert.equal(calls.length, 1);
     assert.equal(calls[0]?.url, "https://api.resend.com/emails");
-    const body = JSON.parse(calls[0]?.body ?? "{}") as { from?: string; to?: string[]; text?: string };
+    const body = JSON.parse(calls[0]?.body ?? "{}") as { from?: string; to?: string[]; subject?: string; text?: string; html?: string };
     assert.equal(body.from, "welcome@coopai.space");
     assert.deepEqual(body.to, ["casey@example.com"]);
-    assert.match(body.text ?? "", /Mail Co/);
-    assert.match(body.text ?? "", /Jonathan invited you/);
-    assert.match(body.text ?? "", /https:\/\/coopai.example\/invite\//);
+    assert.equal(body.subject, "Jonathan invited you to Mail Co");
+    assert.match(body.text ?? "", /^Hi Casey,/);
+    assert.match(body.text ?? "", /Jonathan invited you to Mail Co on CoopAI\./);
+    assert.match(body.text ?? "", /Confirm with this email address:\ncasey@example.com/);
+    assert.match(body.text ?? "", /Confirm invite:\nhttps:\/\/coopai.example\/invite\//);
+    assert.match(body.text ?? "", /This link lasts 7 days\./);
+    assert.match(body.text ?? "", /If you were not expecting this invite, you can ignore it\./);
+    assert.match(body.html ?? "", /Confirm invite/);
+    assert.match(body.html ?? "", /https:\/\/coopai.example\/invite\//);
     assert.equal((body.text ?? "").includes("Demo job"), false);
     assert.equal((body.text ?? "").toLowerCase().includes("dashboard"), false);
+    assert.equal((body.html ?? "").toLowerCase().includes("dashboard"), false);
+    assert.equal(noticeText({ n: "invite-sent" }), "The invite was sent.");
+    assert.equal(noticeText({ n: "invite-resent" }), "The invite was sent again.");
+    assert.equal(noticeText({ n: "invite-saved" }), "The invite was saved and the email did not send.");
   } finally {
     globalThis.fetch = original;
+    if (previous) process.env.RESEND_API_KEY = previous;
+    else delete process.env.RESEND_API_KEY;
+  }
+});
+
+test("a customer admin invite and a resend use the same letter, and a missing mail credential does not claim a send", async () => {
+  const store = await import("../lib/store");
+  const mail = await import("../lib/mail");
+  await store.ensureFounder("production", jonathan);
+  const created = await store.createCustomerAccount("production", jonathan, "Letter Co");
+  assert.equal(created.ok, true);
+  if (!created.ok) return;
+  const riley: Person = { sub: "user:riley", email: "riley@example.com", name: "Riley" };
+  assert.equal(
+    (await store.inviteCustomerAdminRecord("production", jonathan, created.id, { name: "Riley Chen", email: riley.email }, "https://coopai.example")).ok,
+    true,
+  );
+  const token = await store.inviteTokenFor("production", created.id, riley.email);
+  assert.equal((await store.confirmInviteRecord("production", riley, token)).ok, true);
+
+  const previous = process.env.RESEND_API_KEY;
+  delete process.env.RESEND_API_KEY;
+  try {
+    mail.clearSentInviteMail();
+    const invited = await store.inviteCustomerPersonRecord(
+      "production",
+      riley,
+      { name: "Sam Reed", email: "sam@example.com", role: "standard" },
+      "https://coopai.example",
+    );
+    assert.equal(invited.ok, true);
+    if (invited.ok) assert.equal(invited.sent, false);
+    const first = mail.sentInviteMail()[0];
+    assert.equal(first?.from, "welcome@coopai.space");
+    assert.equal(first?.subject, "Riley invited you to Letter Co");
+    assert.match(first?.text ?? "", /^Hi Sam,/);
+    assert.match(first?.text ?? "", /Riley invited you to Letter Co on CoopAI\./);
+    assert.match(first?.text ?? "", /Confirm with this email address:\nsam@example.com/);
+    assert.match(first?.html ?? "", />Confirm invite</);
+
+    const listed = await store.customerPeople("production", riley);
+    const inviteId = listed?.invites[0]?.id ?? "";
+    const resent = await store.resendCustomerPersonInviteRecord("production", riley, inviteId, "https://coopai.example");
+    assert.equal(resent.ok, true);
+    if (resent.ok) assert.equal(resent.sent, false);
+    const second = mail.sentInviteMail()[1];
+    assert.equal(second?.subject, "Riley invited you to Letter Co");
+    assert.match(second?.text ?? "", /^Hi Sam,/);
+    assert.notEqual(second?.text, first?.text);
+  } finally {
     if (previous) process.env.RESEND_API_KEY = previous;
     else delete process.env.RESEND_API_KEY;
   }
