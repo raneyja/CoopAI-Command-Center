@@ -12,6 +12,7 @@ import { missingPlaces } from "../lib/missing-values";
 import { missingSchedulePlaces } from "../lib/schedule-places";
 import { readTable } from "../lib/sheet";
 import type { ImportDraft, LocationNode, Person, Project } from "../lib/types";
+import { onCustomer } from "./on-customer";
 
 const dir = mkdtempSync(path.join(tmpdir(), "coopai-p6-places-"));
 process.env.COOPAI_STORE = path.join(dir, "store.json");
@@ -147,6 +148,7 @@ test("a missing room stays under the hall named in the file, including a floor t
 
 test("Add missing places keeps a west hall room unmatched and does not create a second level", async () => {
   const store = await import("../lib/store");
+  await onCustomer(ada);
   const created = await store.createProjectRecord("production", {
     name: "Two hall job",
     structureId: "building-hall-level-zone",
@@ -310,6 +312,7 @@ test("the demo schedule matches existing rooms and leaves missing last places un
 
 test("Add missing places creates the last name under the named level and then matches those rows", async () => {
   const store = await import("../lib/store");
+  await onCustomer(ada);
   const created = await store.createProjectRecord("production", {
     name: "Data Center - Demo Project 1",
     structureId: "building-hall-level-zone",
@@ -358,6 +361,7 @@ test("Add missing places creates the last name under the named level and then ma
 
 test("the next upload of the same schedule name reuses saved location, trade, company, and status matches", async () => {
   const store = await import("../lib/store");
+  await onCustomer(ada);
   const created = await store.createProjectRecord("production", {
     name: "Reuse job",
     structureId: "building-hall-level-zone",

@@ -9,6 +9,7 @@ import { columnsFor, reviewImport, scheduleReview, valueRows } from "../lib/impo
 import { IMPORT_PRESETS } from "../lib/presets";
 import { readTable } from "../lib/sheet";
 import type { ImportDraft, Person, Project } from "../lib/types";
+import { onCustomer } from "./on-customer";
 
 const dir = mkdtempSync(path.join(tmpdir(), "coopai-p6-"));
 process.env.COOPAI_STORE = path.join(dir, "store.json");
@@ -119,6 +120,7 @@ test("review reads the activity count, data date, scheduled finish, and critical
 
 test("accept keeps the schedule, and a later file with the same name is a new version", async () => {
   const store = await import("../lib/store");
+  await onCustomer(ada);
   const created = await store.createProjectRecord("production", { name: "Schedule job", structureId: "hall", copyFromId: "", person: ada });
   assert.equal(created.ok, true);
   if (!created.ok) return;
@@ -149,6 +151,7 @@ test("accept keeps the schedule, and a later file with the same name is a new ve
 
 test("finish date and critical path come from the accepted schedule, and stay a gap when none is loaded", async () => {
   const store = await import("../lib/store");
+  await onCustomer(ada);
   const created = await store.createProjectRecord("production", { name: "Answer job", structureId: "hall", copyFromId: "", person: ada });
   assert.equal(created.ok, true);
   if (!created.ok) return;

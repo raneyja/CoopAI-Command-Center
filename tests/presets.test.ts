@@ -7,6 +7,7 @@ import { columnsFor, reviewImport } from "../lib/import";
 import { noticeText } from "../lib/notices";
 import { PRESETS } from "../lib/presets";
 import type { Dataset, ImportDraft, Person, Project } from "../lib/types";
+import { onCustomer } from "./on-customer";
 
 const banned = ["catalog", "lookup", "partial", "register", "field", "publication", "not established"];
 
@@ -158,6 +159,7 @@ test("ACC issue type and CxAlloy discipline are not a trade, and a person is not
 
 test("a preset file is labeled before it is accepted, and the next file keeps that preset", async () => {
   const store = await import("../lib/store");
+  await onCustomer(ada);
   const created = (await store.createProjectRecord("production", {
     name: "Preset job",
     structureId: "hall",

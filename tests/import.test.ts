@@ -8,6 +8,7 @@ import { columnGate, columnsFor, parseStoredDate, reviewImport, reviewLines } fr
 import { readTable } from "../lib/sheet";
 import { noticeText } from "../lib/notices";
 import type { ImportDraft, Person, Project } from "../lib/types";
+import { onCustomer } from "./on-customer";
 
 const banned = ["catalog", "lookup", "partial", "register", "field", "publication", "not established"];
 
@@ -161,6 +162,7 @@ test("an excel sheet reads shared text and a date, and a viewer cannot accept it
   assert.deepEqual(table.headers, ["Item #", "Status"]);
   assert.deepEqual(table.rows, [["7", "1900-01-01"]]);
   const store = await import("../lib/store");
+  await onCustomer(ada);
   const created = (await store.createProjectRecord("production", {
     name: "Ada job",
     structureId: "hall",

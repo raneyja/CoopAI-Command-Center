@@ -6,6 +6,7 @@ import test from "node:test";
 import { answerFromPlans, type Plan } from "../lib/answer";
 import { columnsFor } from "../lib/import";
 import type { ImportDraft, Person } from "../lib/types";
+import { onCustomer } from "./on-customer";
 
 const dir = mkdtempSync(path.join(tmpdir(), "coopai-dash-"));
 process.env.COOPAI_STORE = path.join(dir, "store.json");
@@ -35,6 +36,7 @@ function punch(rows: string[][], date: string): ImportDraft {
 
 test("a saved chart uses the current file, and a viewer cannot save one", async () => {
   const store = await import("../lib/store");
+  await onCustomer(ada, sam);
   const created = (await store.createProjectRecord("production", { name: "East Job", structureId: "hall", copyFromId: "", person: ada }));
   assert.equal(created.ok, true);
   if (!created.ok) return;
@@ -64,6 +66,7 @@ test("a saved chart uses the current file, and a viewer cannot save one", async 
 
 test("a portfolio chart ranks only the projects this person can open", async () => {
   const store = await import("../lib/store");
+  await onCustomer(ada, sam);
   const adaProjects = (await store.listProjects("production", ada));
   const hidden = (await store.createProjectRecord("production", { name: "Hidden Job", structureId: "hall", copyFromId: "", person: sam }));
   assert.equal(hidden.ok, true);
@@ -82,24 +85,25 @@ test("a portfolio chart ranks only the projects this person can open", async () 
   assert.match(answer.lead, /East Job has the most/);
   assert.equal(answer.lead.includes("Hidden"), false);
   assert.equal(adaProjects.length > 0, true);
-  assert.equal((await store.portfolioDashboards("production")).some((item) => item.name === "Portfolio"), true);
+  assert.equal((await store.portfolioDashboards("production", ada)).some((item) => item.name === "Portfolio"), true);
 });
 
 test("only the person who saved a portfolio dashboard can remove it or its charts", async () => {
   const store = await import("../lib/store");
+  await onCustomer(ada, sam);
   const board = (await store.createDashboard("production", ada, "", "Ada board"));
   assert.equal(board.ok, true);
   if (!board.ok) return;
   assert.equal((await store.saveChart("production", ada, "", board.id, { title: "Open punch", question: "how many punch items are still open?" })).ok, true);
-  const saved = (await store.portfolioDashboards("production")).find((item) => item.id === board.id);
+  const saved = (await store.portfolioDashboards("production", ada)).find((item) => item.id === board.id);
   assert.ok(saved);
   const chartId = saved?.charts[0]?.id ?? "";
   assert.equal((await store.removeChart("production", sam, "", board.id, chartId)).ok, false);
   assert.equal((await store.removeDashboard("production", sam, "", board.id)).ok, false);
-  assert.equal((await store.portfolioDashboards("production")).find((item) => item.id === board.id)?.charts.length, 1);
+  assert.equal((await store.portfolioDashboards("production", ada)).find((item) => item.id === board.id)?.charts.length, 1);
   assert.equal((await store.removeChart("production", ada, "", board.id, chartId)).ok, true);
   assert.equal((await store.removeDashboard("production", ada, "", board.id)).ok, true);
-  assert.equal((await store.portfolioDashboards("production")).some((item) => item.id === board.id), false);
+  assert.equal((await store.portfolioDashboards("production", ada)).some((item) => item.id === board.id), false);
 });
 
 function openPunch(text: string): Plan {

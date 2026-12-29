@@ -6,6 +6,7 @@ import test from "node:test";
 import { missingDoxelPlaces } from "../lib/doxel-places";
 import { columnsFor, reviewImport, valueRows } from "../lib/import";
 import type { ImportDraft, Person, Project } from "../lib/types";
+import { onCustomer } from "./on-customer";
 
 const dir = mkdtempSync(path.join(tmpdir(), "coopai-doxel-places-"));
 process.env.COOPAI_STORE = path.join(dir, "store.json");
@@ -90,6 +91,7 @@ test("a Doxel row matches the room under its floor, and a floor with no room mat
 
 test("Add missing places keeps the floor on the row, including a room name that sits on two floors", async () => {
   const store = await import("../lib/store");
+  await onCustomer(ada);
   const created = await store.createProjectRecord("production", {
     name: "Doxel places",
     structureId: "level-zone",

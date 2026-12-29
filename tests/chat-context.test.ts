@@ -11,6 +11,7 @@ import { splitClauses } from "../lib/progress-answer";
 import { columnsFor } from "../lib/import";
 import { readTable } from "../lib/sheet";
 import type { ImportDraft, LocationNode, Person, Project } from "../lib/types";
+import { onCustomer } from "./on-customer";
 
 const dir = mkdtempSync(path.join(tmpdir(), "coopai-chat-"));
 process.env.COOPAI_STORE = path.join(dir, "store.json");
@@ -91,6 +92,7 @@ function demoTree(): { name: string; rank: LocationNode["rank"]; parent: string 
 
 async function loadDemo(): Promise<Project> {
   const store = await import("../lib/store");
+  await onCustomer(ada);
   const created = await store.createProjectRecord("production", {
     name: "Data Center - Demo Project 1",
     structureId: "building-hall-level-zone",

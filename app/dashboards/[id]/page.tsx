@@ -24,7 +24,7 @@ export default async function PortfolioDashboardPage({
       </Shell>
     );
   }
-  const dashboard = (await portfolioDashboards(viewer.stage)).find((item) => item.id === id);
+  const dashboard = (await portfolioDashboards(viewer.stage, viewer)).find((item) => item.id === id);
   if (!dashboard) notFound();
   const charts = await Promise.all(
     dashboard.charts.map(async (chart) => ({

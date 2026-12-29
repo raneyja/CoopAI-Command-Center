@@ -29,6 +29,18 @@ export type Person = {
   name: string;
 };
 
+export type CustomerPerson = {
+  sub: string;
+  email: string;
+  name: string;
+};
+
+export type Customer = {
+  id: string;
+  name: string;
+  people: CustomerPerson[];
+};
+
 export const COLUMN_USES = [
   "number",
   "title",
@@ -185,11 +197,13 @@ export type Dashboard = {
   name: string;
   owner: string;
   ownerSub?: string;
+  customerId?: string;
   charts: SavedChart[];
 };
 
 export type Project = {
   id: string;
+  customerId?: string;
   name: string;
   owner: string;
   timeZone: string;

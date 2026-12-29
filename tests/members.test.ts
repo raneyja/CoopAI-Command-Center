@@ -5,6 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { inviteMember, removeMember, setMemberRole } from "../lib/members";
 import type { Person, Project } from "../lib/types";
+import { onCustomer } from "./on-customer";
 
 const dir = mkdtempSync(path.join(tmpdir(), "coopai-members-"));
 process.env.COOPAI_STORE = path.join(dir, "store.json");
@@ -47,6 +48,7 @@ test("an admin invites a person, and the last admin stays", () => {
 
 test("a viewer cannot change people or places, and another project stays closed", async () => {
   const store = await import("../lib/store");
+  await onCustomer(admin, member);
   const created = (await store.createProjectRecord("production", {
     name: "Ada job",
     structureId: "hall",

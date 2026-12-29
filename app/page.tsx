@@ -6,7 +6,7 @@ import { Shell } from "@/components/Shell";
 import { openingGreeting } from "@/lib/greeting";
 import { longDate } from "@/lib/import";
 import { findMember } from "@/lib/members";
-import { listChats, portfolioDashboards, readChat } from "@/lib/store";
+import { canCreateProject, listChats, portfolioDashboards, readChat } from "@/lib/store";
 import { visibleProjects, visibleProjectsWithRows } from "@/lib/project-page";
 import { STRUCTURES } from "@/lib/setup";
 import type { Project } from "@/lib/types";
@@ -25,7 +25,8 @@ export default async function ProjectsPage({
   const saved = savedChat && savedChat.projectId === "" ? savedChat.turns : [];
   const turns = saved.length > 0 ? saved : viewer && question ? [{ question, answer: await answerFor(projects, question) }] : [];
   const chats = viewer ? await listChats(viewer.stage, viewer, "") : [];
-  const boards = viewer ? (await portfolioDashboards(viewer.stage)) : [];
+  const boards = viewer ? await portfolioDashboards(viewer.stage, viewer) : [];
+  const canCreate = viewer ? await canCreateProject(viewer.stage, viewer) : false;
   const attachProjects = viewer
     ? projects.flatMap((project) => {
         const member = findMember(project.members, viewer);
@@ -68,10 +69,12 @@ export default async function ProjectsPage({
             <section className="project-home">
               <div className="projects-head">
                 <h2>Your projects</h2>
-                <NewProjectForm
-                  structures={STRUCTURES.map((structure) => ({ id: structure.id, label: structure.label }))}
-                  donors={donors.map((project) => ({ id: project.id, name: project.name }))}
-                />
+                {canCreate ? (
+                  <NewProjectForm
+                    structures={STRUCTURES.map((structure) => ({ id: structure.id, label: structure.label }))}
+                    donors={donors.map((project) => ({ id: project.id, name: project.name }))}
+                  />
+                ) : null}
               </div>
               {projects.length === 0 ? (
                 <p className="hint">No projects yet.</p>

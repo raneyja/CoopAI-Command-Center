@@ -20,7 +20,7 @@ export default async function PortfolioDashboardsPage({
       </Shell>
     );
   }
-  const boards = (await portfolioDashboards(viewer.stage));
+  const boards = await portfolioDashboards(viewer.stage, viewer);
   const canSave = projects.some((project) => {
     const member = findMember(project.members, viewer);
     return member && member.role !== "viewer";

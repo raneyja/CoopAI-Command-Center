@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import type { Person } from "../lib/types";
+import { onCustomer } from "./on-customer";
 
 const dir = mkdtempSync(path.join(tmpdir(), "coopai-rename-"));
 process.env.COOPAI_STORE = path.join(dir, "store.json");
@@ -13,6 +14,7 @@ const sam: Person = { sub: "user:sam", email: "sam@example.com", name: "Sam" };
 
 test("renaming a trade or a company keeps the file match and the imported record", async () => {
   const store = await import("../lib/store");
+  await onCustomer(ada);
   const created = await store.createProjectRecord("production", {
     name: "Rename job",
     structureId: "hall",
@@ -83,6 +85,7 @@ test("renaming a trade or a company keeps the file match and the imported record
 
 test("a place rename keeps the match, and the same name can sit under another parent", async () => {
   const store = await import("../lib/store");
+  await onCustomer(ada);
   const created = await store.createProjectRecord("production", {
     name: "Place job",
     structureId: "hall-level",
@@ -111,6 +114,7 @@ test("a place rename keeps the match, and the same name can sit under another pa
 
 test("renaming a member keeps the email and the role", async () => {
   const store = await import("../lib/store");
+  await onCustomer(ada);
   const created = await store.createProjectRecord("production", {
     name: "People job",
     structureId: "hall",

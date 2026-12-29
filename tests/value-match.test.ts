@@ -7,6 +7,7 @@ import { valueRows } from "../lib/import";
 import { comparePlaceNames, finishedPlaceId, placesUnder } from "../lib/locations";
 import { missingSchedulePlaces } from "../lib/schedule-places";
 import type { ImportDraft, LocationNode, Person, Project } from "../lib/types";
+import { onCustomer } from "./on-customer";
 
 const dir = mkdtempSync(path.join(tmpdir(), "coopai-value-match-"));
 process.env.COOPAI_STORE = path.join(dir, "store.json");
@@ -48,6 +49,7 @@ test("a building, hall, or floor is not a finished match when the file names a d
 
 test("Review import leaves a building choice unmatched and matches the room", async () => {
   const store = await import("../lib/store");
+  await onCustomer(ada);
   const created = await store.createProjectRecord("production", {
     name: "Match job",
     structureId: "building-hall-level-zone",
@@ -191,6 +193,7 @@ test("a second hall with the same name does not block a missing room under the n
 
 test("Add missing places matches the east hall room and leaves the west hall room unmatched", async () => {
   const store = await import("../lib/store");
+  await onCustomer(ada);
   const created = await store.createProjectRecord("production", {
     name: "Two building job",
     structureId: "building-hall-level-zone",

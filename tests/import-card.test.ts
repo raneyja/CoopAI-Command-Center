@@ -5,6 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { importResumePath } from "../lib/import";
 import type { Person } from "../lib/types";
+import { onCustomer } from "./on-customer";
 
 const dir = mkdtempSync(path.join(tmpdir(), "coopai-card-"));
 process.env.COOPAI_STORE = path.join(dir, "store.json");
@@ -17,6 +18,7 @@ test("continue opens the step the import left, and delete clears only the unfini
   assert.equal(importResumePath("job"), "/projects/job/sources/import");
 
   const store = await import("../lib/store");
+  await onCustomer(ada);
   const created = await store.createProjectRecord("production", {
     name: "Card job",
     structureId: "hall",

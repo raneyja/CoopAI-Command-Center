@@ -9,6 +9,7 @@ import { RecentChats } from "../components/RecentChats";
 import { chatHref, railExpandLabel, visibleRailChats, type RailChat } from "../lib/recent-chats";
 import type { Answer } from "../lib/answer";
 import type { Person } from "../lib/types";
+import { onCustomer } from "./on-customer";
 
 const dir = mkdtempSync(path.join(tmpdir(), "coopai-chats-"));
 process.env.COOPAI_STORE = path.join(dir, "store.json");
@@ -87,6 +88,7 @@ test("a click reopens the saved chat instead of asking the first question again"
 
 test("project chats stay in that project, and portfolio chats stay on portfolio", async () => {
   const store = await import("../lib/store");
+  await onCustomer(ada, sam);
   const first = await store.createProjectRecord("production", {
     name: "Data Center - Demo Project 1",
     structureId: "hall",
@@ -167,6 +169,7 @@ test("project chats stay in that project, and portfolio chats stay on portfolio"
 
 test("the store keeps every chat, newest first, and a used chat moves to the top", async () => {
   const store = await import("../lib/store");
+  await onCustomer(ada, sam);
   const created = await store.createProjectRecord("production", {
     name: "Many chats",
     structureId: "hall",
