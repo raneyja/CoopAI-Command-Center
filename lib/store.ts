@@ -27,7 +27,16 @@ import {
   portfolioBag,
   projectOnCustomer,
 } from "./customers";
-import { displayName, findMember, inviteMember, isRole, personLines, removeMember, renameMember, requireAdmin, requireImporter, setMemberRole } from "./members";
+import { cleanEmail, displayName, emailKey, findMember, inviteMember, isRole, personLines, removeMember, renameMember, requireAdmin, requireImporter, setMemberRole, usableEmail } from "./members";
+import {
+  bindOperator,
+  customerHasAdmin,
+  findOperator,
+  isSubscriptionStatus,
+  keepCustomerAccount,
+  samePerson,
+  subscriptionOf,
+} from "./operators";
 import { asPreset, distinctTrades, scopeGate, scopeLabel } from "./presets";
 import { DEFAULT_TIME_ZONE, isTimeZone, structureById } from "./setup";
 import type {
@@ -55,6 +64,8 @@ type StoreFile = {
   dashboards?: Dashboard[];
   chats?: StoredChat[];
   portfolio?: { customerId: string; questions: string[] }[];
+  founder?: Person;
+  operators?: Person[];
 };
 
 export type RailChat = { id: string; title: string };
@@ -98,6 +109,196 @@ export async function addCustomerRecord(
       people: [{ sub: input.person.sub, email: input.person.email, name: input.person.name }],
     });
     return { ok: true, id };
+  });
+}
+
+export async function ensureFounder(stage: DataStage, person: Person) {
+  return update(stage, (store) => {
+    keepOperators(store);
+    bindSignedIn(store, person);
+    if (hasFounder(store)) return { ok: true };
+    if (!canBecomeFounder(store, person)) return { ok: true };
+    store.founder = { sub: person.sub, email: person.email, name: person.name };
+    store.operators = [{ sub: person.sub, email: person.email, name: person.name }];
+    return { ok: true };
+  });
+}
+
+export async function operatorAccess(stage: DataStage, person: Person) {
+  await ensureFounder(stage, person);
+  const store = await readShell(stage);
+  keepOperators(store);
+  bindSignedIn(store, person);
+  return {
+    operator: Boolean(findOperator(store.operators ?? [], person) || samePerson(store.founder, person)),
+    founder: samePerson(store.founder, person),
+  };
+}
+
+export async function listOperatorCustomers(stage: DataStage, person: Person) {
+  const access = await operatorAccess(stage, person);
+  if (!access.operator) return null;
+  const store = await readShell(stage);
+  return (store.customers ?? [])
+    .map((customer) => ({
+      id: customer.id,
+      name: customer.name,
+      people: customer.people.length,
+      subscription: subscriptionOf(customer),
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+}
+
+export async function operatorCustomer(stage: DataStage, person: Person, customerId: string) {
+  const access = await operatorAccess(stage, person);
+  if (!access.operator) return null;
+  const store = await readShell(stage);
+  const customer = (store.customers ?? []).find((item) => item.id === customerId);
+  if (!customer) return null;
+  keepCustomerAccount(customer);
+  return {
+    id: customer.id,
+    name: customer.name,
+    people: structuredClone(customer.people),
+    invites: structuredClone(customer.invites ?? []),
+    subscription: subscriptionOf(customer),
+    hasAdmin: customerHasAdmin(store.projects, customer),
+    founder: access.founder,
+  };
+}
+
+export async function createCustomerAccount(stage: DataStage, person: Person, name: string): Promise<Created | Fail> {
+  const company = name.replace(/\s+/g, " ").trim().slice(0, 80);
+  if (!company) return { ok: false, code: "need-company-name" };
+  const access = await operatorAccess(stage, person);
+  if (!access.operator) return { ok: false, code: "missing-page" };
+  return update(stage, (store) => {
+    if (!isOperator(store, person)) return { ok: false, code: "missing-page" };
+    const id = crypto.randomUUID();
+    store.customers = store.customers ?? [];
+    store.customers.push({
+      id,
+      name: company,
+      people: [],
+      invites: [],
+      subscription: { startDate: "", endDate: "", seats: 0, status: "active" },
+    });
+    return { ok: true, id };
+  });
+}
+
+export async function saveSubscriptionRecord(
+  stage: DataStage,
+  person: Person,
+  customerId: string,
+  input: { startDate: string; endDate: string; seats: string; status: string },
+): Promise<Ok | Fail> {
+  const access = await operatorAccess(stage, person);
+  if (!access.operator) return { ok: false, code: "missing-page" };
+  const startDate = cleanDate(input.startDate);
+  const endDate = cleanDate(input.endDate);
+  if (input.startDate.trim() && !startDate) return { ok: false, code: "bad-date" };
+  if (input.endDate.trim() && !endDate) return { ok: false, code: "bad-date" };
+  if (!isSubscriptionStatus(input.status)) return { ok: false, code: "bad-status" };
+  const status = input.status;
+  const seats = Number(input.seats);
+  if (!Number.isInteger(seats) || seats < 0 || seats > 100000) return { ok: false, code: "bad-seats" };
+  return update(stage, (store) => {
+    if (!isOperator(store, person)) return { ok: false, code: "missing-page" };
+    const customer = (store.customers ?? []).find((item) => item.id === customerId);
+    if (!customer) return { ok: false, code: "missing-customer" };
+    customer.subscription = { startDate, endDate, seats, status };
+    return { ok: true };
+  });
+}
+
+export async function inviteCustomerAdminRecord(
+  stage: DataStage,
+  person: Person,
+  customerId: string,
+  input: { name: string; email: string },
+): Promise<Ok | Fail> {
+  const access = await operatorAccess(stage, person);
+  if (!access.operator) return { ok: false, code: "missing-page" };
+  const name = input.name.replace(/\s+/g, " ").trim().slice(0, 80);
+  const email = cleanEmail(input.email);
+  if (!name) return { ok: false, code: "need-person-name" };
+  if (!email) return { ok: false, code: "need-email" };
+  if (!usableEmail(email)) return { ok: false, code: "bad-email" };
+  return update(stage, (store) => {
+    if (!isOperator(store, person)) return { ok: false, code: "missing-page" };
+    const customer = (store.customers ?? []).find((item) => item.id === customerId);
+    if (!customer) return { ok: false, code: "missing-customer" };
+    keepCustomerAccount(customer);
+    if (customerHasAdmin(store.projects, customer)) return { ok: false, code: "has-admin" };
+    const current = customerFor(store.customers ?? [], { sub: "", email, name });
+    if (current && current.id !== customer.id) return { ok: false, code: "dup-person" };
+    if (customer.people.some((item) => emailKey(item.email) === emailKey(email))) return { ok: false, code: "dup-invite" };
+    if ((customer.invites ?? []).some((item) => emailKey(item.email) === emailKey(email))) return { ok: false, code: "dup-invite" };
+    customer.invites = customer.invites ?? [];
+    customer.invites.push({ id: crypto.randomUUID(), name, email, role: "admin" });
+    return { ok: true };
+  });
+}
+
+export async function listOperators(stage: DataStage, person: Person) {
+  const access = await operatorAccess(stage, person);
+  if (!access.operator) return null;
+  const store = await readShell(stage);
+  keepOperators(store);
+  return {
+    founder: access.founder,
+    operators: structuredClone(store.operators ?? []),
+  };
+}
+
+export async function addOperatorRecord(
+  stage: DataStage,
+  person: Person,
+  input: { name: string; email: string },
+): Promise<Ok | Fail> {
+  const access = await operatorAccess(stage, person);
+  if (!access.founder) return { ok: false, code: "founder-only" };
+  const name = input.name.replace(/\s+/g, " ").trim().slice(0, 80);
+  const email = cleanEmail(input.email);
+  if (!name) return { ok: false, code: "need-person-name" };
+  if (!email) return { ok: false, code: "need-email" };
+  if (!usableEmail(email)) return { ok: false, code: "bad-email" };
+  return update(stage, (store) => {
+    keepOperators(store);
+    if (!samePerson(store.founder, person)) return { ok: false, code: "founder-only" };
+    if (findOperator(store.operators ?? [], { sub: "", email, name })) return { ok: false, code: "dup-operator" };
+    store.operators = store.operators ?? [];
+    store.operators.push({ sub: "", email, name });
+    return { ok: true };
+  });
+}
+
+export async function removeOperatorRecord(stage: DataStage, person: Person, email: string): Promise<Ok | Fail> {
+  const access = await operatorAccess(stage, person);
+  if (!access.founder) return { ok: false, code: "founder-only" };
+  return update(stage, (store) => {
+    keepOperators(store);
+    if (!samePerson(store.founder, person)) return { ok: false, code: "founder-only" };
+    const target = findOperator(store.operators ?? [], { sub: "", email, name: "" });
+    if (!target) return { ok: false, code: "missing-operator" };
+    if (samePerson(store.founder, { sub: target.sub, email: target.email, name: target.name })) {
+      return { ok: false, code: "keep-founder" };
+    }
+    store.operators = (store.operators ?? []).filter((item) => item !== target);
+    return { ok: true };
+  });
+}
+
+export async function placeOnCustomer(stage: DataStage, customerId: string, person: Person): Promise<Ok | Fail> {
+  return update(stage, (store) => {
+    const customer = (store.customers ?? []).find((item) => item.id === customerId);
+    if (!customer) return { ok: false, code: "missing-customer" };
+    if (customerFor(store.customers ?? [], person) && customerFor(store.customers ?? [], person)?.id !== customer.id) {
+      return { ok: false, code: "dup-person" };
+    }
+    placePerson(store.customers ?? [], customer, person);
+    return { ok: true };
   });
 }
 
@@ -1383,7 +1584,54 @@ function normalize(value: unknown): StoreFile {
   if (!Array.isArray(parsed.customers)) parsed.customers = [];
   if (!Array.isArray(parsed.portfolio)) parsed.portfolio = [];
   keepCustomers(parsed);
+  keepOperators(parsed);
   return parsed;
+}
+
+function keepOperators(store: StoreFile) {
+  if (!store.founder || typeof store.founder !== "object") store.founder = { sub: "", email: "", name: "" };
+  if (!Array.isArray(store.operators)) store.operators = [];
+  if (hasFounder(store) && !findOperator(store.operators, store.founder)) {
+    store.operators.unshift({
+      sub: store.founder.sub ?? "",
+      email: store.founder.email ?? "",
+      name: store.founder.name ?? "",
+    });
+  }
+}
+
+function hasFounder(store: StoreFile) {
+  return Boolean(store.founder && (store.founder.sub || emailKey(store.founder.email ?? "")));
+}
+
+function canBecomeFounder(store: StoreFile, person: Person) {
+  const test = (store.customers ?? []).find((customer) => customer.id === TEST_CUSTOMER_ID);
+  if (test && test.people.length > 0) return Boolean(customerFor([test], person));
+  return Boolean(person.sub || emailKey(person.email));
+}
+
+function bindSignedIn(store: StoreFile, person: Person) {
+  if (store.founder && samePerson(store.founder, person)) {
+    if (person.sub) store.founder.sub = person.sub;
+    if (person.email) store.founder.email = person.email;
+    if (person.name) store.founder.name = person.name;
+  }
+  bindOperator(store.operators ?? [], person);
+}
+
+function isOperator(store: StoreFile, person: Person) {
+  keepOperators(store);
+  bindSignedIn(store, person);
+  return Boolean(findOperator(store.operators ?? [], person) || samePerson(store.founder, person));
+}
+
+function cleanDate(value: string) {
+  const text = value.trim();
+  if (!text) return "";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return "";
+  const date = new Date(`${text}T00:00:00Z`);
+  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== text) return "";
+  return text;
 }
 
 function visibleProjects(store: StoreFile, person: Person) {

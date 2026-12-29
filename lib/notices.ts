@@ -39,6 +39,30 @@ export function noticeText(input: {
   switch (input.n) {
     case "need-project-name":
       return "Name the project.";
+    case "need-company-name":
+      return "Name the company.";
+    case "missing-page":
+      return "This page is not here.";
+    case "missing-customer":
+      return "That customer is not here.";
+    case "bad-date":
+      return "Enter a date.";
+    case "bad-status":
+      return "Choose Active, Suspended, or Ended.";
+    case "bad-seats":
+      return "Enter the seat count.";
+    case "has-admin":
+      return "This customer already has an admin.";
+    case "dup-invite":
+      return "That invite is already on this customer.";
+    case "founder-only":
+      return "Only the first operator can change the operator list.";
+    case "dup-operator":
+      return "That person is already an operator.";
+    case "missing-operator":
+      return "That operator is not here.";
+    case "keep-founder":
+      return "The first operator stays on the list.";
     case "not-created":
       return "The project was not created.";
     case "need-place-name":
