@@ -7,6 +7,7 @@ import { failQuery } from "@/lib/notices";
 import { appOrigin, inviteNotice } from "@/lib/mail";
 import {
   addOperatorRecord,
+  cancelCustomerInviteRecord,
   createCustomerAccount,
   inviteCustomerAdminRecord,
   removeOperatorRecord,
@@ -72,6 +73,16 @@ export async function resendCustomerInvite(formData: FormData) {
   revalidatePath(back);
   if (!result.ok) redirect(`${back}?${failQuery(result)}`);
   redirect(`${back}?n=${inviteNotice(result.sent === true, true)}`);
+}
+
+export async function cancelCustomerInvite(formData: FormData) {
+  const id = String(formData.get("customerId") ?? "");
+  const back = `/operator/customers/${id}`;
+  const viewer = await requireViewer(back);
+  const result = await cancelCustomerInviteRecord(viewer.stage, asPerson(viewer), id, String(formData.get("inviteId") ?? ""));
+  revalidatePath(back);
+  if (!result.ok) redirect(`${back}?${failQuery(result)}`);
+  redirect(back);
 }
 
 export async function addOperator(formData: FormData) {

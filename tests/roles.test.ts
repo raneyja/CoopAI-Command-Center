@@ -45,6 +45,17 @@ test("a standard user sees assigned projects, and Sources stay closed", async ()
   assert.equal(created.ok, true);
   if (!created.ok) return;
   assert.equal(
+    (
+      await store.saveSubscriptionRecord("production", jonathan, created.id, {
+        startDate: "2026-01-01",
+        endDate: "2026-12-31",
+        seats: "2",
+        status: "active",
+      })
+    ).ok,
+    true,
+  );
+  assert.equal(
     (await store.inviteCustomerAdminRecord("production", jonathan, created.id, { name: "Ada", email: ada.email }, "https://coopai.example")).ok,
     true,
   );

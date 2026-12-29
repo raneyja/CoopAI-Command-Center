@@ -1,6 +1,7 @@
 import { longDate } from "./import";
+import { inviteExpired } from "./invite";
 import { emailKey } from "./members";
-import type { Customer, CustomerInvite, Person, Project, Subscription, SubscriptionStatus } from "./types";
+import type { Customer, CustomerInvite, CustomerPerson, Person, Project, Subscription, SubscriptionStatus } from "./types";
 import { SUBSCRIPTION_STATUSES } from "./types";
 
 export const EMPTY_SUBSCRIPTION: Subscription = {
@@ -81,10 +82,53 @@ export function subscriptionLine(subscription: Subscription) {
   return [dates, statusLabel(subscription.status), seatWord(subscription.seats)].filter(Boolean).join(" · ");
 }
 
-export function customerLine(input: { status: SubscriptionStatus; seats: number; people: number; invites: number }) {
-  return [statusLabel(input.status), seatWord(input.seats), countWord(input.people, "person", "people"), countWord(input.invites, "invite", "invites")].join(
-    " · ",
-  );
+export function seatsUsedLine(used: number, bought: number) {
+  return bought === 1 ? `${used} of 1 seat used.` : `${used} of ${bought} seats used.`;
+}
+
+export function customerLine(input: {
+  status: SubscriptionStatus;
+  seatsUsed: number;
+  seats: number;
+  people: number;
+  invites: number;
+}) {
+  return [
+    statusLabel(input.status),
+    seatsUsedLine(input.seatsUsed, input.seats).replace(/\.$/, ""),
+    countWord(input.people, "person", "people"),
+    countWord(input.invites, "invite", "invites"),
+  ].join(" · ");
+}
+
+export function usesSeatLimit(customer: Customer) {
+  return customer.legacyRoles === false;
+}
+
+export function seatsUsed(customer: Customer, now = new Date()) {
+  const pending = invitesOf(customer).filter((invite) => !inviteExpired(invite, now)).length;
+  return customer.people.length + pending;
+}
+
+export function seatsBought(customer: Customer) {
+  return subscriptionOf(customer).seats;
+}
+
+export function seatsFull(customer: Customer, now = new Date()) {
+  return usesSeatLimit(customer) && seatsUsed(customer, now) >= seatsBought(customer);
+}
+
+export function isCustomerAdmin(person: CustomerPerson) {
+  if (person.role === "standard") return false;
+  return person.role === "admin" || person.admin === true;
+}
+
+export function customerAdminCount(customer: Customer) {
+  return customer.people.filter(isCustomerAdmin).length;
+}
+
+export function lastAdminBlocked(customer: Customer, person: CustomerPerson) {
+  return usesSeatLimit(customer) && isCustomerAdmin(person) && customerAdminCount(customer) <= 1;
 }
 
 export function invitesOf(customer: Customer): CustomerInvite[] {

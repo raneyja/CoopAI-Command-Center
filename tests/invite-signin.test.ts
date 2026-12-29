@@ -45,6 +45,17 @@ test("an operator invite stores the invite and the confirm puts the matching per
   const created = await store.createCustomerAccount("production", jonathan, "North Hall Co");
   assert.equal(created.ok, true);
   if (!created.ok) return;
+  assert.equal(
+    (
+      await store.saveSubscriptionRecord("production", jonathan, created.id, {
+        startDate: "2026-01-01",
+        endDate: "2026-12-31",
+        seats: "2",
+        status: "active",
+      })
+    ).ok,
+    true,
+  );
 
   mail.clearSentInviteMail();
   const invited = await store.inviteCustomerAdminRecord(
@@ -90,6 +101,17 @@ test("an expired link is refused, and resend kills the old link", async () => {
   assert.equal(created.ok, true);
   if (!created.ok) return;
   assert.equal(
+    (
+      await store.saveSubscriptionRecord("production", jonathan, created.id, {
+        startDate: "2026-01-01",
+        endDate: "2026-12-31",
+        seats: "1",
+        status: "active",
+      })
+    ).ok,
+    true,
+  );
+  assert.equal(
     (await store.inviteCustomerAdminRecord("production", jonathan, created.id, { name: "Blair", email: "blair@example.com" }, "https://coopai.example")).ok,
     true,
   );
@@ -128,6 +150,17 @@ test("invite mail is sent from welcome@coopai.space when the mail credential is 
   const created = await store.createCustomerAccount("production", jonathan, "Mail Co");
   assert.equal(created.ok, true);
   if (!created.ok) return;
+  assert.equal(
+    (
+      await store.saveSubscriptionRecord("production", jonathan, created.id, {
+        startDate: "2026-01-01",
+        endDate: "2026-12-31",
+        seats: "1",
+        status: "active",
+      })
+    ).ok,
+    true,
+  );
 
   const previous = process.env.RESEND_API_KEY;
   const calls: { url: string; body: string }[] = [];
@@ -178,6 +211,17 @@ test("a customer admin invite and a resend use the same letter, and a missing ma
   const created = await store.createCustomerAccount("production", jonathan, "Letter Co");
   assert.equal(created.ok, true);
   if (!created.ok) return;
+  assert.equal(
+    (
+      await store.saveSubscriptionRecord("production", jonathan, created.id, {
+        startDate: "2026-01-01",
+        endDate: "2026-12-31",
+        seats: "2",
+        status: "active",
+      })
+    ).ok,
+    true,
+  );
   const riley: Person = { sub: "user:riley", email: "riley@example.com", name: "Riley" };
   assert.equal(
     (await store.inviteCustomerAdminRecord("production", jonathan, created.id, { name: "Riley Chen", email: riley.email }, "https://coopai.example")).ok,

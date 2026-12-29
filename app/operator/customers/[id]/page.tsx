@@ -1,4 +1,4 @@
-import { resendCustomerInvite } from "@/app/operator-actions";
+import { cancelCustomerInvite, resendCustomerInvite } from "@/app/operator-actions";
 import { InviteAdminForm } from "@/components/InviteAdminForm";
 import { first, Notice } from "@/components/Notice";
 import { SubscriptionCard } from "@/components/SubscriptionCard";
@@ -6,8 +6,8 @@ import { openOperator } from "@/lib/operator-page";
 import { customerLine, subscriptionLine } from "@/lib/operators";
 import { operatorCustomer } from "@/lib/store";
 
-const SUBSCRIPTION_FAILS = new Set(["bad-date", "bad-status", "bad-seats"]);
-const INVITE_FAILS = new Set(["need-person-name", "need-email", "bad-email", "dup-invite", "has-admin"]);
+const SUBSCRIPTION_FAILS = new Set(["bad-date", "bad-status", "bad-seats", "seats-cut"]);
+const INVITE_FAILS = new Set(["need-person-name", "need-email", "bad-email", "dup-invite", "has-admin", "seats-used"]);
 
 export default async function OperatorCustomerPage({
   params,
@@ -39,6 +39,7 @@ export default async function OperatorCustomerPage({
       <p className="sub">
         {customerLine({
           status: customer.subscription.status,
+          seatsUsed: customer.seatsUsed,
           seats: customer.subscription.seats,
           people: people.length,
           invites: invites.length,
@@ -95,13 +96,22 @@ export default async function OperatorCustomerPage({
                   <td>{invite.name}</td>
                   <td>{invite.email}</td>
                   <td>
-                    <form action={resendCustomerInvite}>
-                      <input type="hidden" name="customerId" value={customer.id} />
-                      <input type="hidden" name="inviteId" value={invite.id} />
-                      <button className="ghost" type="submit">
-                        Resend
-                      </button>
-                    </form>
+                    <div className="form-actions">
+                      <form action={resendCustomerInvite}>
+                        <input type="hidden" name="customerId" value={customer.id} />
+                        <input type="hidden" name="inviteId" value={invite.id} />
+                        <button className="ghost" type="submit">
+                          Resend
+                        </button>
+                      </form>
+                      <form action={cancelCustomerInvite}>
+                        <input type="hidden" name="customerId" value={customer.id} />
+                        <input type="hidden" name="inviteId" value={invite.id} />
+                        <button className="ghost" type="submit">
+                          Cancel
+                        </button>
+                      </form>
+                    </div>
                   </td>
                 </tr>
               ))}

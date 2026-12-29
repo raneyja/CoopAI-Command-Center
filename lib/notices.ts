@@ -51,6 +51,12 @@ export function noticeText(input: {
       return "Choose Active, Suspended, or Ended.";
     case "bad-seats":
       return "Enter the seat count.";
+    case "seats-used":
+      return "The seats are used.";
+    case "seats-cut":
+      return "The seats already used cannot be cut.";
+    case "need-customer-admin":
+      return "This customer needs an admin.";
     case "has-admin":
       return "This customer already has an admin.";
     case "dup-invite":
