@@ -55,6 +55,12 @@ export function noticeText(input: {
       return "This customer already has an admin.";
     case "dup-invite":
       return "That invite is already on this customer.";
+    case "missing-invite":
+      return "That invite link is not here.";
+    case "invite-expired":
+      return "This invite link has ended.";
+    case "invite-email":
+      return name ? `This invite is for ${name}.` : "This invite is for a different email.";
     case "founder-only":
       return "Only the first operator can change the operator list.";
     case "dup-operator":

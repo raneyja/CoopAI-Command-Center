@@ -33,6 +33,7 @@ export type CustomerPerson = {
   sub: string;
   email: string;
   name: string;
+  admin?: boolean;
 };
 
 export const SUBSCRIPTION_STATUSES = ["active", "suspended", "ended"] as const;
@@ -51,6 +52,10 @@ export type CustomerInvite = {
   name: string;
   email: string;
   role: "admin";
+  token?: string;
+  invitedBy?: string;
+  sentAt?: string;
+  expiresAt?: string;
 };
 
 export type Customer = {

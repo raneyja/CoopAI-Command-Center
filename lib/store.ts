@@ -28,6 +28,8 @@ import {
   projectOnCustomer,
 } from "./customers";
 import { cleanEmail, displayName, emailKey, findMember, inviteMember, isRole, personLines, removeMember, renameMember, requireAdmin, requireImporter, setMemberRole, usableEmail } from "./members";
+import { inviteEmailMatches, inviteExpired, inviteExpiry, newInviteToken } from "./invite";
+import { sendInviteMail } from "./mail";
 import {
   bindOperator,
   customerHasAdmin,
@@ -80,6 +82,10 @@ export async function listProjectShells(stage: DataStage, person: Person) {
 
 export async function canCreateProject(stage: DataStage, person: Person) {
   return Boolean(customerFor((await readShell(stage)).customers ?? [], person));
+}
+
+export async function inviteOnly(stage: DataStage, person: Person) {
+  return !customerFor((await readShell(stage)).customers ?? [], person);
 }
 
 export async function placeOnTestCustomer(stage: DataStage, person: Person): Promise<Ok | Fail> {
@@ -160,7 +166,12 @@ export async function operatorCustomer(stage: DataStage, person: Person, custome
     id: customer.id,
     name: customer.name,
     people: structuredClone(customer.people),
-    invites: structuredClone(customer.invites ?? []),
+    invites: (customer.invites ?? []).map((invite) => ({
+      id: invite.id,
+      name: invite.name,
+      email: invite.email,
+      role: invite.role,
+    })),
     subscription: subscriptionOf(customer),
     hasAdmin: customerHasAdmin(store.projects, customer),
     founder: access.founder,
@@ -217,6 +228,7 @@ export async function inviteCustomerAdminRecord(
   person: Person,
   customerId: string,
   input: { name: string; email: string },
+  origin = "",
 ): Promise<Ok | Fail> {
   const access = await operatorAccess(stage, person);
   if (!access.operator) return { ok: false, code: "missing-page" };
@@ -225,7 +237,11 @@ export async function inviteCustomerAdminRecord(
   if (!name) return { ok: false, code: "need-person-name" };
   if (!email) return { ok: false, code: "need-email" };
   if (!usableEmail(email)) return { ok: false, code: "bad-email" };
-  return update(stage, (store) => {
+  const token = newInviteToken();
+  const sentAt = new Date().toISOString();
+  const expiresAt = inviteExpiry(new Date(sentAt));
+  const invitedBy = person.name || person.email;
+  const stored = await update(stage, (store) => {
     if (!isOperator(store, person)) return { ok: false, code: "missing-page" };
     const customer = (store.customers ?? []).find((item) => item.id === customerId);
     if (!customer) return { ok: false, code: "missing-customer" };
@@ -236,9 +252,102 @@ export async function inviteCustomerAdminRecord(
     if (customer.people.some((item) => emailKey(item.email) === emailKey(email))) return { ok: false, code: "dup-invite" };
     if ((customer.invites ?? []).some((item) => emailKey(item.email) === emailKey(email))) return { ok: false, code: "dup-invite" };
     customer.invites = customer.invites ?? [];
-    customer.invites.push({ id: crypto.randomUUID(), name, email, role: "admin" });
+    customer.invites.push({ id: crypto.randomUUID(), name, email, role: "admin", token, invitedBy, sentAt, expiresAt });
+    return { ok: true, company: customer.name };
+  });
+  if (!stored.ok) return stored;
+  await sendInviteMail({
+    to: email,
+    company: stored.company,
+    invitedBy,
+    link: confirmLink(origin, token),
+  });
+  return { ok: true };
+}
+
+export async function resendCustomerInviteRecord(
+  stage: DataStage,
+  person: Person,
+  customerId: string,
+  inviteId: string,
+  origin = "",
+): Promise<Ok | Fail> {
+  const access = await operatorAccess(stage, person);
+  if (!access.operator) return { ok: false, code: "missing-page" };
+  const token = newInviteToken();
+  const sentAt = new Date().toISOString();
+  const expiresAt = inviteExpiry(new Date(sentAt));
+  const invitedBy = person.name || person.email;
+  const stored = await update(stage, (store) => {
+    if (!isOperator(store, person)) return { ok: false, code: "missing-page" };
+    const customer = (store.customers ?? []).find((item) => item.id === customerId);
+    if (!customer) return { ok: false, code: "missing-customer" };
+    keepCustomerAccount(customer);
+    const invite = (customer.invites ?? []).find((item) => item.id === inviteId);
+    if (!invite) return { ok: false, code: "missing-invite" };
+    invite.token = token;
+    invite.invitedBy = invitedBy;
+    invite.sentAt = sentAt;
+    invite.expiresAt = expiresAt;
+    return { ok: true, company: customer.name, email: invite.email };
+  });
+  if (!stored.ok) return stored;
+  await sendInviteMail({
+    to: stored.email,
+    company: stored.company,
+    invitedBy,
+    link: confirmLink(origin, token),
+  });
+  return { ok: true };
+}
+
+export async function readInviteConfirm(stage: DataStage, token: string) {
+  const store = await readShell(stage);
+  const found = findInvite(store, token);
+  if (!found) return { status: "missing" as const };
+  if (inviteExpired(found.invite)) return { status: "expired" as const, email: found.invite.email, company: found.customer.name };
+  return {
+    status: "open" as const,
+    email: found.invite.email,
+    name: found.invite.name,
+    company: found.customer.name,
+    invitedBy: found.invite.invitedBy ?? "",
+  };
+}
+
+export async function confirmInviteRecord(stage: DataStage, person: Person, token: string, now = new Date()): Promise<Ok | Fail> {
+  return update(stage, (store) => {
+    const found = findInvite(store, token);
+    if (!found) return { ok: false, code: "missing-invite" };
+    if (inviteExpired(found.invite, now)) return { ok: false, code: "invite-expired" };
+    if (!inviteEmailMatches(found.invite, person)) return { ok: false, code: "invite-email", name: found.invite.email };
+    const current = customerFor(store.customers ?? [], person);
+    if (current && current.id !== found.customer.id) return { ok: false, code: "dup-person" };
+    placePerson(store.customers ?? [], found.customer, person);
+    const placed = found.customer.people.find((item) => emailKey(item.email) === emailKey(person.email) || (person.sub && item.sub === person.sub));
+    if (placed) {
+      placed.admin = true;
+      if (found.invite.name && !placed.name) placed.name = found.invite.name;
+    }
+    found.customer.invites = (found.customer.invites ?? []).filter((item) => item.id !== found.invite.id);
     return { ok: true };
   });
+}
+
+export async function setInviteExpiry(stage: DataStage, token: string, expiresAt: string) {
+  return update(stage, (store) => {
+    const found = findInvite(store, token);
+    if (!found) return { ok: false, code: "missing-invite" };
+    found.invite.expiresAt = expiresAt;
+    return { ok: true };
+  });
+}
+
+export async function inviteTokenFor(stage: DataStage, customerId: string, email: string) {
+  const store = await readShell(stage);
+  const customer = (store.customers ?? []).find((item) => item.id === customerId);
+  const invite = (customer?.invites ?? []).find((item) => emailKey(item.email) === emailKey(email));
+  return invite?.token ?? "";
 }
 
 export async function listOperators(stage: DataStage, person: Person) {
@@ -1623,6 +1732,20 @@ function isOperator(store: StoreFile, person: Person) {
   keepOperators(store);
   bindSignedIn(store, person);
   return Boolean(findOperator(store.operators ?? [], person) || samePerson(store.founder, person));
+}
+
+function confirmLink(origin: string, token: string) {
+  const base = origin.replace(/\/$/, "");
+  return `${base}/invite/${token}`;
+}
+
+function findInvite(store: StoreFile, token: string) {
+  if (!token) return null;
+  for (const customer of store.customers ?? []) {
+    const invite = (customer.invites ?? []).find((item) => item.token === token);
+    if (invite) return { customer, invite };
+  }
+  return null;
 }
 
 function cleanDate(value: string) {

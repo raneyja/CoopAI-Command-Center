@@ -34,6 +34,8 @@ Each project, dashboard, answer, chat, recent question, source file, and evidenc
 
 Jonathan is the first operator. He and any operator he adds can open the operator screens: the customer list, a new customer, the subscription, seats, people, invites, and the operator list. Only Jonathan adds or removes operators. An operator manages the company account. An operator who is not on that customer cannot open that customer's project, answer, dashboard, chat, or evidence. A customer person cannot open the operator screens. A new customer starts empty.
 
+An operator invite is sent from welcome@coopai.space. The email names the company, who invited them, and a confirm link. The link lasts 7 days. Resend sends a new link and the old link stops working. The invited person confirms with the signed-in account, and that account's email must match the invite. A signed-in person who is not on a customer and has no confirmed invite sees that CoopAI is invite only. People already on the CoopAI test customer still open the demo.
+
 The first members screen is project role only: admin, member, viewer. Limiting which datasets a person can see waits until a second tool is connected. Portfolio is not a separate role.
 
 ## Location tree

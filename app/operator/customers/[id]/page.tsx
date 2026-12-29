@@ -1,4 +1,4 @@
-import { inviteCustomerAdmin, saveSubscription } from "@/app/operator-actions";
+import { inviteCustomerAdmin, resendCustomerInvite, saveSubscription } from "@/app/operator-actions";
 import { first, Notice } from "@/components/Notice";
 import { statusLabel } from "@/lib/operators";
 import { openOperator } from "@/lib/operator-page";
@@ -103,6 +103,7 @@ export default async function OperatorCustomerPage({
                 <tr>
                   <th>Name</th>
                   <th>Email</th>
+                  <th></th>
                 </tr>
               </thead>
               <tbody>
@@ -110,6 +111,15 @@ export default async function OperatorCustomerPage({
                   <tr key={invite.id}>
                     <td>{invite.name}</td>
                     <td>{invite.email}</td>
+                    <td>
+                      <form action={resendCustomerInvite}>
+                        <input type="hidden" name="customerId" value={customer.id} />
+                        <input type="hidden" name="inviteId" value={invite.id} />
+                        <button className="ghost" type="submit">
+                          Resend
+                        </button>
+                      </form>
+                    </td>
                   </tr>
                 ))}
               </tbody>
