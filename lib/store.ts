@@ -898,6 +898,8 @@ export async function inviteMemberRecord(
   return update(stage, (store) => {
     const project = heldProject(store, projectId, person);
     if (!project) return { ok: false, code: "missing-project" };
+    const closed = refuseProjectPeople(store, person);
+    if (closed) return closed;
     const invited = inviteMember(project, { ...input, id: crypto.randomUUID(), actor: person });
     if (!invited.ok) return invited;
     return placeInvite(store, project, input.email, input.name);
@@ -915,6 +917,8 @@ export async function invitePeopleRecord(
     if (!project) return { ok: false, code: "missing-project" };
     const gate = mayAdmin(seatRole(store, project, person));
     if (!gate.ok) return gate;
+    const closed = refuseProjectPeople(store, person);
+    if (closed) return closed;
     if (!isRole(input.role)) return { ok: false, code: "bad-role" };
     const lines = personLines(input.people);
     if (lines.length === 0) return { ok: false, code: "need-person-name" };
@@ -973,6 +977,8 @@ export async function renameMemberRecord(
   return update(stage, (store) => {
     const project = heldProject(store, projectId, person);
     if (!project) return { ok: false, code: "missing-project" };
+    const closed = refuseProjectPeople(store, person);
+    if (closed) return closed;
     return renameMember(project, { ...input, actor: person });
   });
 }
@@ -986,6 +992,8 @@ export async function setMemberRoleRecord(
   return update(stage, (store) => {
     const project = heldProject(store, projectId, person);
     if (!project) return { ok: false, code: "missing-project" };
+    const closed = refuseProjectPeople(store, person);
+    if (closed) return closed;
     return setMemberRole(project, { ...input, actor: person });
   });
 }
@@ -994,6 +1002,8 @@ export async function removeMemberRecord(stage: DataStage, person: Person, proje
   return update(stage, (store) => {
     const project = heldProject(store, projectId, person);
     if (!project) return { ok: false, code: "missing-project" };
+    const closed = refuseProjectPeople(store, person);
+    if (closed) return closed;
     return removeMember(project, { memberId, actor: person });
   });
 }
@@ -1913,6 +1923,12 @@ function cleanDate(value: string) {
   const date = new Date(`${text}T00:00:00Z`);
   if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== text) return "";
   return text;
+}
+
+function refuseProjectPeople(store: StoreFile, person: Person): Fail | null {
+  const customer = customerFor(store.customers ?? [], person);
+  if (!customer || usesLegacyRoles(customer)) return null;
+  return { ok: false, code: "bad-role" };
 }
 
 function seatRole(store: StoreFile, project: Project, person: Person) {

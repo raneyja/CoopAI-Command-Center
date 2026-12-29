@@ -57,7 +57,7 @@ export function Shell({
   }, []);
 
   const section = sectionName(path);
-  const crumb = project ? crumbFor(project.name, path) : "Projects";
+  const crumb = project ? crumbFor(project.name, path, Boolean(peopleHref)) : "Projects";
 
   return (
     <div className="shell">
@@ -175,11 +175,11 @@ function sectionName(path: string) {
   return "Assistant";
 }
 
-function crumbFor(projectName: string, path: string) {
+function crumbFor(projectName: string, path: string, customerPeople: boolean) {
   if (path.includes("/settings/locations")) return `${projectName} / Settings / Locations`;
   if (path.includes("/settings/trades")) return `${projectName} / Settings / Trades`;
   if (path.includes("/settings/companies")) return `${projectName} / Settings / Companies`;
-  if (path.includes("/settings/members")) return `${projectName} / Settings / Members`;
+  if (path.includes("/settings/members")) return customerPeople ? `${projectName} / Settings` : `${projectName} / Settings / Members`;
   if (path.includes("/sources/import/columns")) return `${projectName} / Sources / Match columns`;
   if (path.includes("/sources/import/values")) return `${projectName} / Sources / Match values`;
   if (path.includes("/sources/import/review")) return `${projectName} / Sources / Review`;

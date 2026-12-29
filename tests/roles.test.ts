@@ -56,6 +56,9 @@ test("a standard user sees assigned projects, and Sources stay closed", async ()
   assert.equal(one.ok && two.ok, true);
   if (!one.ok || !two.ok) return;
 
+  assert.equal((await store.invitePeopleRecord("production", ada, one.id, { people: "Lee, lee@example.com", role: "member" })).ok, false);
+  assert.equal((await store.invitePeopleRecord("production", ada, one.id, { people: "Lee, lee@example.com", role: "viewer" })).ok, false);
+  assert.equal((await store.inviteMemberRecord("production", ada, one.id, { name: "Lee", email: "lee@example.com", role: "member" })).ok, false);
   assert.equal((await store.inviteCustomerPersonRecord("production", ada, { name: "Sam", email: sam.email, role: "standard" }, "https://coopai.example")).ok, true);
   const samToken = await store.inviteTokenFor("production", created.id, sam.email);
   assert.equal((await store.confirmInviteRecord("production", sam, samToken)).ok, true);
@@ -148,6 +151,10 @@ test("a standard user sees assigned projects, and Sources stay closed", async ()
 
   assert.equal((await store.projectFor("production", "demo", jonathan))?.name, "Demo job");
   assert.equal(await store.roleForProject("production", { sub: "user:viewer", email: "viewer@example.com", name: "Viewer" }, "demo"), "viewer");
+  assert.equal(
+    (await store.inviteMemberRecord("production", jonathan, "demo", { name: "Lee", email: "lee@example.com", role: "viewer" })).ok,
+    true,
+  );
   assert.equal(await store.projectFor("production", "demo", ada), null);
   assert.equal(await store.listOperatorCustomers("production", ada), null);
 });

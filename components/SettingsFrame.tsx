@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { customerSeat } from "@/lib/store";
+import { currentViewer } from "@/lib/viewer";
 
 const TABS = [
   ["general", "General", ""],
@@ -8,7 +10,7 @@ const TABS = [
   ["members", "Members", "/members"],
 ] as const;
 
-export function SettingsFrame({
+export async function SettingsFrame({
   projectId,
   projectName,
   tab,
@@ -23,12 +25,15 @@ export function SettingsFrame({
   lede?: string;
   children: React.ReactNode;
 }) {
+  const viewer = await currentViewer();
+  const seat = viewer ? await customerSeat(viewer.stage, viewer) : null;
+  const tabs = seat?.legacy === false ? TABS.filter(([id]) => id !== "members") : TABS;
   return (
     <>
       <h1>{title}</h1>
       <p className="sub">{lede ?? projectName}</p>
       <nav className="tabs">
-        {TABS.map(([id, label, suffix]) => (
+        {tabs.map(([id, label, suffix]) => (
           <Link
             key={id}
             className={id === tab ? "active" : undefined}
