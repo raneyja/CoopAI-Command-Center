@@ -42,18 +42,38 @@ export function asksUnavailable(question: string) {
   if (/\b(who is holding|what is holding|holding us up|holding the job)\b/.test(text)) return true;
   if (/\b(recovered the most|catch up|caught up|dropped the most|since last week|progress since)\b/.test(text)) return true;
   if (/\b(slipped activit|ppc|commissioning|risk building)\b/.test(text)) return true;
-  if (/\b(what about|same for)\b/.test(text) && !hasProgressWords(text)) return true;
   return false;
 }
 
 export function splitClauses(question: string) {
   const text = question.replace(/\s+/g, " ").trim();
-  const parts = text.split(/\s*,\s*and\s+|\s+and\s+|\s*,\s*plus\s+|\s+plus\s+|;\s+/i).map((part) => part.trim()).filter(Boolean);
+  const parts: string[] = [];
+  const split = /\s*,\s*and\s+|\s+and\s+|\s*,\s*plus\s+|\s+plus\s+|;\s+/gi;
+  let start = 0;
+  let match = split.exec(text);
+  while (match) {
+    const next = text.slice(match.index + match[0].length);
+    if (clauseBreak(match[0], next)) {
+      const piece = text.slice(start, match.index).trim();
+      if (piece) parts.push(piece);
+      start = match.index + match[0].length;
+    }
+    match = split.exec(text);
+  }
+  const last = text.slice(start).trim();
+  if (last) parts.push(last);
   return parts.length ? parts : [text];
 }
 
-export function clauseKind(clause: string): "progress" | "critical" | "unavailable" | "punch" | "rfi" | "issues" | "finish" | "other" {
+function clauseBreak(separator: string, next: string) {
+  if (/[,;]/.test(separator)) return true;
+  return /^(how many|how much|what|which|who|whom|when|where|why|show|list|are there|is there|tell me|give me|count|open|every|all)\b/i.test(next.trim());
+}
+
+export function clauseKind(clause: string): "progress" | "critical" | "unavailable" | "punch" | "rfi" | "issues" | "finish" | "risk" | "other" {
   const text = folded(clause);
+  if (/\bcritical path\b/.test(text) && /\b(at risk|being delayed|risk of delay|delayed)\b/.test(text)) return "risk";
+  if (/\b(at risk of being delayed|at risk of delay)\b/.test(text) && /\bactivit/.test(text)) return "risk";
   if (/\bcritical path\b/.test(text)) return "critical";
   if (asksUnavailable(text)) return "unavailable";
   if (/\bfinish date\b/.test(text) || /\bwhen does the project finish\b/.test(text) || /\bproject finish\b/.test(text) || /\bscheduled finish\b/.test(text)) return "finish";
@@ -86,15 +106,18 @@ export function localAnswer(projects: Project[], question: string): Answer | nul
     return clauses.length === 1 ? oneClause(projects, asked, asked) : null;
   }
   if (clauses.length === 1) return oneClause(projects, asked, asked);
-  const parts = clauses.map((clause) => oneClause(projects, asked, clause) ?? gapCard(asked, clauseGap(clause)));
+  const ranked = clauses.map((clause) => (clauseKind(clause) === "progress" ? oneClause(projects, asked, clause) : null)).find((part) => part?.rank[0] && /trade/i.test(part.cardTitle));
+  const keptTrade = ranked?.rank[0]?.label ?? "";
+  const parts = clauses.map((clause) => oneClause(projects, asked, clause, keptTrade) ?? gapCard(asked, clauseGap(clause)));
   return mergeAnswers(asked, parts);
 }
 
-function oneClause(projects: Project[], question: string, clause: string): Answer | null {
+function oneClause(projects: Project[], question: string, clause: string, keptTrade = ""): Answer | null {
   const kind = clauseKind(clause);
+  if (kind === "risk") return riskAnswer(projects, question);
   if (kind === "critical") return criticalAnswer(projects, question);
   if (kind === "unavailable") return progressCard(question, "That part is not available.", "", "");
-  if (kind === "finish") return finishAnswer(projects, question);
+  if (kind === "finish") return finishAnswer(projects, question, keptTrade);
   if (kind === "progress") return progressAnswer(projects, question, clause);
   return null;
 }
@@ -178,17 +201,18 @@ function compareAnswer(question: string, captures: CaptureRow[], ask: ProgressAs
 }
 
 function rankAnswer(question: string, captures: CaptureRow[], ask: ProgressAsk): Answer {
-  const grain = ask.grain || (ask.namedPlaces[0] && !ask.namedTrades[0] ? "trade" : ask.namedTrades[0] && !ask.namedPlaces[0] ? "place" : "trade");
+  const grain = ask.grain || namedCountGrain(folded(question)) || (ask.namedPlaces[0] && !ask.namedTrades[0] ? "trade" : ask.namedTrades[0] && !ask.namedPlaces[0] ? "place" : "trade");
   const place = ask.namedPlaces[0] ?? "";
   const trade = ask.namedTrades[0] ?? "";
   const category = ask.namedCategories[0] ?? "";
-  let rows = rankRowsFor(captures, grain, { place, trade, category, projects: ask.namedProjects, placeKind: placeKind(question) });
+  const kind = placeKind(question);
+  let rows = rankRowsFor(captures, grain, { place, trade, category, projects: ask.namedProjects, placeKind: kind });
   if (place && rows.length === 0) {
     const known = captures.some((row) => placeHit(row.record, place));
     return withSource(progressCard(question, known ? placeGap(place) : "That progress is not in the latest capture.", latestDate(captures), sourceName(captures)), captures);
   }
   if (rows.length === 0) {
-    const label = grain === "place" ? "the places" : grain === "category" ? "the categories" : grain === "project" ? "the projects" : "the trades";
+    const label = grainGroup(grain, kind, question);
     return withSource(progressCard(question, `This capture has no single progress total for ${label}.`, latestDate(captures), sourceName(captures)), captures);
   }
   if (ask.mode !== "percent" && rows.every((row) => row.days === null || row.days === undefined)) {
@@ -198,18 +222,18 @@ function rankAnswer(question: string, captures: CaptureRow[], ask: ProgressAsk):
   if (ask.listAhead || ask.countAhead) rows = rows.filter((row) => (row.days ?? 0) > 0);
   const sorted = sortRows(rows, ask.mode);
   const limited = ask.limit ? sorted.slice(0, ask.limit) : sorted;
-  const noun = grainNoun(grain, sorted.length);
+  const noun = grainNoun(grain, sorted.length, kind, question);
   if ((ask.listBehind || ask.countBehind) && sorted.length === 0) {
-    return withSource(progressCard(question, `No ${grainNoun(grain, 0)} are behind.`, latestDate(captures), sourceName(captures)), captures);
+    return withSource(progressCard(question, `No ${grainNoun(grain, 0, kind, question)} are behind.`, latestDate(captures), sourceName(captures)), captures);
   }
   if ((ask.listAhead || ask.countAhead) && sorted.length === 0) {
-    return withSource(progressCard(question, `No ${grainNoun(grain, 0)} are ahead.`, latestDate(captures), sourceName(captures)), captures);
+    return withSource(progressCard(question, `No ${grainNoun(grain, 0, kind, question)} are ahead.`, latestDate(captures), sourceName(captures)), captures);
   }
   const lead = rankLead(ask, grain, sorted, noun);
   const card = progressCard(question, lead, latestDate(captures), sourceName(captures));
   card.rest = rankRest(ask, sorted, latestDate(captures));
   card.visual = "rank";
-  card.cardTitle = rankTitle(ask, grain);
+  card.cardTitle = rankTitle(ask, grain, kind, question);
   card.rank = limited;
   return withSource(card, captures);
 }
@@ -232,6 +256,7 @@ function rankLead(ask: ProgressAsk, grain: Grain, rows: RankRow[], noun: string)
   const title = ask.mode === "ahead" ? "furthest ahead" : ask.mode === "close" ? "closest to plan" : "furthest behind";
   if (tied.length > 1) return `${joinNames(tied.map((row) => row.label))} are tied for ${title}, ${phrase}.`;
   const installed = top.percent === null || top.percent === undefined ? "" : `, with ${pctPoints(top.percent)} installed`;
+  if (ask.namedTrades[0] && grain === "place") return `${ask.namedTrades[0]} is ${title} in ${top.label}, ${phrase}${installed}.`;
   return `${top.label} is ${title}, ${phrase}${installed}.`;
 }
 
@@ -257,8 +282,8 @@ function rankRest(ask: ProgressAsk, rows: RankRow[], latest: string) {
   return bits.join(" ");
 }
 
-function rankTitle(ask: ProgressAsk, grain: Grain) {
-  const noun = grain === "place" ? "place" : grain === "category" ? "category" : grain === "project" ? "project" : "trade";
+function rankTitle(ask: ProgressAsk, grain: Grain, kind: "floor" | "zone" | "place", question: string) {
+  const noun = grainNoun(grain, 1, kind, question);
   if (ask.mode === "percent") return `By ${noun}, least complete first`;
   if (ask.mode === "ahead") return `By ${noun}, furthest ahead first`;
   if (ask.mode === "close") return `By ${noun}, closest to plan first`;
@@ -272,13 +297,13 @@ function readAsk(clause: string, captures: CaptureRow[], projects: Project[]): P
   const places = namedAll(clause, captures.flatMap((row) => [row.record.floorRaw || "", row.record.zoneRaw || ""]).filter((place) => place && !rollupPlace(place)));
   const categories = namedAll(clause, captures.map((row) => row.record.category || "").filter((category) => category && category.toLowerCase() !== "all"));
   const projectNames = namedAll(clause, projects.map((project) => project.name));
-  const grain = askedGrain(text);
+  const grain = askedGrain(text) || namedCountGrain(text);
   const mode = askedMode(text);
   const compare = (/\b(versus|compare)\b/.test(text) || (/\bvs\b/.test(text) && !/\bvs\.? plan\b/.test(text))) || trades.length > 1 || places.length > 1;
   const listBehind = /\b(which|show|list)\b/.test(text) && /\b(trades|places|floors|areas|projects|categories)\b/.test(text) && /\bbehind\b/.test(text) && !/\b(furthest|most|worst|least)\b/.test(text);
   const listAhead = /\b(which|show|list)\b/.test(text) && /\b(trades|places|floors|areas|projects|categories)\b/.test(text) && /\bahead\b/.test(text) && !/\bfurthest\b/.test(text);
-  const countBehind = /\bhow many\b/.test(text) && /\b(trades|places|floors|areas|projects|categories)\b/.test(text) && /\bbehind\b/.test(text);
-  const countAhead = /\bhow many\b/.test(text) && /\b(trades|places|floors|areas|projects|categories)\b/.test(text) && /\bahead\b/.test(text);
+  const countBehind = /\b(trades|places|floors|areas|projects|categories)\b/.test(text) && /\bbehind\b/.test(text) && !/\b(furthest|most behind|which)\b/.test(text) && trades.length === 0;
+  const countAhead = /\b(trades|places|floors|areas|projects|categories)\b/.test(text) && /\bahead\b/.test(text) && !/\b(furthest|which)\b/.test(text) && trades.length === 0;
   const rank =
     /\b(rank|furthest|most behind|least progress|closest to plan|lagging|slipping|worst|progress by|percent complete by|days behind by|top \d+)\b/.test(text) ||
     (/\bwhich\b/.test(text) && /\b(trade|area|floor|hall|level|zone|building|category|project)\b/.test(text) && /\b(behind|ahead|progress)\b/.test(text)) ||
@@ -305,11 +330,18 @@ function askedGrain(text: string): Grain | "" {
   if (/\b(which|rank|by)\b/.test(text) && /\bprojects?\b/.test(text) && !/\btrades?\b/.test(text)) return "project";
   if (/\b(which|rank|by)\b/.test(text) && /\bcategor/.test(text)) return "category";
   if (/\b(which|rank|by)\b/.test(text) && /\btrades?\b/.test(text)) return "trade";
-  if (/\bprogress by trade\b|\bby trade\b|\btrades by\b/.test(text)) return "trade";
+  if (/\bprogress by trade\b|\bby trade\b|\btrades by\b|\btrades\b/.test(text)) return "trade";
   if (/\b(which|rank|by)\b/.test(text) && /\b(area|floor|hall|level|zone|building|place)s?\b/.test(text)) return "place";
   if (/\bwhat\b/.test(text) && /\barea\b/.test(text) && /\b(behind|ahead|progress)\b/.test(text)) return "place";
   if (/\bwhere is\b/.test(text)) return "place";
   if (/\bprogress by (floor|area|hall|level|zone|building)\b/.test(text)) return "place";
+  return "";
+}
+
+function namedCountGrain(text: string): Grain | "" {
+  if (/\bcategories\b/.test(text)) return "category";
+  if (/\b(places|floors|areas)\b/.test(text)) return "place";
+  if (/\btrades\b/.test(text)) return "trade";
   return "";
 }
 
@@ -563,14 +595,32 @@ function currentSchedules(projects: Project[]) {
   return found;
 }
 
-function finishAnswer(projects: Project[], question: string): Answer {
+function finishAnswer(projects: Project[], question: string, keptTrade = ""): Answer {
   const schedules = currentSchedules(projects);
   if (schedules.length === 0) {
     const card = progressCard(question, "The schedule is not in the files.", "", "");
     return card;
   }
-  const dates = [...new Set(schedules.map((item) => scheduleFinish(item.version)).filter(Boolean))];
+  const trade = keptTrade || namedScheduleTrade(question, schedules);
   const asOf = scheduleDate(schedules[0].version);
+  if (trade) {
+    const dates = schedules.flatMap((item) =>
+      item.version.records
+        .filter((record) => tradeMatches(record.trade || record.tradeRaw, trade))
+        .map((record) => record.finish || "")
+        .filter(Boolean),
+    ).sort();
+    const latest = dates.at(-1) ?? "";
+    if (!latest) {
+      const card = progressCard(question, `${trade} finish date is not in the schedule.`, asOf, "Primavera P6");
+      card.sourceLine = asOf ? `Primavera P6 · ${longDate(asOf)}` : "Primavera P6";
+      return card;
+    }
+    const card = progressCard(question, `${trade} finishes ${longDate(latest)}.`, asOf, "Primavera P6");
+    card.sourceLine = asOf ? `Primavera P6 · ${longDate(asOf)}` : "Primavera P6";
+    return card;
+  }
+  const dates = [...new Set(schedules.map((item) => scheduleFinish(item.version)).filter(Boolean))];
   if (dates.length !== 1) {
     const card = progressCard(question, "The schedule finish date is not in the files.", asOf, "Primavera P6");
     return card;
@@ -578,6 +628,70 @@ function finishAnswer(projects: Project[], question: string): Answer {
   const card = progressCard(question, `The project finishes ${longDate(dates[0])}.`, asOf, "Primavera P6");
   card.sourceLine = asOf ? `Primavera P6 · ${longDate(asOf)}` : "Primavera P6";
   return card;
+}
+
+function namedScheduleTrade(question: string, schedules: { project: Project; version: ImportVersion }[]) {
+  const text = folded(question);
+  if (/\bproject finish\b/.test(text) || /\bwhen does the project finish\b/.test(text)) return "";
+  const names = [...new Set(schedules.flatMap((item) => [
+    ...item.project.trades,
+    ...item.version.records.flatMap((record) => [record.trade || "", record.tradeRaw || ""]),
+  ]).filter(Boolean))];
+  return names.sort((a, b) => b.length - a.length).find((name) => new RegExp(`\\b${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(text)) ?? "";
+}
+
+function tradeMatches(value: string, trade: string) {
+  return folded(value) === folded(trade);
+}
+
+function riskAnswer(projects: Project[], question: string): Answer {
+  const schedules = currentSchedules(projects);
+  if (schedules.length === 0) {
+    const card = progressCard(question, "Critical path is not available.", "", "");
+    card.rest = "That comes from the schedule, and the schedule is not in the files.";
+    return card;
+  }
+  const shown = schedules.flatMap((item) =>
+    item.version.records.filter((record) => onCriticalPath(record)).map((record) => ({ item, record })),
+  );
+  const asOf = scheduleDate(schedules[0].version);
+  const dataDate = asOf;
+  const risky = shown.filter(({ record }) => activityAtRisk(record, dataDate));
+  const card = progressCard(
+    question,
+    risky.length === 0
+      ? `None of those ${shown.length} critical path ${shown.length === 1 ? "activity is" : "activities are"} at risk of delay.`
+      : `${risky.length} of those ${shown.length} critical path ${shown.length === 1 ? "activity is" : "activities are"} at risk of delay.`,
+    asOf,
+    "Primavera P6",
+  );
+  card.sourceLine = asOf ? `Primavera P6 · ${longDate(asOf)}` : "Primavera P6";
+  if (risky.length) {
+    card.visual = "list";
+    card.cardTitle = "Critical activities at risk";
+    card.list = risky.map(({ item, record }) => ({
+      projectId: item.project.id,
+      datasetId: item.dataset.id,
+      key: record.key,
+      title: record.title,
+      place: record.locationRaw,
+      due: record.finish ? longDate(record.finish) : "",
+      overdue: "",
+      ball: record.companyRaw,
+      status: record.statusRaw,
+      source: "Primavera P6",
+      color: "#9A9A96",
+    }));
+  }
+  return card;
+}
+
+function activityAtRisk(record: ImportRecord, dataDate: string) {
+  const finish = record.finish || "";
+  const baseline = record.baselineFinish || "";
+  if (finish && baseline && finish > baseline) return true;
+  const open = record.meaning !== "closed" && record.statusRaw.trim().toLowerCase() !== "complete";
+  return Boolean(open && finish && dataDate && finish < dataDate);
 }
 
 function criticalAnswer(projects: Project[], question: string): Answer {
@@ -659,6 +773,7 @@ function gapCard(question: string, gap: string): Answer {
 function clauseGap(clause: string) {
   const kind = clauseKind(clause);
   if (kind === "finish") return "The schedule is not in the files.";
+  if (kind === "risk") return "The schedule is not in the files.";
   if (kind === "unavailable" || kind === "critical") return "That part is not available.";
   return `${clause} isn't in the data, so that part has no answer.`;
 }
@@ -768,11 +883,18 @@ function pctPoints(value: number) {
   return `${value}%`;
 }
 
-function grainNoun(grain: Grain, count: number) {
+function grainNoun(grain: Grain, count: number, kind: "floor" | "zone" | "place" = "place", question = "") {
+  const text = folded(question);
+  if (grain === "place" && (kind === "floor" || /\bfloors\b/.test(text))) return count === 1 ? "floor" : "floors";
+  if (grain === "place" && /\bareas\b/.test(text)) return count === 1 ? "area" : "areas";
   if (grain === "place") return count === 1 ? "place" : "places";
   if (grain === "category") return count === 1 ? "category" : "categories";
   if (grain === "project") return count === 1 ? "project" : "projects";
   return count === 1 ? "trade" : "trades";
+}
+
+function grainGroup(grain: Grain, kind: "floor" | "zone" | "place", question: string) {
+  return `the ${grainNoun(grain, 2, kind, question)}`;
 }
 
 function joinNames(names: string[]) {
