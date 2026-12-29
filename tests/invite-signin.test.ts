@@ -155,8 +155,9 @@ test("invite mail is sent from welcome@coopai.space when the mail credential is 
     assert.match(body.text ?? "", /Confirm invite:\nhttps:\/\/coopai.example\/invite\//);
     assert.match(body.text ?? "", /This link lasts 7 days\./);
     assert.match(body.text ?? "", /If you were not expecting this invite, you can ignore it\./);
-    assert.match(body.html ?? "", /Confirm invite/);
-    assert.match(body.html ?? "", /https:\/\/coopai.example\/invite\//);
+    assert.match(body.html ?? "", />Confirm invite</);
+    assert.match(body.html ?? "", /href="https:\/\/coopai.example\/invite\//);
+    assert.equal((body.html ?? "").includes("<p>https://coopai.example/invite/"), false);
     assert.equal((body.text ?? "").includes("Demo job"), false);
     assert.equal((body.text ?? "").toLowerCase().includes("dashboard"), false);
     assert.equal((body.html ?? "").toLowerCase().includes("dashboard"), false);
@@ -204,6 +205,8 @@ test("a customer admin invite and a resend use the same letter, and a missing ma
     assert.match(first?.text ?? "", /Riley invited you to Letter Co on CoopAI\./);
     assert.match(first?.text ?? "", /Confirm with this email address:\nsam@example.com/);
     assert.match(first?.html ?? "", />Confirm invite</);
+    assert.match(first?.text ?? "", /https:\/\/coopai.example\/invite\//);
+    assert.equal((first?.html ?? "").includes("<p>https://coopai.example/invite/"), false);
 
     const listed = await store.customerPeople("production", riley);
     const inviteId = listed?.invites[0]?.id ?? "";

@@ -67,7 +67,6 @@ export function inviteEmailHtml(input: InviteLetter) {
     `<p>${invitedBy} invited you to ${company} on CoopAI.</p>`,
     `<p>Confirm with this email address:<br>${email}</p>`,
     `<p><a href="${link}" style="display:inline-block;padding:10px 16px;background:#1f1f1f;color:#ffffff;text-decoration:none;border-radius:8px;">Confirm invite</a></p>`,
-    `<p>${link}</p>`,
     `<p>This link lasts 7 days.</p>`,
     `<p>If you were not expecting this invite, you can ignore it.</p>`,
   ].join("");
