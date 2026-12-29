@@ -16,6 +16,7 @@ export function Shell({
   chats = [],
   hideSources = false,
   peopleHref,
+  operatorHref,
   children,
 }: {
   viewerName: string;
@@ -25,6 +26,7 @@ export function Shell({
   chats?: RailChat[];
   hideSources?: boolean;
   peopleHref?: string;
+  operatorHref?: string;
   children: React.ReactNode;
 }) {
   const path = usePathname();
@@ -84,6 +86,11 @@ export function Shell({
               People
             </Link>
           )}
+          {project || !operatorHref ? null : (
+            <Link className="nav-link" href={operatorHref}>
+              Operator
+            </Link>
+          )}
           {project ? (
             <>
               <div className="nav-label">Project</div>
@@ -112,6 +119,11 @@ export function Shell({
               {peopleHref ? (
                 <Link className={path.startsWith("/people") ? "nav-link active" : "nav-link"} href={peopleHref}>
                   People
+                </Link>
+              ) : null}
+              {operatorHref ? (
+                <Link className="nav-link" href={operatorHref}>
+                  Operator
                 </Link>
               ) : null}
               {viewerName ? <RecentChats chats={chats} base={`/projects/${project.id}/assistant`} /> : null}

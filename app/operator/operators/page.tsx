@@ -1,7 +1,10 @@
-import { addOperator, removeOperator } from "@/app/operator-actions";
+import { removeOperator } from "@/app/operator-actions";
+import { AddOperatorForm } from "@/components/AddOperatorForm";
 import { first, Notice } from "@/components/Notice";
 import { openOperator } from "@/lib/operator-page";
 import { listOperators } from "@/lib/store";
+
+const ADD_FAILS = new Set(["need-person-name", "need-email", "bad-email", "dup-operator"]);
 
 export default async function OperatorsPage({
   searchParams,
@@ -11,14 +14,20 @@ export default async function OperatorsPage({
   const opened = await openOperator();
   if (!opened) return null;
   const query = await searchParams;
+  const notice = first(query.n);
   const listed = await listOperators(opened.viewer.stage, opened.viewer);
   const operators = [...(listed?.operators ?? [])].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
 
   return (
     <>
-      <Notice n={first(query.n)} name={first(query.name)} />
-      <h1>Operators</h1>
-      <p className="sub">People who can manage customer accounts.</p>
+      <Notice n={notice} name={first(query.name)} />
+      <div className="page-head">
+        <div>
+          <h1>Operators</h1>
+          <p className="sub">People who can manage customer accounts.</p>
+        </div>
+        {opened.founder ? <AddOperatorForm startOpen={Boolean(notice && ADD_FAILS.has(notice))} /> : null}
+      </div>
       <section className="card">
         <table className="sheet">
           <thead>
@@ -50,24 +59,6 @@ export default async function OperatorsPage({
           </tbody>
         </table>
       </section>
-      {opened.founder ? (
-        <form className="card" action={addOperator} style={{ marginTop: 16 }}>
-          <h2>Add an operator</h2>
-          <label className="entry">
-            <span>Name</span>
-            <input name="name" required maxLength={80} autoComplete="off" />
-          </label>
-          <label className="entry">
-            <span>Email</span>
-            <input name="email" type="email" required maxLength={120} autoComplete="off" />
-          </label>
-          <div className="form-actions">
-            <button className="primary" type="submit">
-              Add operator
-            </button>
-          </div>
-        </form>
-      ) : null}
     </>
   );
 }

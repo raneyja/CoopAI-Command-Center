@@ -5,6 +5,7 @@ import { first, Notice } from "@/components/Notice";
 import { Shell } from "@/components/Shell";
 import { openingGreeting } from "@/lib/greeting";
 import { longDate } from "@/lib/import";
+import { operatorRailHref } from "@/lib/operator-page";
 import { findMember } from "@/lib/members";
 import { canCreateProject, customerSeat, ensureFounder, inviteOnly, listChats, portfolioDashboards, readChat } from "@/lib/store";
 import { visibleProjects, visibleProjectsWithRows } from "@/lib/project-page";
@@ -22,9 +23,10 @@ export default async function ProjectsPage({
   const loaded = question ? await visibleProjectsWithRows() : await visibleProjects();
   const { viewer, projects } = loaded;
   if (viewer) await ensureFounder(viewer.stage, viewer);
+  const operatorHref = viewer ? await operatorRailHref() : undefined;
   if (viewer && (await inviteOnly(viewer.stage, viewer))) {
     return (
-      <Shell viewerName={viewer.name} projects={[]}>
+      <Shell viewerName={viewer.name} projects={[]} operatorHref={operatorHref}>
         <h1>CoopAI is invite only.</h1>
       </Shell>
     );
@@ -32,7 +34,7 @@ export default async function ProjectsPage({
   const seat = viewer ? await customerSeat(viewer.stage, viewer) : null;
   if (viewer && seat?.role === "standard" && projects.length === 0) {
     return (
-      <Shell viewerName={viewer.name} viewerRole="Standard user" projects={[]}>
+      <Shell viewerName={viewer.name} viewerRole="Standard user" projects={[]} operatorHref={operatorHref}>
         <h1>Ask your admin.</h1>
       </Shell>
     );
@@ -60,6 +62,7 @@ export default async function ProjectsPage({
       projects={projects.map((project) => ({ id: project.id, name: project.name }))}
       chats={chats}
       peopleHref={seat?.role === "admin" ? "/people" : undefined}
+      operatorHref={operatorHref}
     >
       {viewer ? (
         <PortfolioStage

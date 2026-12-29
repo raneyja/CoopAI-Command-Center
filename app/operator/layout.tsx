@@ -1,6 +1,7 @@
 import { OperatorShell } from "@/components/OperatorShell";
 import { Shell } from "@/components/Shell";
 import { openOperator } from "@/lib/operator-page";
+import { operatorRailHref } from "@/lib/operator-page";
 import { visibleProjects } from "@/lib/project-page";
 
 export default async function OperatorLayout({ children }: { children: React.ReactNode }) {
@@ -17,7 +18,11 @@ export default async function OperatorLayout({ children }: { children: React.Rea
     );
   }
   return (
-    <Shell viewerName={viewer.name} projects={projects.map((project) => ({ id: project.id, name: project.name }))}>
+    <Shell
+      viewerName={viewer.name}
+      projects={projects.map((project) => ({ id: project.id, name: project.name }))}
+      operatorHref={await operatorRailHref()}
+    >
       <h1>This page is not here.</h1>
     </Shell>
   );
