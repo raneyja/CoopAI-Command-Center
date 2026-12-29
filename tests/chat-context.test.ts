@@ -6,7 +6,7 @@ import path from "node:path";
 import test from "node:test";
 import { answerFromPlans, followUpAnswer, isListFollowUp, planFromQuestion, usesLocalAnswer, type Answer, type Plan } from "../lib/answer";
 import { answerFor } from "../lib/answer-model";
-import { resolveFollowUp, workingSubject, type ChatTurn } from "../lib/chat-context";
+import { lastRealAnswer, resolveFollowUp, workingSubject, type ChatTurn } from "../lib/chat-context";
 import { splitClauses } from "../lib/progress-answer";
 import { columnsFor } from "../lib/import";
 import { readTable } from "../lib/sheet";
@@ -573,7 +573,7 @@ function quietGap(question: string, lead: string): Answer {
 
 function askFiles(project: Project, question: string, turns: ChatTurn[]): Answer {
   if (turns.length && isListFollowUp(question)) {
-    const last = turns.at(-1)?.answer;
+    const last = lastRealAnswer(turns) ?? turns.at(-1)?.answer;
     const listed = last ? followUpAnswer([project], question, last) : null;
     if (listed) return listed;
   }
@@ -669,4 +669,134 @@ test("a working subject survives a gap, and a complete new question starts fresh
   const openPunch = currentRecords(project, "procore-punch").filter((row) => row.meaning === "open");
   assert.equal(livePunch.lead.startsWith(`${openPunch.length} `), true);
   assert.match(livePunch.lead, /punch/);
+});
+
+test("a new measure or source starts fresh, and show them lists the last real records after a gap", async () => {
+  const project = await loadDemo();
+  const acc = currentRecords(project, "acc-issues");
+  const openAcc = acc.filter((row) => row.meaning === "open");
+  const hallBFloor1 = openAcc.filter((row) => underNamed(project, row.placeId, "Hall B") && underNamed(project, row.placeId, "Floor 1"));
+  const closedAcc = acc.filter((row) => row.meaning === "closed");
+  const hallB = openAcc.filter((row) => underNamed(project, row.placeId, "Hall B"));
+  const behind = answerFromPlans([project], "How many trades are behind?", []);
+  assert.equal(behind.lead, "24 trades are behind.");
+  assert.equal(openAcc.length, 29);
+  assert.equal(closedAcc.length, 13);
+  assert.equal(hallB.length, 17);
+  assert.equal(hallBFloor1.length, 7);
+
+  const fileTurns: ChatTurn[] = [];
+  const fileStep = (question: string) => {
+    const answer = askFiles(project, question, fileTurns);
+    fileTurns.push({ question, answer });
+    return answer;
+  };
+
+  fileStep("How many ACC issues are open?");
+  const tradesAbout = fileStep("what about trades?");
+  assert.equal(tradesAbout.lead, "24 trades are behind.");
+  assert.equal(/\bACC\b/.test(tradesAbout.lead), false);
+  assert.equal(tradesAbout.rank.length, 24);
+
+  fileTurns.length = 0;
+  fileStep("How many ACC issues are open?");
+  const tradesBehind = fileStep("what about trades that are behind?");
+  assert.equal(tradesBehind.lead, "24 trades are behind.");
+  assert.equal(tradesBehind.rank.length, 24);
+
+  fileTurns.length = 0;
+  fileStep("How many ACC issues are open?");
+  const electricalAbout = fileStep("what about Electrical?");
+  assert.equal(electricalAbout.lead, "Electrical progress is 86.5% installed vs 100% planned, 19 days behind.");
+
+  fileTurns.length = 0;
+  fileStep("How many ACC issues are open?");
+  const finishAbout = fileStep("what about the finish date?");
+  assert.equal(finishAbout.lead, "The project finishes Mar 2, 2027.");
+
+  fileTurns.length = 0;
+  fileStep("How many ACC issues are open?");
+  const finishHow = fileStep("how about the finish date?");
+  assert.equal(finishHow.lead, "The project finishes Mar 2, 2027.");
+
+  fileTurns.length = 0;
+  fileStep("How many ACC issues are open?");
+  const missing = fileStep("what about Level 3?");
+  assert.equal(missing.lead, "Level 3 is not here.");
+  const shown = fileStep("show them");
+  assert.equal(shown.list.length, 29);
+  assert.match(shown.lead, /^29 ACC issues are open/);
+  assert.equal(shown.list.every((row) => row.source === "ACC" || /ACC/i.test(row.source)), true);
+
+  const kept = workingSubject([project], fileTurns);
+  assert.equal(kept?.source, "acc-issues");
+  assert.equal(kept?.trade, "");
+
+  const liveTurns: ChatTurn[] = [];
+  await askLive(project, "How many ACC issues are open?", liveTurns);
+  const liveTrades = await askLive(project, "what about trades?", liveTurns);
+  assert.equal(liveTrades.lead, "24 trades are behind.");
+
+  liveTurns.length = 0;
+  await askLive(project, "How many ACC issues are open?", liveTurns);
+  const liveBehind = await askLive(project, "what about trades that are behind?", liveTurns);
+  assert.equal(liveBehind.lead, "24 trades are behind.");
+
+  liveTurns.length = 0;
+  await askLive(project, "How many ACC issues are open?", liveTurns);
+  const liveElectrical = await askLive(project, "what about Electrical?", liveTurns);
+  assert.equal(liveElectrical.lead, "Electrical progress is 86.5% installed vs 100% planned, 19 days behind.");
+
+  liveTurns.length = 0;
+  await askLive(project, "How many ACC issues are open?", liveTurns);
+  const liveFinish = await askLive(project, "what about the finish date?", liveTurns);
+  assert.equal(liveFinish.lead, "The project finishes Mar 2, 2027.");
+
+  liveTurns.length = 0;
+  await askLive(project, "How many ACC issues are open?", liveTurns);
+  const liveHowFinish = await askLive(project, "how about the finish date?", liveTurns);
+  assert.equal(liveHowFinish.lead, "The project finishes Mar 2, 2027.");
+
+  liveTurns.length = 0;
+  await askLive(project, "How many ACC issues are open?", liveTurns);
+  const liveMissing = await askLive(project, "what about Level 3?", liveTurns);
+  assert.equal(liveMissing.lead, "Level 3 is not here.");
+  const liveShown = await askLive(project, "show them", liveTurns);
+  assert.equal(liveShown.list.length, 29);
+  assert.match(liveShown.lead, /^29 ACC issues are open/);
+
+  liveTurns.length = 0;
+  await askLive(project, "How many ACC issues are open?", liveTurns);
+  const liveCountBehind = await askLive(project, "how many trades are behind?", liveTurns);
+  assert.equal(liveCountBehind.lead, "24 trades are behind.");
+  const nested = await askLive(project, "what about Hall B Floor 1?", liveTurns);
+  liveTurns.length = 0;
+  await askLive(project, "How many ACC issues are open?", liveTurns);
+  const nestedOnly = await askLive(project, "what about Hall B Floor 1?", liveTurns);
+  assert.equal(nestedOnly.lead.startsWith("7 "), true);
+  assert.equal(rowsOf(nestedOnly).every((row) => /Hall B/.test(row.place) && /Floor 1/.test(row.place)), true);
+  assert.equal(rowsOf(nestedOnly).some((row) => /Hall A/.test(row.place)), false);
+  void nested;
+
+  liveTurns.length = 0;
+  await askLive(project, "How many ACC issues are open?", liveTurns);
+  const closed = await askLive(project, "what about closed ones?", liveTurns);
+  assert.equal(closed.lead.startsWith("13 "), true);
+  assert.match(closed.lead, /closed/);
+
+  liveTurns.length = 0;
+  await askLive(project, "How many ACC issues are open?", liveTurns);
+  assert.equal((await askLive(project, "what about Level 3?", liveTurns)).lead, "Level 3 is not here.");
+  const hall = await askLive(project, "what about Hall B?", liveTurns);
+  assert.equal(hall.lead.startsWith("17 "), true);
+
+  liveTurns.length = 0;
+  await askLive(project, "What is Stair progress?", liveTurns);
+  const same = await askLive(project, "same for Electrical", liveTurns);
+  assert.equal(same.lead, "Electrical progress is 86.5% installed vs 100% planned, 19 days behind.");
+
+  liveTurns.length = 0;
+  await askLive(project, "What is Electrical progress?", liveTurns);
+  const finish = await askLive(project, "What is the finish date?", liveTurns);
+  assert.match(finish.lead, /Electrical finishes Oct 29, 2026/);
 });

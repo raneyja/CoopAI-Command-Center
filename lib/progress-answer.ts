@@ -301,8 +301,8 @@ function readAsk(clause: string, captures: CaptureRow[], projects: Project[]): P
   const compare = (/\b(versus|compare)\b/.test(text) || (/\bvs\b/.test(text) && !/\bvs\.? plan\b/.test(text))) || trades.length > 1 || places.length > 1;
   const listBehind = /\b(which|show|list)\b/.test(text) && /\b(trades|places|floors|areas|projects|categories)\b/.test(text) && /\bbehind\b/.test(text) && !/\b(furthest|most|worst|least)\b/.test(text);
   const listAhead = /\b(which|show|list)\b/.test(text) && /\b(trades|places|floors|areas|projects|categories)\b/.test(text) && /\bahead\b/.test(text) && !/\bfurthest\b/.test(text);
-  const countBehind = /\bhow many\b/.test(text) && /\b(trades|places|floors|areas|projects|categories)\b/.test(text) && /\bbehind\b/.test(text);
-  const countAhead = /\bhow many\b/.test(text) && /\b(trades|places|floors|areas|projects|categories)\b/.test(text) && /\bahead\b/.test(text);
+  const countBehind = /\b(trades|places|floors|areas|projects|categories)\b/.test(text) && /\bbehind\b/.test(text) && !/\b(furthest|most behind|which)\b/.test(text) && trades.length === 0;
+  const countAhead = /\b(trades|places|floors|areas|projects|categories)\b/.test(text) && /\bahead\b/.test(text) && !/\b(furthest|which)\b/.test(text) && trades.length === 0;
   const rank =
     /\b(rank|furthest|most behind|least progress|closest to plan|lagging|slipping|worst|progress by|percent complete by|days behind by|top \d+)\b/.test(text) ||
     (/\bwhich\b/.test(text) && /\b(trade|area|floor|hall|level|zone|building|category|project)\b/.test(text) && /\b(behind|ahead|progress)\b/.test(text)) ||
@@ -329,7 +329,7 @@ function askedGrain(text: string): Grain | "" {
   if (/\b(which|rank|by)\b/.test(text) && /\bprojects?\b/.test(text) && !/\btrades?\b/.test(text)) return "project";
   if (/\b(which|rank|by)\b/.test(text) && /\bcategor/.test(text)) return "category";
   if (/\b(which|rank|by)\b/.test(text) && /\btrades?\b/.test(text)) return "trade";
-  if (/\bprogress by trade\b|\bby trade\b|\btrades by\b/.test(text)) return "trade";
+  if (/\bprogress by trade\b|\bby trade\b|\btrades by\b|\btrades\b/.test(text)) return "trade";
   if (/\b(which|rank|by)\b/.test(text) && /\b(area|floor|hall|level|zone|building|place)s?\b/.test(text)) return "place";
   if (/\bwhat\b/.test(text) && /\barea\b/.test(text) && /\b(behind|ahead|progress)\b/.test(text)) return "place";
   if (/\bwhere is\b/.test(text)) return "place";
