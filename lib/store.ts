@@ -5,7 +5,7 @@ import { sql, transaction } from "./db";
 import { doxelPlaceKey, matchDoxelPlace, missingDoxelPlaces } from "./doxel-places";
 import { applyMissingValues, matchAddedValues, type ConfirmedValue } from "./missing-values";
 import { missingSchedulePlaces } from "./schedule-places";
-import { addPlace, cleanName, cleanProjectName, fillPlace, finishedPlaceId, listPieces, removePlace, renamePlace } from "./locations";
+import { addPlace, cleanName, cleanProjectName, fillPlace, finishedPlaceId, listPieces, locationUnconfirmed, removePlace, renamePlace } from "./locations";
 import {
   columnGate,
   datasetName,
@@ -1243,6 +1243,7 @@ function qualityPlaceId(preset: string, raw: string, locations: Project["locatio
     const [floor = "", room = ""] = raw.split(" · ");
     return matchDoxelPlace(floor, room, locations);
   }
+  if (locationUnconfirmed(raw)) return "";
   return fillPlace(raw, locations).placeId;
 }
 

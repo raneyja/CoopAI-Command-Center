@@ -1,4 +1,5 @@
 import { longDate, meaningLabel, placeOptions } from "./import";
+import { locationUnconfirmed } from "./locations";
 import { asksProgress, clauseKind, localAnswer, needsPlanner, splitClauses } from "./progress-answer";
 import type { Dataset, ImportRecord, Meaning, PresetId, Project } from "./types";
 
@@ -50,6 +51,7 @@ export type RankRow = {
   color: string;
   days?: number | null;
   percent?: number | null;
+  finish?: string;
 };
 
 export type Answer = {
@@ -197,6 +199,15 @@ export function keepAskedSources(question: string, plans: Plan[]): Plan[] {
   if (kept.some((plan) => named.includes(plan.source))) return kept;
   const built = planFromQuestion(question);
   return built ? [built] : plans;
+}
+
+export function plansFromQuestion(question: string): Plan[] {
+  const one = planFromQuestion(question);
+  if (one) return [one];
+  const clauses = splitClauses(question);
+  if (clauses.length < 2) return [];
+  const plans = clauses.map((clause) => planFromQuestion(clause));
+  return plans.every((plan) => plan) ? plans as Plan[] : [];
 }
 
 export function planFromQuestion(question: string): Plan | null {
@@ -560,6 +571,7 @@ function placePathNames(locations: Project["locations"], id: string) {
 function placeFits(projects: Project[], fact: Fact, asked: string) {
   const want = folded(asked);
   if (!want) return true;
+  if (locationUnconfirmed(fact.locationRaw)) return false;
   if (folded(fact.place) === want) return true;
   const segments = fact.place.split(" · ").map((part) => folded(part));
   if (segments.includes(want)) return true;
@@ -904,7 +916,7 @@ function sortFacts(factsIn: Fact[], plan: Plan) {
 
 function asksSchedule(plan: Plan) {
   if (plan.source === "p6-schedule") return true;
-  return /\b(p6|primavera|schedule|critical path|finish date)\b/.test(folded(plan.text));
+  return /\b(p6|primavera|schedule|critical path|finish dates?)\b/.test(folded(plan.text));
 }
 
 function currentFacts(projects: Project[], plan: Plan) {

@@ -23,6 +23,7 @@ test("a file location fills each named place, including a rank the file skipped"
   assert.deepEqual(filled.ids, ["b", "h", "f", "z"]);
   assert.equal(filled.placeId, "z");
   assert.equal(fillPlace("demo data center", tree).placeId, "");
+  assert.equal(fillPlace("Data Center Demo 2025>Electrical>Panel Room (location confirmation pending)", tree).placeId, "");
   assert.equal(fillPlace("HA-L1-N", tree).placeId, "");
   const stopped = fillPlace("Data Center Demo 2025>Missing room", tree);
   assert.deepEqual(stopped.ids, []);

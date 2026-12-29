@@ -215,6 +215,31 @@ function RecordTable({ rows }: { rows: ListRow[] }) {
 }
 
 function RankTable({ rows, base }: { rows: RankRow[]; base: string }) {
+  const finishes = rows.some((row) => row.finish);
+  if (finishes) {
+    return (
+      <table className="sheet">
+        <thead>
+          <tr>
+            <th> </th>
+            <th>Finish</th>
+            <th>As of</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.label}>
+              <td data-label="">
+                <span className="source-dot" style={{ background: row.color }} title={row.source} /> {row.label}
+              </td>
+              <td data-label="Finish">{row.finish || "—"}</td>
+              <td data-label="As of">{row.asOf}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    );
+  }
   const progress = rows.some((row) => row.days !== undefined || row.percent !== undefined);
   if (progress) {
     return (

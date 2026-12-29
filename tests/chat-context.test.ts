@@ -19,6 +19,8 @@ process.env.COOPAI_STORE = path.join(dir, "store.json");
 const ada: Person = { sub: "user:ada", email: "ada@example.com", name: "Ada" };
 const fixtures = path.join(process.cwd(), "tests/fixtures");
 const doxelFile = "/cursor/stores/bc-82df29ec-8c4f-4126-a3a5-efef9e087ac4/uploads/historical-progress.csv";
+const punchFile = "/cursor/stores/bc-82df29ec-8c4f-4126-a3a5-efef9e087ac4/uploads/punch_list (3).csv";
+const rfiFile = "/cursor/stores/bc-82df29ec-8c4f-4126-a3a5-efef9e087ac4/uploads/rfi_list (2).csv";
 
 function plan(text: string, over: Partial<Plan>): Plan {
   return {
@@ -80,6 +82,8 @@ function demoTree(): { name: string; rank: LocationNode["rank"]; parent: string 
     { name: "HIGH ROOF", rank: "Zone", parent: "Hall B/Roof" },
     { name: "UNDERGROUND SITE", rank: "Zone", parent: "Hall B/Underground" },
     { name: "HA-L1-N", rank: "Zone", parent: "Hall A/Floor 1" },
+    { name: "Zone A2", rank: "Zone", parent: "Hall A/Floor 1" },
+    { name: "Panel Room", rank: "Zone", parent: "Hall A/Floor 1" },
     { name: "HA-L1-S", rank: "Zone", parent: "Hall A/Floor 1" },
     { name: "HA-L2-N", rank: "Zone", parent: "Hall A/Floor 2" },
     { name: "HA-L2-S", rank: "Zone", parent: "Hall A/Floor 2" },
@@ -90,7 +94,14 @@ function demoTree(): { name: string; rank: LocationNode["rank"]; parent: string 
   ];
 }
 
+let demoReady: Promise<Project> | null = null;
+
 async function loadDemo(): Promise<Project> {
+  demoReady ??= buildDemo();
+  return demoReady;
+}
+
+async function buildDemo(): Promise<Project> {
   const store = await import("../lib/store");
   await onCustomer(ada);
   const created = await store.createProjectRecord("production", {
@@ -122,18 +133,21 @@ async function loadDemo(): Promise<Project> {
     assert.equal((await store.addProjectName("production", ada, created.id, "trades", trade)).ok, true);
   }
 
-  const punchTable = readTable("punch_list.csv", readFileSync(path.join(fixtures, "punch_list.csv")), "mdy");
+  const punchTable = readTable("punch_list.csv", readFileSync(punchFile), "mdy");
+  const rfiTable = readTable("rfi_list.csv", readFileSync(rfiFile), "mdy");
   const accTable = readTable("issue-summary.xlsx", readFileSync(path.join(fixtures, "issue-summary.xlsx")), "mdy", "Issues");
   const p6Table = readTable("DataCenterDemo2025_P6_Schedule.xer", readFileSync(path.join(fixtures, "DataCenterDemo2025_P6_Schedule.xer")), "mdy");
   const doxelTable = readTable("historical-progress.csv", readFileSync(doxelFile), "mdy");
   assert.equal("code" in punchTable, false);
+  assert.equal("code" in rfiTable, false);
   assert.equal("code" in accTable, false);
   assert.equal("code" in p6Table, false);
   assert.equal("code" in doxelTable, false);
-  if ("code" in punchTable || "code" in accTable || "code" in p6Table || "code" in doxelTable) throw new Error("table");
+  if ("code" in punchTable || "code" in rfiTable || "code" in accTable || "code" in p6Table || "code" in doxelTable) throw new Error("table");
 
   const files: ImportDraft[] = [
     draftFromTable("procore-punch", "Procore punch", "punch_list.csv", punchTable, "2026-11-30"),
+    draftFromTable("procore-rfi", "Procore RFIs", "rfi_list.csv", rfiTable, "2026-11-30"),
     draftFromTable("acc-issues", "ACC issues", "issue-summary.xlsx", accTable, "2026-11-30"),
     draftFromTable("doxel-progress", "Doxel progress", "historical-progress.csv", doxelTable, "2026-12-06"),
     draftFromTable("p6-schedule", "Primavera P6", "DataCenterDemo2025_P6_Schedule.xer", p6Table, "2026-12-06"),
@@ -157,6 +171,9 @@ function plansFor(question: string): Plan[] {
   }
   if (/\bpunch\b/.test(text)) {
     return [plan(question, { ask: /\b(show|list)\b/.test(text) ? "list" : "count", meaning: /\bopen\b/.test(text) ? "open" : "any", source: "procore-punch" })];
+  }
+  if (/\brfis?\b/.test(text)) {
+    return [plan(question, { ask: /\b(show|list)\b/.test(text) ? "list" : "count", meaning: /\bopen\b/.test(text) ? "open" : "any", source: "procore-rfi" })];
   }
   return [];
 }
@@ -202,6 +219,8 @@ test("chat follow-ups keep the last subject, and a new question starts fresh", a
   assert.equal(punchPlaces.every((place) => /Floor 1|Floor 3/.test(place)), true);
   assert.equal(punchRows.some((row) => /Floor 3/.test(row.place)), true);
   assert.equal(punchRows.length, Number(punchThere.lead.match(/^(\d+)/)?.[1] ?? punchRows.length));
+  assert.equal(punchThere.lead.startsWith("5 "), true);
+  assert.equal(punchRows.some((row) => /spare panel|Panel Room|Zone A2/i.test(`${row.title} ${row.place}`)), false);
 
   turns.length = 0;
   const acc = step("How many ACC issues are open?");
@@ -333,6 +352,7 @@ test("a follow-up keeps every counted record, the last status, and the named pla
   assert.match(punchThere.lead, /Floor 3/);
   assert.equal(liveRows.some((row) => /Floor 3/.test(row.place)), true);
   assert.equal(liveRows.length, Number(punchThere.lead.match(/^(\d+)/)?.[1]));
+  assert.equal(punchThere.lead.startsWith("5 "), true);
 
   const acc = answerFromPlans([project], "How many ACC issues are open?", [
     plan("How many ACC issues are open?", { ask: "count", meaning: "open", source: "acc-issues" }),
@@ -422,6 +442,7 @@ test("fresh follow-ups keep the last subject, apply a new status or nested place
   assert.equal(punchRows.some((row) => /Floor 3/.test(row.place)), true);
   assert.equal(punchRows.every((row) => /Floor 1|Floor 3/.test(row.place)), true);
   assert.equal(punchRows.length, Number(punchThere.lead.match(/^(\d+)/)?.[1]));
+  assert.equal(punchThere.lead.startsWith("5 "), true);
 
   turns.length = 0;
   const accOpen = await askLive(project, "How many ACC issues are open?", turns);
@@ -909,4 +930,113 @@ test("places and floors keep their grain, and do not answer as trades", async ()
   liveTurns.length = 0;
   await askLive(project, "What is Electrical progress?", liveTurns);
   assert.match((await askLive(project, "What is the finish date?", liveTurns)).lead, /Electrical finishes Oct 29, 2026/);
+});
+
+test("a chat can stay, leave, and return after a drill-down", async () => {
+  const project = await loadDemo();
+  const punch = currentRecords(project, "procore-punch");
+  const openPunch = punch.filter((row) => row.meaning === "open");
+  const pending = punch.find((row) => /confirmation pending|not supplied/i.test(row.locationRaw));
+  assert.equal(openPunch.length, 9);
+  assert.ok(pending);
+  assert.equal(pending?.placeId, null);
+  assert.match(pending?.locationRaw ?? "", /Panel Room|not supplied|pending/i);
+
+  const turns: ChatTurn[] = [];
+  await askLive(project, "What is Electrical progress?", turns);
+  const finish = await askLive(project, "What is the finish date?", turns);
+  assert.match(finish.lead, /Electrical finishes Oct 29, 2026/);
+  const should = await askLive(project, "Is that when Electrical should as well?", turns);
+  assert.match(should.lead, /Electrical finishes Oct 29, 2026/);
+  const projectFinish = await askLive(project, "What about the entire project?", turns);
+  assert.equal(projectFinish.lead, "The project finishes Mar 2, 2027.");
+  const again = await askLive(project, "for the entire project?", turns);
+  assert.equal(again.lead, "The project finishes Mar 2, 2027.");
+  const back = await askLive(project, "What about Electrical?", turns);
+  assert.match(back.lead, /Electrical finishes Oct 29, 2026/);
+
+  turns.length = 0;
+  await askLive(project, "What is Electrical progress?", turns);
+  await askLive(project, "What is the finish date?", turns);
+  const others = await askLive(project, "What are the finish dates for other trades?", turns);
+  assert.equal(/\bElectrical\b/.test(others.lead), false);
+  assert.equal(others.lead.includes("2823"), false);
+  assert.equal(others.lead.includes("items are in the current file"), false);
+  assert.equal(others.rank.length > 1, true);
+  assert.equal(others.rank.every((row) => row.label !== "Electrical" && Boolean(row.finish)), true);
+  assert.equal(others.rank.some((row) => row.finish), true);
+
+  turns.length = 0;
+  await askLive(project, "What is Electrical progress?", turns);
+  const rfis = await askLive(project, "How many RFIs are open?", turns);
+  assert.match(rfis.lead, /^1 RFI is open/);
+  assert.equal(/\bElectrical\b/.test(rfis.lead), false);
+
+  turns.length = 0;
+  const acc = await askLive(project, "How many ACC issues are open?", turns);
+  assert.match(acc.lead, /^29 ACC issues are open/);
+  const shown = await askLive(project, "show them", turns);
+  assert.equal(shown.list.length, 29);
+  const hallB = await askLive(project, "drill down to Hall B", turns);
+  assert.equal(hallB.lead.startsWith("17 "), true);
+  assert.match(hallB.lead, /Hall B/);
+
+  turns.length = 0;
+  await askLive(project, "Which trade is furthest behind?", turns);
+  await askLive(project, "What location is stair furthest behind in?", turns);
+  const punchThere = await askLive(project, "Are there any punch items open at these locations?", turns);
+  assert.equal(punchThere.lead.startsWith("5 "), true);
+  assert.match(punchThere.lead, /Floor 1/);
+  assert.match(punchThere.lead, /Floor 3/);
+  const punchRows = rowsOf(punchThere);
+  assert.equal(punchRows.length, 5);
+  assert.equal(punchRows.some((row) => /spare panel|Panel Room|Zone A2/i.test(`${row.title} ${row.place}`)), false);
+  const wholePunch = await askLive(project, "what about the entire project?", turns);
+  assert.equal(wholePunch.lead.startsWith("9 "), true);
+  assert.match(wholePunch.lead, /punch/);
+  const punchShown = await askLive(project, "show them", turns);
+  assert.equal(punchShown.list.length, 9);
+
+  turns.length = 0;
+  await askLive(project, "What is Electrical progress?", turns);
+  await askLive(project, "What is the finish date?", turns);
+  const corrected = await askLive(project, "No, I meant the whole project.", turns);
+  assert.equal(corrected.lead, "The project finishes Mar 2, 2027.");
+
+  turns.length = 0;
+  await askLive(project, "What is Stair progress?", turns);
+  const same = await askLive(project, "Same for Electrical.", turns);
+  assert.equal(same.lead, "Electrical progress is 86.5% installed vs 100% planned, 19 days behind.");
+
+  turns.length = 0;
+  await askLive(project, "How many ACC issues are open?", turns);
+  await askLive(project, "what about Hall B?", turns);
+  const hallA = await askLive(project, "What about Hall A?", turns);
+  assert.match(hallA.lead, /Hall A/);
+  assert.equal(hallA.lead.startsWith("17 "), false);
+
+  turns.length = 0;
+  await askLive(project, "How many ACC issues are open?", turns);
+  assert.equal((await askLive(project, "what about Level 3?", turns)).lead, "Level 3 is not here.");
+  const afterGap = await askLive(project, "How many RFIs are open?", turns);
+  assert.match(afterGap.lead, /^1 RFI is open/);
+
+  turns.length = 0;
+  await askLive(project, "Which trade is furthest behind?", turns);
+  await askLive(project, "What location is stair furthest behind in?", turns);
+  await askLive(project, "Are there any punch items open at these locations?", turns);
+  await askLive(project, "what about the entire project?", turns);
+  const those = await askLive(project, "Are there any punch items open at those locations?", turns);
+  assert.equal(those.lead.startsWith("5 "), false);
+  assert.equal(those.lead.startsWith("9 "), true);
+
+  const half = await answerFor([project], "How many RFIs are open, and how many CxAlloy issues are open?");
+  assert.match(half.lead, /1 RFI is open/);
+  assert.match(`${half.rest} ${half.gaps.join(" ")}`, /CxAlloy issues are not in the files/);
+
+  const path = await answerFor([project], "What is on the critical path?");
+  const risk = await answerFor([project], "are any of those activities at risk of being delayed?", [path.question], path, [{ question: path.question, answer: path }]);
+  assert.match(risk.lead, /of those 16 critical path activities/);
+  const tradeFinish = await answerFor([project], "Which trade is furthest behind, and what is the finish date?");
+  assert.match(`${tradeFinish.lead} ${tradeFinish.rest}`, /Stair finishes/);
 });
