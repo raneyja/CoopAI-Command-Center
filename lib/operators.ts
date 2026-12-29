@@ -1,3 +1,4 @@
+import { longDate } from "./import";
 import { emailKey } from "./members";
 import type { Customer, CustomerInvite, Person, Project, Subscription, SubscriptionStatus } from "./types";
 import { SUBSCRIPTION_STATUSES } from "./types";
@@ -58,6 +59,32 @@ export function statusLabel(status: SubscriptionStatus) {
   if (status === "suspended") return "Suspended";
   if (status === "ended") return "Ended";
   return "Active";
+}
+
+export function seatWord(seats: number) {
+  return seats === 1 ? "1 seat" : `${seats} seats`;
+}
+
+export function countWord(count: number, one: string, many: string) {
+  return count === 1 ? `1 ${one}` : `${count} ${many}`;
+}
+
+export function subscriptionLine(subscription: Subscription) {
+  const dates =
+    subscription.startDate && subscription.endDate
+      ? `${longDate(subscription.startDate)} to ${longDate(subscription.endDate)}`
+      : subscription.startDate
+        ? `From ${longDate(subscription.startDate)}`
+        : subscription.endDate
+          ? `Until ${longDate(subscription.endDate)}`
+          : "";
+  return [dates, statusLabel(subscription.status), seatWord(subscription.seats)].filter(Boolean).join(" · ");
+}
+
+export function customerLine(input: { status: SubscriptionStatus; seats: number; people: number; invites: number }) {
+  return [statusLabel(input.status), seatWord(input.seats), countWord(input.people, "person", "people"), countWord(input.invites, "invite", "invites")].join(
+    " · ",
+  );
 }
 
 export function invitesOf(customer: Customer): CustomerInvite[] {

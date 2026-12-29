@@ -67,6 +67,14 @@ export function noticeText(input: {
       return "The invite was sent again.";
     case "invite-saved":
       return "The invite was saved and the email did not send.";
+    case "customer-created":
+      return "The customer was created.";
+    case "subscription-saved":
+      return "The subscription was saved.";
+    case "operator-added":
+      return "The operator was added.";
+    case "operator-removed":
+      return "The operator was removed.";
     case "founder-only":
       return "Only the first operator can change the operator list.";
     case "dup-operator":

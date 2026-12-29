@@ -1,6 +1,7 @@
 import { confirmInvite } from "@/app/invite-actions";
 import { first, Notice } from "@/components/Notice";
 import { Shell } from "@/components/Shell";
+import { operatorRailHref } from "@/lib/operator-page";
 import { readInviteConfirm } from "@/lib/store";
 import { currentViewer } from "@/lib/viewer";
 
@@ -15,9 +16,10 @@ export default async function InviteConfirmPage({
   const query = await searchParams;
   const viewer = await currentViewer();
   const invite = await readInviteConfirm(viewer?.stage ?? "production", token);
+  const operatorHref = viewer ? await operatorRailHref() : undefined;
 
   return (
-    <Shell viewerName={viewer?.name ?? ""} projects={[]}>
+    <Shell viewerName={viewer?.name ?? ""} projects={[]} operatorHref={operatorHref}>
       <Notice n={first(query.n)} name={first(query.name)} />
       {!viewer ? (
         <>

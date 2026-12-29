@@ -3,6 +3,8 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { noticeText } from "../lib/notices";
+import { customerLine, subscriptionLine } from "../lib/operators";
 import type { Person } from "../lib/types";
 
 const dir = mkdtempSync(path.join(tmpdir(), "coopai-operator-"));
@@ -143,4 +145,19 @@ test("an operator can invite a new admin when the customer has no admin left", a
     (await store.inviteCustomerAdminRecord("production", jonathan, created.id, { name: "Casey", email: "casey@example.com" })).ok,
     true,
   );
+});
+
+test("operator save sentences stay plain, and the closed subscription line names the dates, status, and seats", () => {
+  assert.equal(noticeText({ n: "customer-created" }), "The customer was created.");
+  assert.equal(noticeText({ n: "subscription-saved" }), "The subscription was saved.");
+  assert.equal(noticeText({ n: "operator-added" }), "The operator was added.");
+  assert.equal(noticeText({ n: "operator-removed" }), "The operator was removed.");
+  assert.equal(noticeText({ n: "invite-sent" }), "The invite was sent.");
+  assert.equal(noticeText({ n: "invite-resent" }), "The invite was sent again.");
+  assert.equal(noticeText({ n: "invite-saved" }), "The invite was saved and the email did not send.");
+  assert.equal(
+    subscriptionLine({ startDate: "2026-12-29", endDate: "2027-12-29", seats: 1, status: "active" }),
+    "Dec 29, 2026 to Dec 29, 2027 · Active · 1 seat",
+  );
+  assert.equal(customerLine({ status: "active", seats: 1, people: 0, invites: 1 }), "Active · 1 seat · 0 people · 1 invite");
 });

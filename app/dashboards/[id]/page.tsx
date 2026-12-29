@@ -4,6 +4,7 @@ import { first, Notice } from "@/components/Notice";
 import { Shell } from "@/components/Shell";
 import { answerFor } from "@/lib/answer-model";
 import { findMember } from "@/lib/members";
+import { operatorRailHref } from "@/lib/operator-page";
 import { listChats, portfolioDashboards, savedBy } from "@/lib/store";
 import { visibleProjectsWithRows } from "@/lib/project-page";
 
@@ -38,8 +39,9 @@ export default async function PortfolioDashboardPage({
     return member && member.role !== "viewer";
   }) && savedBy(dashboard, viewer);
   const chats = await listChats(viewer.stage, viewer, "");
+  const operatorHref = await operatorRailHref();
   return (
-    <Shell viewerName={viewer.name} projects={projects.map((project) => ({ id: project.id, name: project.name }))} chats={chats}>
+    <Shell viewerName={viewer.name} projects={projects.map((project) => ({ id: project.id, name: project.name }))} chats={chats} operatorHref={operatorHref}>
       <Notice n={first(query.n)} name={first(query.name)} child={first(query.child)} parent={first(query.parent)} structure={first(query.structure)} />
       <DashboardBoard projectId="" dashboard={dashboard} charts={charts} canSave={canSave} base="/" library="/dashboards" />
     </Shell>

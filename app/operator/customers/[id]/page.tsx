@@ -1,8 +1,13 @@
-import { inviteCustomerAdmin, resendCustomerInvite, saveSubscription } from "@/app/operator-actions";
+import { resendCustomerInvite } from "@/app/operator-actions";
+import { InviteAdminForm } from "@/components/InviteAdminForm";
 import { first, Notice } from "@/components/Notice";
-import { statusLabel } from "@/lib/operators";
+import { SubscriptionCard } from "@/components/SubscriptionCard";
 import { openOperator } from "@/lib/operator-page";
+import { customerLine, subscriptionLine } from "@/lib/operators";
 import { operatorCustomer } from "@/lib/store";
+
+const SUBSCRIPTION_FAILS = new Set(["bad-date", "bad-status", "bad-seats"]);
+const INVITE_FAILS = new Set(["need-person-name", "need-email", "bad-email", "dup-invite", "has-admin"]);
 
 export default async function OperatorCustomerPage({
   params,
@@ -15,6 +20,7 @@ export default async function OperatorCustomerPage({
   if (!opened) return null;
   const { id } = await params;
   const query = await searchParams;
+  const notice = first(query.n);
   const customer = await operatorCustomer(opened.viewer.stage, opened.viewer, id);
   if (!customer) {
     return (
@@ -28,51 +34,26 @@ export default async function OperatorCustomerPage({
 
   return (
     <>
-      <Notice n={first(query.n)} name={first(query.name)} />
+      <Notice n={notice} name={first(query.name)} />
       <h1>{customer.name}</h1>
       <p className="sub">
-        {statusLabel(customer.subscription.status)}
-        {customer.subscription.seats === 1 ? " · 1 seat" : ` · ${customer.subscription.seats} seats`}
+        {customerLine({
+          status: customer.subscription.status,
+          seats: customer.subscription.seats,
+          people: people.length,
+          invites: invites.length,
+        })}
       </p>
 
-      <form className="card" action={saveSubscription}>
-        <h2>Subscription</h2>
-        <input type="hidden" name="customerId" value={customer.id} />
-        <label className="entry">
-          <span>Start date</span>
-          <input type="date" name="startDate" defaultValue={customer.subscription.startDate} />
-        </label>
-        <label className="entry">
-          <span>End date</span>
-          <input type="date" name="endDate" defaultValue={customer.subscription.endDate} />
-        </label>
-        <label className="entry">
-          <span>Seats</span>
-          <input type="number" name="seats" min={0} step={1} defaultValue={customer.subscription.seats} required />
-        </label>
-        <label className="entry">
-          <span>Status</span>
-          <select name="status" defaultValue={customer.subscription.status}>
-            <option value="active">Active</option>
-            <option value="suspended">Suspended</option>
-            <option value="ended">Ended</option>
-          </select>
-        </label>
-        <div className="form-actions">
-          <button className="primary" type="submit">
-            Save subscription
-          </button>
-        </div>
-      </form>
-
-      <section className="card" style={{ marginTop: 16 }}>
-        <h2>Seats</h2>
-        <p>{customer.subscription.seats === 1 ? "1 seat" : `${customer.subscription.seats} seats`}</p>
-        <p className="hint">
-          {people.length === 1 ? "1 person" : `${people.length} people`}
-          {invites.length === 1 ? " · 1 invite" : ` · ${invites.length} invites`}
-        </p>
-      </section>
+      <SubscriptionCard
+        customerId={customer.id}
+        startDate={customer.subscription.startDate}
+        endDate={customer.subscription.endDate}
+        seats={customer.subscription.seats}
+        status={customer.subscription.status}
+        line={subscriptionLine(customer.subscription)}
+        startOpen={Boolean(notice && SUBSCRIPTION_FAILS.has(notice))}
+      />
 
       <section className="card" style={{ marginTop: 16 }}>
         <h2>People</h2>
@@ -95,58 +76,41 @@ export default async function OperatorCustomerPage({
             </tbody>
           </table>
         ) : null}
-        {invites.length > 0 ? (
-          <>
-            <h2 style={{ marginTop: 18 }}>Invites</h2>
-            <table className="sheet">
-              <thead>
-                <tr>
-                  <th>Name</th>
-                  <th>Email</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>
-                {invites.map((invite) => (
-                  <tr key={invite.id}>
-                    <td>{invite.name}</td>
-                    <td>{invite.email}</td>
-                    <td>
-                      <form action={resendCustomerInvite}>
-                        <input type="hidden" name="customerId" value={customer.id} />
-                        <input type="hidden" name="inviteId" value={invite.id} />
-                        <button className="ghost" type="submit">
-                          Resend
-                        </button>
-                      </form>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </>
-        ) : null}
       </section>
 
-      {customer.hasAdmin ? null : (
-        <form className="card" action={inviteCustomerAdmin} style={{ marginTop: 16 }}>
-          <h2>Invite an admin</h2>
-          <input type="hidden" name="customerId" value={customer.id} />
-          <label className="entry">
-            <span>Name</span>
-            <input name="name" required maxLength={80} autoComplete="off" />
-          </label>
-          <label className="entry">
-            <span>Email</span>
-            <input name="email" type="email" required maxLength={120} autoComplete="off" />
-          </label>
-          <div className="form-actions">
-            <button className="primary" type="submit">
-              Save invite
-            </button>
-          </div>
-        </form>
-      )}
+      {invites.length > 0 ? (
+        <section className="card" style={{ marginTop: 16 }}>
+          <h2>Invites</h2>
+          <table className="sheet">
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Email</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {invites.map((invite) => (
+                <tr key={invite.id}>
+                  <td>{invite.name}</td>
+                  <td>{invite.email}</td>
+                  <td>
+                    <form action={resendCustomerInvite}>
+                      <input type="hidden" name="customerId" value={customer.id} />
+                      <input type="hidden" name="inviteId" value={invite.id} />
+                      <button className="ghost" type="submit">
+                        Resend
+                      </button>
+                    </form>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      ) : null}
+
+      {customer.hasAdmin ? null : <InviteAdminForm customerId={customer.id} startOpen={Boolean(notice && INVITE_FAILS.has(notice))} />}
     </>
   );
 }

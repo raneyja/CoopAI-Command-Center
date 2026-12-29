@@ -199,6 +199,24 @@ h1 { margin: 0; font-size: 28px; font-weight: 650; letter-spacing: -0.03em; }
 
 .sub { margin: 6px 0 20px; color: var(--muted); }
 
+.page-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 8px;
+}
+.page-head .sub { margin-bottom: 12px; }
+.page-head .operator-form { width: min(420px, 100%); flex: none; }
+.card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.card-head h2 { margin: 0; }
+.card-head .hint { margin: 6px 0 0; }
+
 .home-grid, .settings-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.15fr) minmax(280px, 0.9fr);
@@ -278,6 +296,8 @@ h1 { margin: 0; font-size: 28px; font-weight: 650; letter-spacing: -0.03em; }
   .source-group-top { flex-direction: column; align-items: stretch; }
   .source-sort select { width: 100%; }
   .import-progress { flex-direction: column; align-items: stretch; }
+  .page-head { flex-direction: column; align-items: stretch; }
+  .page-head .operator-form { width: 100%; }
 }
 
 .entry { display: flex; flex-direction: column; gap: 6px; margin-top: 14px; }

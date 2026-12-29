@@ -21,7 +21,7 @@ export async function createCustomer(formData: FormData) {
   const result = await createCustomerAccount(viewer.stage, asPerson(viewer), String(formData.get("name") ?? ""));
   revalidatePath("/operator");
   if (!result.ok) redirect(`/operator?${failQuery(result)}`);
-  redirect(`/operator/customers/${result.id}`);
+  redirect(`/operator/customers/${result.id}?n=customer-created`);
 }
 
 export async function saveSubscription(formData: FormData) {
@@ -36,7 +36,7 @@ export async function saveSubscription(formData: FormData) {
   });
   revalidatePath(back);
   if (!result.ok) redirect(`${back}?${failQuery(result)}`);
-  redirect(back);
+  redirect(`${back}?n=subscription-saved`);
 }
 
 export async function inviteCustomerAdmin(formData: FormData) {
@@ -82,7 +82,7 @@ export async function addOperator(formData: FormData) {
   });
   revalidatePath("/operator/operators");
   if (!result.ok) redirect(`/operator/operators?${failQuery(result)}`);
-  redirect("/operator/operators");
+  redirect("/operator/operators?n=operator-added");
 }
 
 export async function removeOperator(formData: FormData) {
@@ -90,7 +90,7 @@ export async function removeOperator(formData: FormData) {
   const result = await removeOperatorRecord(viewer.stage, asPerson(viewer), String(formData.get("email") ?? ""));
   revalidatePath("/operator/operators");
   if (!result.ok) redirect(`/operator/operators?${failQuery(result)}`);
-  redirect("/operator/operators");
+  redirect("/operator/operators?n=operator-removed");
 }
 
 async function requireViewer(back: string) {

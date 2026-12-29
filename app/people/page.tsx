@@ -1,6 +1,7 @@
 import { assignPersonProjects, changePersonRole, invitePerson, removeCustomerPerson, resendPersonInvite } from "@/app/people-actions";
 import { first, Notice } from "@/components/Notice";
 import { Shell } from "@/components/Shell";
+import { operatorRailHref } from "@/lib/operator-page";
 import { customerPeople, customerSeat, listProjectShells } from "@/lib/store";
 import { currentViewer } from "@/lib/viewer";
 
@@ -21,9 +22,10 @@ export default async function PeoplePage({
   const seat = await customerSeat(viewer.stage, viewer);
   const listed = await customerPeople(viewer.stage, viewer);
   const projects = await listProjectShells(viewer.stage, viewer);
+  const operatorHref = await operatorRailHref();
   if (!seat || seat.role !== "admin" || !listed) {
     return (
-      <Shell viewerName={viewer.name} projects={projects.map((project) => ({ id: project.id, name: project.name }))}>
+      <Shell viewerName={viewer.name} projects={projects.map((project) => ({ id: project.id, name: project.name }))} operatorHref={operatorHref}>
         <h1>This page is not here.</h1>
       </Shell>
     );
@@ -35,6 +37,7 @@ export default async function PeoplePage({
       viewerRole="Admin"
       projects={projects.map((project) => ({ id: project.id, name: project.name }))}
       peopleHref="/people"
+      operatorHref={operatorHref}
     >
       <Notice n={first(query.n)} name={first(query.name)} />
       <h1>People</h1>

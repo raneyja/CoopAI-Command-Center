@@ -9,3 +9,7 @@ export const openOperator = cache(async (): Promise<{ viewer: Viewer; founder: b
   if (!access.operator) return null;
   return { viewer, founder: access.founder };
 });
+
+export async function operatorRailHref() {
+  return (await openOperator()) ? "/operator" : undefined;
+}

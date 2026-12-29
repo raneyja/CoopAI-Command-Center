@@ -3,6 +3,7 @@ import { createBoard } from "@/app/dashboard-actions";
 import { first, Notice } from "@/components/Notice";
 import { Shell } from "@/components/Shell";
 import { findMember } from "@/lib/members";
+import { operatorRailHref } from "@/lib/operator-page";
 import { inviteOnly, listChats, portfolioDashboards } from "@/lib/store";
 import { visibleProjects } from "@/lib/project-page";
 
@@ -20,9 +21,10 @@ export default async function PortfolioDashboardsPage({
       </Shell>
     );
   }
+  const operatorHref = await operatorRailHref();
   if (await inviteOnly(viewer.stage, viewer)) {
     return (
-      <Shell viewerName={viewer.name} projects={[]}>
+      <Shell viewerName={viewer.name} projects={[]} operatorHref={operatorHref}>
         <h1>CoopAI is invite only.</h1>
       </Shell>
     );
@@ -34,7 +36,7 @@ export default async function PortfolioDashboardsPage({
   });
   const chats = await listChats(viewer.stage, viewer, "");
   return (
-    <Shell viewerName={viewer.name} projects={projects.map((project) => ({ id: project.id, name: project.name }))} chats={chats}>
+    <Shell viewerName={viewer.name} projects={projects.map((project) => ({ id: project.id, name: project.name }))} chats={chats} operatorHref={operatorHref}>
       <Notice n={first(query.n)} name={first(query.name)} child={first(query.child)} parent={first(query.parent)} structure={first(query.structure)} />
       <h1>Dashboards</h1>
       <p className="sub">Across the projects you can open</p>
