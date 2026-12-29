@@ -8,6 +8,7 @@ import { readTable } from "../lib/sheet";
 import { findingParts } from "../components/AnswerCard";
 import { columnsFor } from "../lib/import";
 import type { ImportDraft, Person } from "../lib/types";
+import { onCustomer } from "./on-customer";
 
 const dir = mkdtempSync(path.join(tmpdir(), "coopai-dogfood-"));
 process.env.COOPAI_STORE = path.join(dir, "store.json");
@@ -55,6 +56,7 @@ function plan(text: string, over: Partial<Plan>): Plan {
 
 async function loadedProject() {
   const store = await import("../lib/store");
+  await onCustomer(ada);
   const created = await store.createProjectRecord("production", { name: "Repair Job", structureId: "hall", copyFromId: "", person: ada });
   assert.equal(created.ok, true);
   if (!created.ok) throw new Error("create");
@@ -178,6 +180,7 @@ test("follow-ups list the last open records, and a new question does not inherit
 
 test("show results after the demo ACC count lists the 29 open issues, not the 42 in the file", async () => {
   const store = await import("../lib/store");
+  await onCustomer(ada);
   const created = await store.createProjectRecord("production", { name: "Demo Files", structureId: "hall", copyFromId: "", person: ada });
   assert.equal(created.ok, true);
   if (!created.ok) throw new Error("create");

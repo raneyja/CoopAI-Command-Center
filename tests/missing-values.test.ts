@@ -7,6 +7,7 @@ import { valueRows } from "../lib/import";
 import { missingPlaces, missingValues, placeGap } from "../lib/missing-values";
 import type { ConfirmedValue } from "../lib/missing-values";
 import type { ImportDraft, LocationNode, Person, Project } from "../lib/types";
+import { onCustomer } from "./on-customer";
 
 const dir = mkdtempSync(path.join(tmpdir(), "coopai-missing-values-"));
 process.env.COOPAI_STORE = path.join(dir, "store.json");
@@ -16,6 +17,7 @@ const mia: Person = { sub: "user:mia", email: "mia@example.com", name: "Mia" };
 
 test("a missing trade and a missing company are offered, and a file value can still match an existing name", async () => {
   const store = await import("../lib/store");
+  await onCustomer(ada);
   const created = await store.createProjectRecord("production", {
     name: "Name job",
     structureId: "building-hall-level-zone",
@@ -51,6 +53,7 @@ test("a missing trade and a missing company are offered, and a file value can st
 
 test("a missing hall, a missing floor, the same floor under two halls, and a path that names the floor first", async () => {
   const store = await import("../lib/store");
+  await onCustomer(ada);
   const created = await store.createProjectRecord("production", {
     name: "Hall job",
     structureId: "building-hall-level-zone",
@@ -131,6 +134,7 @@ test("a one-part name is offered under the one building, not as a room", () => {
 
 test("a member who can import cannot add a missing value", async () => {
   const store = await import("../lib/store");
+  await onCustomer(ada);
   const created = await store.createProjectRecord("production", {
     name: "Member job",
     structureId: "building-hall-level-zone",
@@ -167,6 +171,7 @@ test("two buildings do not guess which building a missing hall belongs to", () =
 
 test("an admin confirms a missing hall under the chosen building", async () => {
   const store = await import("../lib/store");
+  await onCustomer(ada);
   const created = await store.createProjectRecord("production", {
     name: "Two buildings",
     structureId: "building-hall-level-zone",
@@ -203,6 +208,7 @@ test("an admin confirms a missing hall under the chosen building", async () => {
 
 test("the next upload reuses a match saved for a value that was added", async () => {
   const store = await import("../lib/store");
+  await onCustomer(ada);
   const created = await store.createProjectRecord("production", {
     name: "Reuse added",
     structureId: "building-hall-level-zone",
@@ -251,6 +257,7 @@ test("the next upload reuses a match saved for a value that was added", async ()
 
 test("a missing hall does not put the room under another hall that already has the floor", async () => {
   const store = await import("../lib/store");
+  await onCustomer(ada);
   const created = await store.createProjectRecord("production", {
     name: "Missing hall job",
     structureId: "building-hall-level-zone",
@@ -310,6 +317,7 @@ test("a missing hall does not put the room under another hall that already has t
 
 test("a name that is too long is not added", async () => {
   const store = await import("../lib/store");
+  await onCustomer(ada);
   const created = await store.createProjectRecord("production", {
     name: "Long name job",
     structureId: "building",

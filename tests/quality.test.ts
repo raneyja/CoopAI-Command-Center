@@ -7,6 +7,7 @@ import { columnsFor } from "../lib/import";
 import { noticeText } from "../lib/notices";
 import { historyRows, qualityReport, sourceState, sourceStateLabel } from "../lib/quality";
 import type { Dataset, ImportDraft, ImportRecord, Person } from "../lib/types";
+import { onCustomer } from "./on-customer";
 
 const banned = ["catalog", "lookup", "partial", "register", "field", "publication", "not established"];
 const dir = mkdtempSync(path.join(tmpdir(), "coopai-quality-"));
@@ -41,6 +42,7 @@ function record(patch: Partial<ImportRecord>): ImportRecord {
 
 test("history keeps the current import, older ones, and a rejected file", async () => {
   const store = await import("../lib/store");
+  await onCustomer(ada);
   const created = (await store.createProjectRecord("production", {
     name: "Quality job",
     structureId: "hall",

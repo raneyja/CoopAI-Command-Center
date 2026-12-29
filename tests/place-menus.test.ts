@@ -6,6 +6,7 @@ import test from "node:test";
 import { ancestorIds, chooseRank, chosenPlaceId, placesUnder } from "../lib/locations";
 import { reviewImport } from "../lib/import";
 import type { LocationNode, Person } from "../lib/types";
+import { onCustomer } from "./on-customer";
 
 const dir = mkdtempSync(path.join(tmpdir(), "coopai-places-"));
 process.env.COOPAI_STORE = path.join(dir, "store.json");
@@ -44,6 +45,7 @@ test("stopping early keeps the last chosen place, and an earlier change clears w
 
 test("a saved location match is one place, including when the last rank is left empty", async () => {
   const store = await import("../lib/store");
+  await onCustomer(ada);
   const created = await store.createProjectRecord("production", {
     name: "Data Center - Demo Project 1",
     structureId: "building-hall-level-zone",

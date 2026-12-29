@@ -30,6 +30,8 @@ Dark sidebar on every page: Portfolio, the current project, Assistant, Dashboard
 
 Sign-in for this build is the host sign-in. The email and password screen in the page designs is the later standalone product.
 
+Each project, dashboard, answer, chat, recent question, source file, and evidence row belongs to one customer. A person belongs to one customer. A person on one customer cannot open another customer's project, answer, dashboard, or evidence. Existing projects sit on the CoopAI test customer. A signed-in person who is not on a customer cannot see those projects and cannot create a project.
+
 The first members screen is project role only: admin, member, viewer. Limiting which datasets a person can see waits until a second tool is connected. Portfolio is not a separate role.
 
 ## Location tree

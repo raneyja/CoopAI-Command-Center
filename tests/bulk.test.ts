@@ -5,6 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { noticeText } from "../lib/notices";
 import type { Person } from "../lib/types";
+import { onCustomer } from "./on-customer";
 
 const dir = mkdtempSync(path.join(tmpdir(), "coopai-bulk-"));
 process.env.COOPAI_STORE = path.join(dir, "store.json");
@@ -13,6 +14,7 @@ const ada: Person = { sub: "user:ada", email: "ada@example.com", name: "Ada" };
 
 test("one paste adds trades and companies, and a duplicate does not reject the rest", async () => {
   const store = await import("../lib/store");
+  await onCustomer(ada);
   const created = await store.createProjectRecord("production", {
     name: "East Job",
     structureId: "hall-level",
@@ -60,6 +62,7 @@ test("one paste adds trades and companies, and a duplicate does not reject the r
 
 test("one paste adds rooms under the chosen parent, and a sibling name is skipped", async () => {
   const store = await import("../lib/store");
+  await onCustomer(ada);
   const created = await store.createProjectRecord("production", {
     name: "West Job",
     structureId: "hall-level",
@@ -93,6 +96,7 @@ test("one paste adds rooms under the chosen parent, and a sibling name is skippe
 
 test("one paste adds people, and a bad line does not reject the rest", async () => {
   const store = await import("../lib/store");
+  await onCustomer(ada);
   const created = await store.createProjectRecord("production", {
     name: "People Job",
     structureId: "hall",

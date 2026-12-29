@@ -7,6 +7,7 @@ import { answerFromPlans } from "../lib/answer";
 import { columnsFor, latestReportDate, reviewImport } from "../lib/import";
 import { IMPORT_PRESETS } from "../lib/presets";
 import type { ImportDraft, Person } from "../lib/types";
+import { onCustomer } from "./on-customer";
 
 const dir = mkdtempSync(path.join(tmpdir(), "coopai-doxel-"));
 process.env.COOPAI_STORE = path.join(dir, "store.json");
@@ -53,6 +54,7 @@ test("a new import offers Doxel and does not offer CxAlloy", () => {
 
 test("Doxel keeps the latest capture and does not add a rollup to a detail row", async () => {
   const store = await import("../lib/store");
+  await onCustomer(ada);
   const created = await store.createProjectRecord("production", { name: "Progress Job", structureId: "hall", copyFromId: "", person: ada });
   assert.equal(created.ok, true);
   if (!created.ok) return;
@@ -168,6 +170,7 @@ test("Doxel keeps the latest capture and does not add a rollup to a detail row",
 
 test("progress ranking says when Doxel is not loaded, and a portfolio ranks projects", async () => {
   const store = await import("../lib/store");
+  await onCustomer(ada);
   const bare = await store.createProjectRecord("production", { name: "Empty Job", structureId: "hall", copyFromId: "", person: ada });
   assert.equal(bare.ok, true);
   if (!bare.ok) return;

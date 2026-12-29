@@ -5,6 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { valueRows } from "../lib/import";
 import type { Person } from "../lib/types";
+import { onCustomer } from "./on-customer";
 
 const dir = mkdtempSync(path.join(tmpdir(), "coopai-match-"));
 process.env.COOPAI_STORE = path.join(dir, "store.json");
@@ -13,6 +14,7 @@ const ada: Person = { sub: "user:ada", email: "ada@example.com", name: "Ada" };
 
 test("choosing a company saves that row, and leaving it unmatched stays unmatched", async () => {
   const store = await import("../lib/store");
+  await onCustomer(ada);
   const created = await store.createProjectRecord("production", {
     name: "Match job",
     structureId: "hall",

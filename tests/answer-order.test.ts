@@ -9,6 +9,7 @@ import { answerFromPlans, followUpAnswer, type Plan } from "../lib/answer";
 import { columnsFor } from "../lib/import";
 import { readTable } from "../lib/sheet";
 import type { ImportDraft, Person } from "../lib/types";
+import { onCustomer } from "./on-customer";
 
 const dir = mkdtempSync(path.join(tmpdir(), "coopai-answer-order-"));
 process.env.COOPAI_STORE = path.join(dir, "store.json");
@@ -96,6 +97,7 @@ async function acceptSchedule(store: typeof import("../lib/store"), projectId: s
 
 test("a sentence answer puts the sentences above the expand control, and opening it shows those records", async () => {
   const store = await import("../lib/store");
+  await onCustomer(ada);
   const created = await store.createProjectRecord("production", { name: "Order job", structureId: "hall", copyFromId: "", person: ada });
   assert.equal(created.ok, true);
   if (!created.ok) return;
@@ -131,6 +133,7 @@ test("a sentence answer puts the sentences above the expand control, and opening
 
 test("a finish-date question uses the schedule only after it is accepted", async () => {
   const store = await import("../lib/store");
+  await onCustomer(ada);
   const created = await store.createProjectRecord("production", { name: "Finish job", structureId: "hall", copyFromId: "", person: ada });
   assert.equal(created.ok, true);
   if (!created.ok) return;
@@ -163,6 +166,7 @@ test("a finish-date question uses the schedule only after it is accepted", async
 
 test("the next question uses a newer accepted export, and a follow-up keeps the earlier records", async () => {
   const store = await import("../lib/store");
+  await onCustomer(ada);
   const created = await store.createProjectRecord("production", { name: "Export job", structureId: "hall", copyFromId: "", person: ada });
   assert.equal(created.ok, true);
   if (!created.ok) return;
@@ -198,7 +202,9 @@ test("the next question uses a newer accepted export, and a follow-up keeps the 
 
 test("a portfolio question uses a schedule accepted on one project", async () => {
   const store = await import("../lib/store");
+  await onCustomer(ada);
   const lee: Person = { sub: "user:lee", email: "lee@example.com", name: "Lee" };
+  await onCustomer(lee);
   const first = await store.createProjectRecord("production", { name: "North job", structureId: "hall", copyFromId: "", person: lee });
   const second = await store.createProjectRecord("production", { name: "South job", structureId: "hall", copyFromId: "", person: lee });
   assert.equal(first.ok, true);
@@ -218,6 +224,7 @@ test("a portfolio question uses a schedule accepted on one project", async () =>
 
 test("an open-item count does not include schedule activities", async () => {
   const store = await import("../lib/store");
+  await onCustomer(ada);
   const created = await store.createProjectRecord("production", { name: "Count job", structureId: "hall", copyFromId: "", person: ada });
   assert.equal(created.ok, true);
   if (!created.ok) return;
@@ -245,6 +252,7 @@ test("an open-item count does not include schedule activities", async () => {
 
 test("a deleted file is gone from the next question", async () => {
   const store = await import("../lib/store");
+  await onCustomer(ada);
   const created = await store.createProjectRecord("production", { name: "Delete job", structureId: "hall", copyFromId: "", person: ada });
   assert.equal(created.ok, true);
   if (!created.ok) return;

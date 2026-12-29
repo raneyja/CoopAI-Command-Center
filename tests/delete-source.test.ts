@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import type { ImportDraft, Person } from "../lib/types";
+import { onCustomer } from "./on-customer";
 
 const dir = mkdtempSync(path.join(tmpdir(), "coopai-delete-source-"));
 process.env.COOPAI_STORE = path.join(dir, "store.json");
@@ -35,6 +36,7 @@ function rfi(name: string, date: string): ImportDraft {
 
 test("deleting a source removes its imports and leaves the other source", async () => {
   const store = await import("../lib/store");
+  await onCustomer(ada);
   const created = await store.createProjectRecord("production", {
     name: "Delete job",
     structureId: "hall",

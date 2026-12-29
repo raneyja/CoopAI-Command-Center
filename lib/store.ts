@@ -17,6 +17,16 @@ import {
   savedChoices,
   valueRows,
 } from "./import";
+import {
+  TEST_CUSTOMER_ID,
+  TEST_CUSTOMER_NAME,
+  customerDashboards,
+  customerFor,
+  keepCustomers,
+  placePerson,
+  portfolioBag,
+  projectOnCustomer,
+} from "./customers";
 import { displayName, findMember, inviteMember, isRole, personLines, removeMember, renameMember, requireAdmin, requireImporter, setMemberRole } from "./members";
 import { asPreset, distinctTrades, scopeGate, scopeLabel } from "./presets";
 import { DEFAULT_TIME_ZONE, isTimeZone, structureById } from "./setup";
@@ -24,6 +34,7 @@ import type {
   ColumnChoice,
   Added,
   Created,
+  Customer,
   Dashboard,
   DataStage,
   Fail,
@@ -36,39 +47,80 @@ import type {
 } from "./types";
 
 type StoredTurn = { question: string; answer: Answer; image?: string };
-type StoredChat = { id: string; projectId: string; owner: string; turns: StoredTurn[] };
-type StoreFile = { projects: Project[]; questions?: string[]; dashboards?: Dashboard[]; chats?: StoredChat[] };
+type StoredChat = { id: string; projectId: string; owner: string; customerId?: string; turns: StoredTurn[] };
+type StoreFile = {
+  projects: Project[];
+  customers?: Customer[];
+  questions?: string[];
+  dashboards?: Dashboard[];
+  chats?: StoredChat[];
+  portfolio?: { customerId: string; questions: string[] }[];
+};
 
 export type RailChat = { id: string; title: string };
 
 export async function listProjects(stage: DataStage, person: Person) {
-  return (await read(stage))
-    .projects.filter((project) => findMember(project.members, person))
-    .map((project) => structuredClone(project))
-    .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+  return visibleProjects(await read(stage), person);
 }
 
 export async function listProjectShells(stage: DataStage, person: Person) {
-  return (await readShell(stage))
-    .projects.filter((project) => findMember(project.members, person))
-    .map((project) => structuredClone(project))
-    .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+  return visibleProjects(await readShell(stage), person);
 }
 
-export async function portfolioQuestions(stage: DataStage) {
-  return (await readShell(stage)).questions ?? [];
+export async function canCreateProject(stage: DataStage, person: Person) {
+  return Boolean(customerFor((await readShell(stage)).customers ?? [], person));
+}
+
+export async function placeOnTestCustomer(stage: DataStage, person: Person): Promise<Ok | Fail> {
+  return update(stage, (store) => {
+    const customer = testCustomer(store);
+    if (customerFor(store.customers ?? [], person) && customerFor(store.customers ?? [], person)?.id !== customer.id) {
+      return { ok: false, code: "missing-project" };
+    }
+    placePerson(store.customers ?? [], customer, person);
+    return { ok: true };
+  });
+}
+
+export async function addCustomerRecord(
+  stage: DataStage,
+  input: { name: string; person: Person },
+): Promise<Created | Fail> {
+  const name = input.name.replace(/\s+/g, " ").trim().slice(0, 80);
+  if (!name) return { ok: false, code: "need-project-name" };
+  return update(stage, (store) => {
+    if (customerFor(store.customers ?? [], input.person)) return { ok: false, code: "dup-person" };
+    const id = crypto.randomUUID();
+    store.customers = store.customers ?? [];
+    store.customers.push({
+      id,
+      name,
+      people: [{ sub: input.person.sub, email: input.person.email, name: input.person.name }],
+    });
+    return { ok: true, id };
+  });
+}
+
+export async function portfolioQuestions(stage: DataStage, person: Person) {
+  const store = await readShell(stage);
+  const customer = customerFor(store.customers ?? [], person);
+  if (!customer) return [];
+  return structuredClone(portfolioBag(store, customer.id).questions);
 }
 
 export async function rememberQuestion(stage: DataStage, person: Person, projectId: string, text: string): Promise<Ok | Fail> {
   const question = text.replace(/\s+/g, " ").trim().slice(0, 240);
   if (!question) return { ok: false, code: "missing-import" };
   return update(stage, (store) => {
+    const customer = customerFor(store.customers ?? [], person);
+    if (!customer) return { ok: false, code: "missing-project" };
     if (!projectId) {
-      store.questions = remember(store.questions ?? [], question);
+      const bag = portfolioBag(store, customer.id);
+      bag.questions = remember(bag.questions, question);
       return { ok: true };
     }
-    const project = store.projects.find((item) => item.id === projectId);
-    if (!project || !findMember(project.members, person)) return { ok: false, code: "missing-project" };
+    const project = heldProject(store, projectId, person);
+    if (!project) return { ok: false, code: "missing-project" };
     project.questions = remember(project.questions ?? [], question);
     return { ok: true };
   });
@@ -80,13 +132,16 @@ function remember(current: string[], question: string) {
 }
 
 export async function readChat(stage: DataStage, person: Person, chatId: string) {
-  const chat = (await readShell(stage)).chats?.find((item) => item.id === chatId && item.owner === person.sub);
-  return chat ? structuredClone(chat) : null;
+  const store = await readShell(stage);
+  const chat = store.chats?.find((item) => item.id === chatId && item.owner === person.sub);
+  if (!chat || !chatOpen(store, person, chat)) return null;
+  return structuredClone(chat);
 }
 
 export async function listChats(stage: DataStage, person: Person, projectId: string): Promise<RailChat[]> {
-  return ((await readShell(stage)).chats ?? [])
-    .filter((chat) => chat.owner === person.sub && chat.projectId === projectId && chat.turns.length > 0)
+  const store = await readShell(stage);
+  return (store.chats ?? [])
+    .filter((chat) => chat.owner === person.sub && chat.projectId === projectId && chat.turns.length > 0 && chatOpen(store, person, chat))
     .map((chat) => ({ id: chat.id, title: chatTitle(chat) }));
 }
 
@@ -101,17 +156,21 @@ export async function writeTurn(
 ): Promise<string> {
   let id = "";
   await update(stage, (store) => {
+    const customer = customerFor(store.customers ?? [], person);
+    if (!customer) return { ok: true };
+    if (input.projectId && !heldProject(store, input.projectId, person)) return { ok: true };
     if (!store.chats) store.chats = [];
     const owned = store.chats.find((chat) => chat.id === input.chatId && chat.owner === person.sub && chat.projectId === input.projectId);
     if (owned) {
       owned.turns = [...owned.turns, { question: input.question, answer: input.answer, image: input.image }].slice(-40);
+      owned.customerId = customer.id;
       store.chats = [owned, ...store.chats.filter((chat) => chat !== owned)];
       id = owned.id;
       return { ok: true };
     }
     id = crypto.randomUUID();
     const turns = [...input.prior, { question: input.question, answer: input.answer, image: input.image }].filter((turn) => turn.question || turn.image).slice(-40);
-    store.chats = [{ id, projectId: input.projectId, owner: person.sub, turns }, ...store.chats];
+    store.chats = [{ id, projectId: input.projectId, owner: person.sub, customerId: customer.id, turns }, ...store.chats];
     return { ok: true };
   });
   return id;
@@ -137,17 +196,19 @@ export async function loadProjectRows(stage: DataStage, project: Project) {
 
 async function projectFrom(stage: DataStage, id: string, person: Person, rows: boolean) {
   const store = rows ? await read(stage) : await readShell(stage);
-  const project = store.projects.find((item) => item.id === id);
-  if (!project || !findMember(project.members, person)) return null;
+  const project = heldProject(store, id, person);
+  if (!project) return null;
   const member = findMember(project.members, person);
   if (member && !member.sub && person.sub) {
     await update(stage, (draft) => {
-      const row = draft.projects.find((item) => item.id === id);
+      const row = heldProject(draft, id, person);
       const match = row && findMember(row.members, person);
       if (match && !match.sub) match.sub = person.sub;
+      const customer = customerFor(draft.customers ?? [], person);
+      if (customer) placePerson(draft.customers ?? [], customer, person);
       return { ok: true as const };
     });
-    const fresh = (rows ? await read(stage) : await readShell(stage)).projects.find((item) => item.id === id);
+    const fresh = heldProject(rows ? await read(stage) : await readShell(stage), id, person);
     return fresh ? structuredClone(fresh) : null;
   }
   return structuredClone(project);
@@ -164,11 +225,13 @@ export async function createProjectRecord(
 
   try {
     return await update(stage, (store) => {
+      const customer = customerFor(store.customers ?? [], input.person);
+      if (!customer) return { ok: false, code: "not-created" };
       let trades: string[] = [];
       let companies: string[] = [];
       if (input.copyFromId) {
-        const source = store.projects.find((project) => project.id === input.copyFromId);
-        if (!source || !findMember(source.members, input.person)) return { ok: false, code: "missing-project" };
+        const source = heldProject(store, input.copyFromId, input.person);
+        if (!source) return { ok: false, code: "missing-project" };
         trades = stringList(source.trades);
         companies = stringList(source.companies);
       }
@@ -176,6 +239,7 @@ export async function createProjectRecord(
       const name = displayName(input.person);
       store.projects.push({
         id,
+        customerId: customer.id,
         name: cleanName(input.name),
         owner: name.slice(0, 80),
         timeZone: DEFAULT_TIME_ZONE,
@@ -215,7 +279,7 @@ export async function updateProjectRecord(
   if (!named.ok) return named;
   if (!isTimeZone(input.timeZone)) return { ok: false, code: "bad-zone" };
   return update(stage, (store) => {
-    const project = store.projects.find((item) => item.id === id);
+    const project = heldProject(store, id, person);
     if (!project) return { ok: false, code: "missing-project" };
     const gate = requireAdmin(project, person);
     if (!gate.ok) return gate;
@@ -229,7 +293,7 @@ export async function updateProjectRecord(
 export async function deleteProjectRecord(stage: DataStage, person: Person, id: string, confirm: string): Promise<Ok | Fail> {
   if (confirm !== "yes") return { ok: false, code: "confirm" };
   return update(stage, (store) => {
-    const project = store.projects.find((item) => item.id === id);
+    const project = heldProject(store, id, person);
     if (!project) return { ok: false, code: "missing-project" };
     const gate = requireAdmin(project, person);
     if (!gate.ok) return gate;
@@ -249,7 +313,7 @@ export async function addPlaceRecord(
   const pieces = listPieces(input.name);
   if (pieces.length === 0) return { ok: false, code: "need-place-name" };
   return update(stage, (store) => {
-    const project = store.projects.find((item) => item.id === projectId);
+    const project = heldProject(store, projectId, person);
     if (!project) return { ok: false, code: "missing-project" };
     const gate = requireAdmin(project, person);
     if (!gate.ok) return gate;
@@ -310,7 +374,7 @@ export async function renamePlaceRecord(
   name: string,
 ): Promise<Ok | Fail> {
   return update(stage, (store) => {
-    const project = store.projects.find((item) => item.id === projectId);
+    const project = heldProject(store, projectId, person);
     if (!project) return { ok: false, code: "missing-project" };
     const gate = requireAdmin(project, person);
     if (!gate.ok) return gate;
@@ -320,7 +384,7 @@ export async function renamePlaceRecord(
 
 export async function removePlaceRecord(stage: DataStage, person: Person, projectId: string, placeId: string): Promise<Ok | Fail> {
   return update(stage, (store) => {
-    const project = store.projects.find((item) => item.id === projectId);
+    const project = heldProject(store, projectId, person);
     if (!project) return { ok: false, code: "missing-project" };
     const gate = requireAdmin(project, person);
     if (!gate.ok) return gate;
@@ -360,9 +424,11 @@ export async function inviteMemberRecord(
   input: { name: string; email: string; role: string },
 ): Promise<Ok | Fail> {
   return update(stage, (store) => {
-    const project = store.projects.find((item) => item.id === projectId);
+    const project = heldProject(store, projectId, person);
     if (!project) return { ok: false, code: "missing-project" };
-    return inviteMember(project, { ...input, id: crypto.randomUUID(), actor: person });
+    const invited = inviteMember(project, { ...input, id: crypto.randomUUID(), actor: person });
+    if (!invited.ok) return invited;
+    return placeInvite(store, project, input.email, input.name);
   });
 }
 
@@ -373,7 +439,7 @@ export async function invitePeopleRecord(
   input: { people: string; role: string },
 ): Promise<Added | Fail> {
   return update(stage, (store) => {
-    const project = store.projects.find((item) => item.id === projectId);
+    const project = heldProject(store, projectId, person);
     if (!project) return { ok: false, code: "missing-project" };
     const gate = requireAdmin(project, person);
     if (!gate.ok) return gate;
@@ -396,6 +462,13 @@ export async function invitePeopleRecord(
         actor: person,
       });
       if (result.ok) {
+        const placed = placeInvite(store, project, line.email, line.name);
+        if (!placed.ok) {
+          project.members = project.members.filter((member) => member.email !== line.email);
+          skipped += 1;
+          sawDup = true;
+          continue;
+        }
         added += 1;
         continue;
       }
@@ -426,7 +499,7 @@ export async function renameMemberRecord(
   input: { memberId: string; name: string },
 ): Promise<Ok | Fail> {
   return update(stage, (store) => {
-    const project = store.projects.find((item) => item.id === projectId);
+    const project = heldProject(store, projectId, person);
     if (!project) return { ok: false, code: "missing-project" };
     return renameMember(project, { ...input, actor: person });
   });
@@ -439,7 +512,7 @@ export async function setMemberRoleRecord(
   input: { memberId: string; role: string },
 ): Promise<Ok | Fail> {
   return update(stage, (store) => {
-    const project = store.projects.find((item) => item.id === projectId);
+    const project = heldProject(store, projectId, person);
     if (!project) return { ok: false, code: "missing-project" };
     return setMemberRole(project, { ...input, actor: person });
   });
@@ -447,7 +520,7 @@ export async function setMemberRoleRecord(
 
 export async function removeMemberRecord(stage: DataStage, person: Person, projectId: string, memberId: string): Promise<Ok | Fail> {
   return update(stage, (store) => {
-    const project = store.projects.find((item) => item.id === projectId);
+    const project = heldProject(store, projectId, person);
     if (!project) return { ok: false, code: "missing-project" };
     return removeMember(project, { memberId, actor: person });
   });
@@ -462,12 +535,12 @@ export async function beginImport(
   const named = datasetName(draft.datasetName);
   if (!named.ok) return named;
   if (!isDateOrder(draft.dateOrder)) return { ok: false, code: "bad-order" };
-  const existing = (await readShell(stage)).projects.find((item) => item.id === projectId);
+  const existing = await projectShell(stage, projectId, person);
   const saved = existing?.datasets.find((item) => item.name.toLowerCase() === named.name.toLowerCase()) ?? null;
   const missing = missingRequiredHeader(draft.headers, saved);
   if (saved && missing) {
     const recorded = await update(stage, (store) => {
-      const project = store.projects.find((item) => item.id === projectId);
+      const project = heldProject(store, projectId, person);
       const dataset = project?.datasets.find((item) => item.name.toLowerCase() === named.name.toLowerCase());
       if (!project || !dataset) return { ok: false, code: "missing-project" };
       const gate = requireImporter(project, person);
@@ -487,7 +560,7 @@ export async function beginImport(
     return { ok: false, code: "rejected-file", name: missing };
   }
   return update(stage, (store) => {
-    const project = store.projects.find((item) => item.id === projectId);
+    const project = heldProject(store, projectId, person);
     if (!project) return { ok: false, code: "missing-project" };
     const gate = requireImporter(project, person);
     if (!gate.ok) return gate;
@@ -512,7 +585,7 @@ export async function saveImportSetup(
   if (!isDateOrder(input.dateOrder)) return { ok: false, code: "bad-order" };
   const dateOrder = input.dateOrder;
   return update(stage, (store) => {
-    const project = store.projects.find((item) => item.id === projectId);
+    const project = heldProject(store, projectId, person);
     if (!project?.draft) return { ok: false, code: "missing-import" };
     const gate = requireImporter(project, person);
     if (!gate.ok) return gate;
@@ -529,11 +602,11 @@ export async function saveColumns(
   columns: ColumnChoice[],
 ): Promise<Ok | Fail> {
   if (columns.some((column) => !isColumnPick(column.use))) return { ok: false, code: "need-choice" };
-  const projectDraft = (await readShell(stage)).projects.find((item) => item.id === projectId)?.draft;
+  const projectDraft = (await projectShell(stage, projectId, person))?.draft;
   const gate = columnGate(columns, projectDraft?.preset || "");
   if (!gate.ok) return gate;
   return update(stage, (store) => {
-    const project = store.projects.find((item) => item.id === projectId);
+    const project = heldProject(store, projectId, person);
     if (!project?.draft) return { ok: false, code: "missing-import" };
     const allowed = requireImporter(project, person);
     if (!allowed.ok) return allowed;
@@ -561,7 +634,7 @@ export async function saveValues(
   input: { places: { raw: string; to: string }[]; statuses: { raw: string; to: string }[]; trades: { raw: string; to: string }[]; companies: { raw: string; to: string }[] },
 ): Promise<Ok | Fail> {
   return update(stage, (store) => {
-    const project = store.projects.find((item) => item.id === projectId);
+    const project = heldProject(store, projectId, person);
     if (!project?.draft) return { ok: false, code: "missing-import" };
     const gate = requireImporter(project, person);
     if (!gate.ok) return gate;
@@ -586,7 +659,7 @@ export async function saveValues(
 
 export async function addMissingDoxelPlaces(stage: DataStage, person: Person, projectId: string): Promise<Ok | Fail> {
   return update(stage, (store) => {
-    const project = store.projects.find((item) => item.id === projectId);
+    const project = heldProject(store, projectId, person);
     if (!project?.draft) return { ok: false, code: "missing-import" };
     const gate = requireImporter(project, person);
     if (!gate.ok) return gate;
@@ -614,7 +687,7 @@ export async function addMissingValues(
   confirmed: ConfirmedValue[],
 ): Promise<Added | Fail> {
   return update(stage, (store) => {
-    const project = store.projects.find((item) => item.id === projectId);
+    const project = heldProject(store, projectId, person);
     if (!project?.draft) return { ok: false, code: "missing-import" };
     const gate = requireAdmin(project, person);
     if (!gate.ok) return gate;
@@ -641,7 +714,7 @@ export async function addMissingQualityPlaces(
   confirmed: ConfirmedValue[],
 ): Promise<Added | Fail> {
   return update(stage, (store) => {
-    const project = store.projects.find((item) => item.id === projectId);
+    const project = heldProject(store, projectId, person);
     if (!project) return { ok: false, code: "missing-project" };
     const gate = requireAdmin(project, person);
     if (!gate.ok) return gate;
@@ -679,7 +752,7 @@ function qualityPlaceId(preset: string, raw: string, locations: Project["locatio
 
 export async function addMissingSchedulePlaces(stage: DataStage, person: Person, projectId: string): Promise<Ok | Fail> {
   return update(stage, (store) => {
-    const project = store.projects.find((item) => item.id === projectId);
+    const project = heldProject(store, projectId, person);
     if (!project?.draft) return { ok: false, code: "missing-import" };
     const gate = requireImporter(project, person);
     if (!gate.ok) return gate;
@@ -719,7 +792,7 @@ export async function saveMatchRecord(
   to: string,
 ): Promise<Ok | Fail> {
   return update(stage, (store) => {
-    const project = store.projects.find((item) => item.id === projectId);
+    const project = heldProject(store, projectId, person);
     if (!project?.draft) return { ok: false, code: "missing-import" };
     const gate = requireImporter(project, person);
     if (!gate.ok) return gate;
@@ -748,7 +821,7 @@ export async function acceptImport(
   input: { scope?: string; oneTrade?: boolean } = {},
 ): Promise<Ok | Fail> {
   return update(stage, (store) => {
-    const project = store.projects.find((item) => item.id === projectId);
+    const project = heldProject(store, projectId, person);
     if (!project?.draft) return { ok: false, code: "missing-import" };
     const gate = requireImporter(project, person);
     if (!gate.ok) return gate;
@@ -826,7 +899,7 @@ export async function addProjectName(
   const dup = list === "trades" ? "dup-trade" : "dup-company";
   if (pieces.length === 0) return { ok: false, code: empty };
   return update(stage, (store) => {
-    const project = store.projects.find((item) => item.id === projectId);
+    const project = heldProject(store, projectId, person);
     if (!project) return { ok: false, code: "missing-project" };
     const gate = requireAdmin(project, person);
     if (!gate.ok) return gate;
@@ -879,7 +952,7 @@ export async function renameProjectName(
   if (!name) return { ok: false, code: empty };
   if (name.length > 80) return { ok: false, code: "short-name" };
   return update(stage, (store) => {
-    const project = store.projects.find((item) => item.id === projectId);
+    const project = heldProject(store, projectId, person);
     if (!project) return { ok: false, code: "missing-project" };
     const gate = requireAdmin(project, person);
     if (!gate.ok) return gate;
@@ -919,7 +992,7 @@ export async function matchCurrentPlaces(
   pairs: { raw: string; to: string }[],
 ): Promise<Ok | Fail> {
   return update(stage, (store) => {
-    const project = store.projects.find((item) => item.id === projectId);
+    const project = heldProject(store, projectId, person);
     if (!project) return { ok: false, code: "missing-project" };
     const gate = requireImporter(project, person);
     if (!gate.ok) return gate;
@@ -940,8 +1013,11 @@ export async function matchCurrentPlaces(
   }, true);
 }
 
-export async function portfolioDashboards(stage: DataStage) {
-  return (await readShell(stage)).dashboards ?? [];
+export async function portfolioDashboards(stage: DataStage, person: Person) {
+  const store = await readShell(stage);
+  const customer = customerFor(store.customers ?? [], person);
+  if (!customer) return [];
+  return structuredClone(customerDashboards(store, customer.id));
 }
 
 export async function createDashboard(stage: DataStage, person: Person, projectId: string, name: string): Promise<Created | Fail> {
@@ -951,12 +1027,21 @@ export async function createDashboard(stage: DataStage, person: Person, projectI
   return update(stage, (store) => {
     const gate = builder(store, person, projectId);
     if (!gate.ok) return gate;
-    const list = boards(store, projectId);
+    const list = boards(store, projectId, person);
     if (!list) return { ok: false, code: "missing-project" };
-    if (list.some((item) => item.name.toLowerCase() === named.toLowerCase())) return { ok: false, code: "dup-dashboard" };
-    if (list.length >= 30) return { ok: false, code: "too-many-dashboards" };
+    const visible = projectId ? list : list.filter((item) => item.customerId === customerFor(store.customers ?? [], person)?.id);
+    if (visible.some((item) => item.name.toLowerCase() === named.toLowerCase())) return { ok: false, code: "dup-dashboard" };
+    if (visible.length >= 30) return { ok: false, code: "too-many-dashboards" };
     const id = crypto.randomUUID();
-    list.push({ id, name: named, owner: displayName(person).slice(0, 80), ownerSub: person.sub, charts: [] });
+    const customer = customerFor(store.customers ?? [], person);
+    list.push({
+      id,
+      name: named,
+      owner: displayName(person).slice(0, 80),
+      ownerSub: person.sub,
+      customerId: projectId ? undefined : customer?.id,
+      charts: [],
+    });
     return { ok: true, id };
   });
 }
@@ -975,7 +1060,7 @@ export async function saveChart(
   return update(stage, (store) => {
     const gate = builder(store, person, projectId);
     if (!gate.ok) return gate;
-    const dashboard = boards(store, projectId)?.find((item) => item.id === dashboardId);
+    const dashboard = ownedBoard(store, person, projectId, dashboardId);
     if (!dashboard) return { ok: false, code: "missing-dashboard" };
     if (dashboard.charts.length >= 12) return { ok: false, code: "too-many-charts" };
     dashboard.charts.push({ id: crypto.randomUUID(), title: title.slice(0, 80), question });
@@ -987,7 +1072,7 @@ export async function removeChart(stage: DataStage, person: Person, projectId: s
   return update(stage, (store) => {
     const gate = builder(store, person, projectId);
     if (!gate.ok) return gate;
-    const dashboard = boards(store, projectId)?.find((item) => item.id === dashboardId);
+    const dashboard = ownedBoard(store, person, projectId, dashboardId);
     if (!dashboard) return { ok: false, code: "missing-dashboard" };
     if (!projectId && !savedBy(dashboard, person)) return { ok: false, code: "dashboard-owner" };
     dashboard.charts = dashboard.charts.filter((chart) => chart.id !== chartId);
@@ -999,16 +1084,16 @@ export async function removeDashboard(stage: DataStage, person: Person, projectI
   return update(stage, (store) => {
     const gate = builder(store, person, projectId);
     if (!gate.ok) return gate;
-    const list = boards(store, projectId);
+    const list = boards(store, projectId, person);
     if (!list) return { ok: false, code: "missing-project" };
-    const dashboard = list.find((item) => item.id === dashboardId);
+    const dashboard = ownedBoard(store, person, projectId, dashboardId);
     if (!dashboard) return { ok: false, code: "missing-dashboard" };
     if (!projectId && !savedBy(dashboard, person)) return { ok: false, code: "dashboard-owner" };
     const before = list.length;
     const next = list.filter((item) => item.id !== dashboardId);
     if (next.length === before) return { ok: false, code: "missing-dashboard" };
     if (projectId) {
-      const project = store.projects.find((item) => item.id === projectId);
+      const project = heldProject(store, projectId, person);
       if (project) project.dashboards = next;
     } else store.dashboards = next;
     return { ok: true };
@@ -1020,26 +1105,39 @@ export function savedBy(dashboard: Dashboard, person: Person) {
   return dashboard.owner === displayName(person);
 }
 
-function boards(store: StoreFile, projectId: string): Dashboard[] | null {
+function boards(store: StoreFile, projectId: string, person?: Person): Dashboard[] | null {
   if (!projectId) {
     if (!store.dashboards) store.dashboards = [];
     return store.dashboards;
   }
-  const project = store.projects.find((item) => item.id === projectId);
+  const project = person ? heldProject(store, projectId, person) : store.projects.find((item) => item.id === projectId);
   if (!project) return null;
   if (!project.dashboards) project.dashboards = [];
   return project.dashboards;
 }
 
+function ownedBoard(store: StoreFile, person: Person, projectId: string, dashboardId: string) {
+  const dashboard = boards(store, projectId, person)?.find((item) => item.id === dashboardId);
+  if (!dashboard) return null;
+  if (!projectId) {
+    const customer = customerFor(store.customers ?? [], person);
+    if (!customer || dashboard.customerId !== customer.id) return null;
+  }
+  return dashboard;
+}
+
 function builder(store: StoreFile, person: Person, projectId: string): Ok | Fail {
   if (!projectId) {
+    const customer = customerFor(store.customers ?? [], person);
+    if (!customer) return { ok: false, code: "missing-project" };
     const allowed = store.projects.some((project) => {
+      if (!projectOnCustomer(project, customer.id)) return false;
       const member = findMember(project.members, person);
       return member && member.role !== "viewer";
     });
     return allowed ? { ok: true } : { ok: false, code: "dashboard-role" };
   }
-  const project = store.projects.find((item) => item.id === projectId);
+  const project = heldProject(store, projectId, person);
   if (!project) return { ok: false, code: "missing-project" };
   const member = findMember(project.members, person);
   if (!member) return { ok: false, code: "missing-project" };
@@ -1049,7 +1147,7 @@ function builder(store: StoreFile, person: Person, projectId: string): Ok | Fail
 
 export async function removeDataset(stage: DataStage, person: Person, projectId: string, datasetId: string): Promise<Ok | Fail> {
   return update(stage, (store) => {
-    const project = store.projects.find((item) => item.id === projectId);
+    const project = heldProject(store, projectId, person);
     if (!project) return { ok: false, code: "missing-project" };
     const gate = requireImporter(project, person);
     if (!gate.ok) return gate;
@@ -1067,7 +1165,7 @@ export async function rememberImportStep(
   step: "upload" | "columns" | "values" | "review",
 ): Promise<Ok | Fail> {
   return update(stage, (store) => {
-    const project = store.projects.find((item) => item.id === projectId);
+    const project = heldProject(store, projectId, person);
     if (!project?.draft) return { ok: false, code: "missing-import" };
     const gate = requireImporter(project, person);
     if (!gate.ok) return gate;
@@ -1078,7 +1176,7 @@ export async function rememberImportStep(
 
 export async function cancelImport(stage: DataStage, person: Person, projectId: string): Promise<Ok | Fail> {
   return update(stage, (store) => {
-    const project = store.projects.find((item) => item.id === projectId);
+    const project = heldProject(store, projectId, person);
     if (!project) return { ok: false, code: "missing-project" };
     const gate = requireImporter(project, person);
     if (!gate.ok) return gate;
@@ -1282,7 +1380,55 @@ function normalize(value: unknown): StoreFile {
     if (project.draft && !project.draft.preset) project.draft.preset = "";
     if (!project.draft) project.draft = null;
   }
+  if (!Array.isArray(parsed.customers)) parsed.customers = [];
+  if (!Array.isArray(parsed.portfolio)) parsed.portfolio = [];
+  keepCustomers(parsed);
   return parsed;
+}
+
+function visibleProjects(store: StoreFile, person: Person) {
+  const customer = customerFor(store.customers ?? [], person);
+  if (!customer) return [];
+  return store.projects
+    .filter((project) => projectOnCustomer(project, customer.id) && findMember(project.members, person))
+    .map((project) => structuredClone(project))
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+}
+
+function heldProject(store: StoreFile, id: string, person: Person) {
+  const customer = customerFor(store.customers ?? [], person);
+  if (!customer) return null;
+  const project = store.projects.find((item) => item.id === id);
+  if (!project || !projectOnCustomer(project, customer.id) || !findMember(project.members, person)) return null;
+  return project;
+}
+
+function chatOpen(store: StoreFile, person: Person, chat: StoredChat) {
+  const customer = customerFor(store.customers ?? [], person);
+  if (!customer) return false;
+  if (chat.customerId && chat.customerId !== customer.id) return false;
+  if (!chat.projectId) return true;
+  return Boolean(heldProject(store, chat.projectId, person));
+}
+
+function testCustomer(store: StoreFile) {
+  store.customers = store.customers ?? [];
+  let customer = store.customers.find((item) => item.id === TEST_CUSTOMER_ID);
+  if (!customer) {
+    customer = { id: TEST_CUSTOMER_ID, name: TEST_CUSTOMER_NAME, people: [] };
+    store.customers.push(customer);
+  }
+  return customer;
+}
+
+function placeInvite(store: StoreFile, project: Project, email: string, name: string): Ok | Fail {
+  const customer = (store.customers ?? []).find((item) => item.id === project.customerId);
+  if (!customer) return { ok: false, code: "missing-project" };
+  const person = { sub: "", email, name };
+  const current = customerFor(store.customers ?? [], person);
+  if (current && current.id !== customer.id) return { ok: false, code: "dup-person" };
+  placePerson(store.customers ?? [], customer, person);
+  return { ok: true };
 }
 
 function fileFor() {
