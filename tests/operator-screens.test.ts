@@ -142,6 +142,17 @@ test("an operator can invite a new admin when the customer has no admin left", a
   if (!created.ok) return;
   assert.equal((await store.operatorCustomer("production", jonathan, created.id))?.hasAdmin, false);
   assert.equal(
+    (
+      await store.saveSubscriptionRecord("production", jonathan, created.id, {
+        startDate: "2026-01-01",
+        endDate: "2026-12-31",
+        seats: "1",
+        status: "active",
+      })
+    ).ok,
+    true,
+  );
+  assert.equal(
     (await store.inviteCustomerAdminRecord("production", jonathan, created.id, { name: "Casey", email: "casey@example.com" })).ok,
     true,
   );
@@ -159,5 +170,8 @@ test("operator save sentences stay plain, and the closed subscription line names
     subscriptionLine({ startDate: "2026-12-29", endDate: "2027-12-29", seats: 1, status: "active" }),
     "Dec 29, 2026 to Dec 29, 2027 · Active · 1 seat",
   );
-  assert.equal(customerLine({ status: "active", seats: 1, people: 0, invites: 1 }), "Active · 1 seat · 0 people · 1 invite");
+  assert.equal(
+    customerLine({ status: "active", seatsUsed: 1, seats: 1, people: 0, invites: 1 }),
+    "Active · 1 of 1 seat used · 0 people · 1 invite",
+  );
 });

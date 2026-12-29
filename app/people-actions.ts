@@ -7,6 +7,7 @@ import { failQuery } from "@/lib/notices";
 import { appOrigin, inviteNotice } from "@/lib/mail";
 import {
   assignProjectsRecord,
+  cancelCustomerPersonInviteRecord,
   inviteCustomerPersonRecord,
   removeCustomerPersonRecord,
   resendCustomerPersonInviteRecord,
@@ -37,6 +38,14 @@ export async function resendPersonInvite(formData: FormData) {
   revalidatePath("/people");
   if (!result.ok) redirect(`/people?${failQuery(result)}`);
   redirect(`/people?n=${inviteNotice(result.sent === true, true)}`);
+}
+
+export async function cancelPersonInvite(formData: FormData) {
+  const viewer = await requireViewer();
+  const result = await cancelCustomerPersonInviteRecord(viewer.stage, viewer, String(formData.get("inviteId") ?? ""));
+  revalidatePath("/people");
+  if (!result.ok) redirect(`/people?${failQuery(result)}`);
+  redirect("/people");
 }
 
 export async function changePersonRole(formData: FormData) {

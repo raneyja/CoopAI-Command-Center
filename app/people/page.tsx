@@ -1,7 +1,8 @@
-import { assignPersonProjects, changePersonRole, invitePerson, removeCustomerPerson, resendPersonInvite } from "@/app/people-actions";
+import { assignPersonProjects, cancelPersonInvite, changePersonRole, invitePerson, removeCustomerPerson, resendPersonInvite } from "@/app/people-actions";
 import { first, Notice } from "@/components/Notice";
 import { Shell } from "@/components/Shell";
 import { operatorRailHref } from "@/lib/operator-page";
+import { seatsUsedLine } from "@/lib/operators";
 import { customerPeople, customerSeat, listProjectShells } from "@/lib/store";
 import { currentViewer } from "@/lib/viewer";
 
@@ -42,6 +43,7 @@ export default async function PeoplePage({
       <Notice n={first(query.n)} name={first(query.name)} />
       <h1>People</h1>
       <p className="sub">{listed.name}</p>
+      <p className="sub">{seatsUsedLine(listed.seatsUsed, listed.seatsBought)}</p>
       <section className="card">
         {listed.people.length === 0 ? <p className="hint">No people yet.</p> : null}
         {listed.people.map((person) => (
@@ -101,12 +103,20 @@ export default async function PeoplePage({
               <p>
                 {invite.name} · {invite.email} · {invite.role === "standard" ? "Standard user" : "Admin"}
               </p>
-              <form action={resendPersonInvite}>
-                <input type="hidden" name="inviteId" value={invite.id} />
-                <button className="ghost" type="submit">
-                  Resend
-                </button>
-              </form>
+              <div className="form-actions">
+                <form action={resendPersonInvite}>
+                  <input type="hidden" name="inviteId" value={invite.id} />
+                  <button className="ghost" type="submit">
+                    Resend
+                  </button>
+                </form>
+                <form action={cancelPersonInvite}>
+                  <input type="hidden" name="inviteId" value={invite.id} />
+                  <button className="ghost" type="submit">
+                    Cancel
+                  </button>
+                </form>
+              </div>
             </div>
           ))}
         </section>

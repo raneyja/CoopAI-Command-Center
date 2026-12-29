@@ -29,7 +29,7 @@ Update this file when a step changes. In the status note to the founder, show th
 | 8. Customers | A customer account, with that customer's projects kept apart | Done |
 | 8. Customers | Users inside a customer, then project roles | Done |
 | 9. Licenses | Create and manage a customer subscription | Done |
-| 9. Licenses | Cut, change, and revoke licenses | Not started |
+| 9. Licenses | Cut, change, and revoke licenses | Done |
 | 9. Licenses | Audit who has a license, and when it changed | Not started |
 
 Later: live API pulls.

@@ -37,8 +37,13 @@ import {
   findOperator,
   isSubscriptionStatus,
   keepCustomerAccount,
+  lastAdminBlocked,
   samePerson,
+  seatsBought,
+  seatsFull,
+  seatsUsed,
   subscriptionOf,
+  usesSeatLimit,
 } from "./operators";
 import { asPreset, distinctTrades, scopeGate, scopeLabel } from "./presets";
 import { DEFAULT_TIME_ZONE, isTimeZone, structureById } from "./setup";
@@ -186,6 +191,7 @@ export async function operatorCustomer(stage: DataStage, person: Person, custome
       role: invite.role,
     })),
     subscription: subscriptionOf(customer),
+    seatsUsed: seatsUsed(customer),
     hasAdmin: customerHasAdmin(store.projects, customer),
     founder: access.founder,
   };
@@ -232,6 +238,8 @@ export async function saveSubscriptionRecord(
     if (!isOperator(store, person)) return { ok: false, code: "missing-page" };
     const customer = (store.customers ?? []).find((item) => item.id === customerId);
     if (!customer) return { ok: false, code: "missing-customer" };
+    keepCustomerAccount(customer);
+    if (usesSeatLimit(customer) && seats < seatsUsed(customer)) return { ok: false, code: "seats-cut" };
     customer.subscription = { startDate, endDate, seats, status };
     return { ok: true };
   });
@@ -265,6 +273,7 @@ export async function inviteCustomerAdminRecord(
     if (current && current.id !== customer.id) return { ok: false, code: "dup-person" };
     if (customer.people.some((item) => emailKey(item.email) === emailKey(email))) return { ok: false, code: "dup-invite" };
     if ((customer.invites ?? []).some((item) => emailKey(item.email) === emailKey(email))) return { ok: false, code: "dup-invite" };
+    if (seatsFull(customer)) return { ok: false, code: "seats-used" };
     customer.invites = customer.invites ?? [];
     customer.invites.push({ id: crypto.randomUUID(), name, email, role: "admin", token, invitedBy, sentAt, expiresAt });
     return { ok: true, company: customer.name };
@@ -300,6 +309,7 @@ export async function resendCustomerInviteRecord(
     keepCustomerAccount(customer);
     const invite = (customer.invites ?? []).find((item) => item.id === inviteId);
     if (!invite) return { ok: false, code: "missing-invite" };
+    if (inviteExpired(invite) && seatsFull(customer)) return { ok: false, code: "seats-used" };
     invite.token = token;
     invite.invitedBy = invitedBy;
     invite.sentAt = sentAt;
@@ -315,6 +325,26 @@ export async function resendCustomerInviteRecord(
     link: confirmLink(origin, token),
   });
   return { ok: true, sent: mail.sent };
+}
+
+export async function cancelCustomerInviteRecord(
+  stage: DataStage,
+  person: Person,
+  customerId: string,
+  inviteId: string,
+): Promise<Ok | Fail> {
+  const access = await operatorAccess(stage, person);
+  if (!access.operator) return { ok: false, code: "missing-page" };
+  return update(stage, (store) => {
+    if (!isOperator(store, person)) return { ok: false, code: "missing-page" };
+    const customer = (store.customers ?? []).find((item) => item.id === customerId);
+    if (!customer) return { ok: false, code: "missing-customer" };
+    keepCustomerAccount(customer);
+    const invite = (customer.invites ?? []).find((item) => item.id === inviteId);
+    if (!invite) return { ok: false, code: "missing-invite" };
+    customer.invites = (customer.invites ?? []).filter((item) => item.id !== inviteId);
+    return { ok: true };
+  });
 }
 
 export async function readInviteConfirm(stage: DataStage, token: string) {
@@ -389,6 +419,7 @@ export async function inviteCustomerPersonRecord(
     if (current && current.id !== customer.id) return { ok: false, code: "dup-person" };
     if (customer.people.some((item) => emailKey(item.email) === emailKey(email))) return { ok: false, code: "dup-invite" };
     if ((customer.invites ?? []).some((item) => emailKey(item.email) === emailKey(email))) return { ok: false, code: "dup-invite" };
+    if (seatsFull(customer)) return { ok: false, code: "seats-used" };
     customer.invites = customer.invites ?? [];
     customer.invites.push({ id: crypto.randomUUID(), name, email, role, token, invitedBy, sentAt, expiresAt });
     return { ok: true, company: customer.name };
@@ -421,6 +452,7 @@ export async function resendCustomerPersonInviteRecord(
     }
     const invite = (customer.invites ?? []).find((item) => item.id === inviteId);
     if (!invite) return { ok: false, code: "missing-invite" };
+    if (inviteExpired(invite) && seatsFull(customer)) return { ok: false, code: "seats-used" };
     invite.token = token;
     invite.invitedBy = invitedBy;
     invite.sentAt = sentAt;
@@ -438,6 +470,19 @@ export async function resendCustomerPersonInviteRecord(
   return { ok: true, sent: mail.sent };
 }
 
+export async function cancelCustomerPersonInviteRecord(stage: DataStage, person: Person, inviteId: string): Promise<Ok | Fail> {
+  return update(stage, (store) => {
+    const customer = customerFor(store.customers ?? [], person);
+    if (!customer || usesLegacyRoles(customer) || customerRole(customer, person) !== "admin") {
+      return { ok: false, code: "admin-only" };
+    }
+    const invite = (customer.invites ?? []).find((item) => item.id === inviteId);
+    if (!invite) return { ok: false, code: "missing-invite" };
+    customer.invites = (customer.invites ?? []).filter((item) => item.id !== inviteId);
+    return { ok: true };
+  });
+}
+
 export async function customerPeople(stage: DataStage, person: Person) {
   const store = await readShell(stage);
   const customer = customerFor(store.customers ?? [], person);
@@ -446,9 +491,12 @@ export async function customerPeople(stage: DataStage, person: Person) {
     .filter((project) => project.customerId === customer.id)
     .map((project) => ({ id: project.id, name: project.name }))
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+  keepCustomerAccount(customer);
   return {
     name: customer.name,
     projects,
+    seatsUsed: seatsUsed(customer),
+    seatsBought: seatsBought(customer),
     people: customer.people.map((item) => ({
       sub: item.sub,
       email: item.email,
@@ -474,6 +522,7 @@ export async function setCustomerRoleRecord(stage: DataStage, person: Person, em
     }
     const seat = customer.people.find((item) => emailKey(item.email) === emailKey(email));
     if (!seat) return { ok: false, code: "missing-person" };
+    if (role === "standard" && lastAdminBlocked(customer, seat)) return { ok: false, code: "need-customer-admin" };
     seat.role = role;
     seat.admin = role === "admin";
     if (role === "admin") seat.projectIds = [];
@@ -503,6 +552,7 @@ export async function removeCustomerPersonRecord(stage: DataStage, person: Perso
     }
     const seat = customer.people.find((item) => emailKey(item.email) === emailKey(email));
     if (!seat) return { ok: false, code: "missing-person" };
+    if (lastAdminBlocked(customer, seat)) return { ok: false, code: "need-customer-admin" };
     customer.people = customer.people.filter((item) => item !== seat);
     for (const project of store.projects) {
       if (project.customerId !== customer.id) continue;
