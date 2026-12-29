@@ -14,6 +14,8 @@ export function Shell({
   projects,
   project,
   chats = [],
+  hideSources = false,
+  peopleHref,
   children,
 }: {
   viewerName: string;
@@ -21,6 +23,8 @@ export function Shell({
   projects: ProjectLink[];
   project?: ProjectLink;
   chats?: RailChat[];
+  hideSources?: boolean;
+  peopleHref?: string;
   children: React.ReactNode;
 }) {
   const path = usePathname();
@@ -75,6 +79,11 @@ export function Shell({
               Dashboards
             </Link>
           )}
+          {project || !peopleHref ? null : (
+            <Link className={path.startsWith("/people") ? "nav-link active" : "nav-link"} href={peopleHref}>
+              People
+            </Link>
+          )}
           {project ? (
             <>
               <div className="nav-label">Project</div>
@@ -90,12 +99,21 @@ export function Shell({
               <Link className={linkClass(section, "Dashboards")} href={`/projects/${project.id}/dashboards`}>
                 Dashboards
               </Link>
-              <Link className={linkClass(section, "Sources")} href={`/projects/${project.id}/sources`}>
-                Sources
-              </Link>
-              <Link className={linkClass(section, "Settings")} href={`/projects/${project.id}/settings`}>
-                Settings
-              </Link>
+              {hideSources ? null : (
+                <>
+                  <Link className={linkClass(section, "Sources")} href={`/projects/${project.id}/sources`}>
+                    Sources
+                  </Link>
+                  <Link className={linkClass(section, "Settings")} href={`/projects/${project.id}/settings`}>
+                    Settings
+                  </Link>
+                </>
+              )}
+              {peopleHref ? (
+                <Link className={path.startsWith("/people") ? "nav-link active" : "nav-link"} href={peopleHref}>
+                  People
+                </Link>
+              ) : null}
               {viewerName ? <RecentChats chats={chats} base={`/projects/${project.id}/assistant`} /> : null}
             </>
           ) : (

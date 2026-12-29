@@ -29,11 +29,15 @@ export type Person = {
   name: string;
 };
 
+export type CustomerRole = "admin" | "standard";
+
 export type CustomerPerson = {
   sub: string;
   email: string;
   name: string;
   admin?: boolean;
+  role?: CustomerRole;
+  projectIds?: string[];
 };
 
 export const SUBSCRIPTION_STATUSES = ["active", "suspended", "ended"] as const;
@@ -51,7 +55,7 @@ export type CustomerInvite = {
   id: string;
   name: string;
   email: string;
-  role: "admin";
+  role: CustomerRole;
   token?: string;
   invitedBy?: string;
   sentAt?: string;
@@ -64,6 +68,7 @@ export type Customer = {
   people: CustomerPerson[];
   subscription?: Subscription;
   invites?: CustomerInvite[];
+  legacyRoles?: boolean;
 };
 
 export const COLUMN_USES = [

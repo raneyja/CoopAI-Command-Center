@@ -79,7 +79,8 @@ test("Jonathan creates a customer, sets the subscription, and invites the first 
   assert.equal(afterInvite?.invites[0]?.email, admin.email);
   assert.equal(afterInvite?.people.length, 0);
 
-  assert.equal((await store.placeOnCustomer("production", created.id, admin)).ok, true);
+  const token = await store.inviteTokenFor("production", created.id, admin.email);
+  assert.equal((await store.confirmInviteRecord("production", admin, token)).ok, true);
   const job = await store.createProjectRecord("production", {
     name: "North Job",
     structureId: "hall",

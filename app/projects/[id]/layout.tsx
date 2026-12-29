@@ -1,8 +1,8 @@
 import { notFound } from "next/navigation";
 import { Shell } from "@/components/Shell";
-import { roleLabel } from "@/lib/members";
+import { roleLabelFor } from "@/lib/roles";
 import { openProject, visibleProjects } from "@/lib/project-page";
-import { listChats } from "@/lib/store";
+import { customerSeat, listChats } from "@/lib/store";
 
 export default async function ProjectLayout({
   children,
@@ -26,13 +26,16 @@ export default async function ProjectLayout({
   }
   const { projects } = await visibleProjects();
   const chats = await listChats(opened.viewer.stage, opened.viewer, opened.project.id);
+  const seat = await customerSeat(opened.viewer.stage, opened.viewer);
   return (
     <Shell
       viewerName={opened.viewer.name}
-      viewerRole={roleLabel(opened.role)}
+      viewerRole={roleLabelFor(opened.role)}
       projects={projects.map((item) => ({ id: item.id, name: item.name }))}
       project={{ id: opened.project.id, name: opened.project.name }}
       chats={chats}
+      hideSources={opened.role === "standard"}
+      peopleHref={seat?.role === "admin" ? "/people" : undefined}
     >
       {children}
     </Shell>

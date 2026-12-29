@@ -63,11 +63,15 @@ export function keepCustomers(store: CustomerStore) {
     ((store.questions ?? []).length > 0 && store.portfolio.length === 0);
   let testCustomer = customers.find((customer) => customer.id === TEST_CUSTOMER_ID);
   if (needsTestCustomer && !testCustomer) {
-    testCustomer = { id: TEST_CUSTOMER_ID, name: TEST_CUSTOMER_NAME, people: [] };
+    testCustomer = { id: TEST_CUSTOMER_ID, name: TEST_CUSTOMER_NAME, people: [], legacyRoles: true };
     customers.push(testCustomer);
     changed = true;
   }
   if (testCustomer) {
+    if (!testCustomer.legacyRoles) {
+      testCustomer.legacyRoles = true;
+      changed = true;
+    }
     for (const project of store.projects) {
       if (!project.customerId) {
         project.customerId = testCustomer.id;

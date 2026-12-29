@@ -22,7 +22,7 @@ export default async function AssistantPage({
   const savedChat = await readChat(opened.viewer.stage, opened.viewer, chatId);
   const saved = savedChat && savedChat.projectId === project.id ? savedChat.turns : [];
   const turns = saved.length > 0 ? saved : question ? [{ question, answer: await answerFor([project], question) }] : [];
-  const canSave = role === "admin" || role === "member";
+  const canSave = role === "admin" || role === "member" || role === "standard";
 
   return (
     <Conversation

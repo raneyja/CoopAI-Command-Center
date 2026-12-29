@@ -2,7 +2,7 @@
 
 import type { Answer } from "@/lib/answer";
 import { answerFor } from "@/lib/answer-model";
-import { canCreateProject, listProjects, projectFor, readChat, rememberQuestion, writeTurn } from "@/lib/store";
+import { inviteOnly, listProjects, projectFor, readChat, rememberQuestion, writeTurn } from "@/lib/store";
 import { currentViewer } from "@/lib/viewer";
 
 export type Turn = { question: string; answer: Answer; image?: string };
@@ -18,7 +18,7 @@ export async function continueChat(input: {
 }): Promise<{ ok: true; chatId: string; answer: Answer; image?: string } | { ok: false }> {
   const viewer = await currentViewer();
   if (!viewer) return { ok: false };
-  if (!(await canCreateProject(viewer.stage, viewer))) return { ok: false };
+  if (await inviteOnly(viewer.stage, viewer)) return { ok: false };
   const question = input.question.replace(/\r\n/g, "\n").trim().slice(0, 240);
   const image = cleanImage(input.image);
   if (!question && !image) return { ok: false };
