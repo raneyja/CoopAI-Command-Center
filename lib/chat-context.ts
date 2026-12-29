@@ -162,11 +162,22 @@ function readAsk(question: string, projects: Project[]): Ask {
 
 function completeQuestion(question: string, projects: Project[]) {
   const ask = readAsk(question, projects);
-  if (ask.grain && !ask.source) return "How many trades are behind?";
+  const grain = namedGrain(question);
+  if (ask.grain && !ask.source && grain) return `How many ${grain} are behind?`;
   if (ask.trade && ask.measure === "progress" && !PROGRESS.test(folded(question)) && !FINISH.test(folded(question))) {
     return `What is ${ask.trade} progress?`;
   }
   return question;
+}
+
+function namedGrain(question: string) {
+  const text = folded(question);
+  if (/\bcategories\b/.test(text)) return "categories";
+  if (/\bfloors\b/.test(text)) return "floors";
+  if (/\bareas\b/.test(text)) return "areas";
+  if (/\bplaces\b/.test(text)) return "places";
+  if (/\btrades\b/.test(text)) return "trades";
+  return "";
 }
 
 function rewrite(question: string, subject: Subject, projects: Project[]) {

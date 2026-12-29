@@ -201,17 +201,18 @@ function compareAnswer(question: string, captures: CaptureRow[], ask: ProgressAs
 }
 
 function rankAnswer(question: string, captures: CaptureRow[], ask: ProgressAsk): Answer {
-  const grain = ask.grain || (ask.namedPlaces[0] && !ask.namedTrades[0] ? "trade" : ask.namedTrades[0] && !ask.namedPlaces[0] ? "place" : "trade");
+  const grain = ask.grain || namedCountGrain(folded(question)) || (ask.namedPlaces[0] && !ask.namedTrades[0] ? "trade" : ask.namedTrades[0] && !ask.namedPlaces[0] ? "place" : "trade");
   const place = ask.namedPlaces[0] ?? "";
   const trade = ask.namedTrades[0] ?? "";
   const category = ask.namedCategories[0] ?? "";
-  let rows = rankRowsFor(captures, grain, { place, trade, category, projects: ask.namedProjects, placeKind: placeKind(question) });
+  const kind = placeKind(question);
+  let rows = rankRowsFor(captures, grain, { place, trade, category, projects: ask.namedProjects, placeKind: kind });
   if (place && rows.length === 0) {
     const known = captures.some((row) => placeHit(row.record, place));
     return withSource(progressCard(question, known ? placeGap(place) : "That progress is not in the latest capture.", latestDate(captures), sourceName(captures)), captures);
   }
   if (rows.length === 0) {
-    const label = grain === "place" ? "the places" : grain === "category" ? "the categories" : grain === "project" ? "the projects" : "the trades";
+    const label = grainGroup(grain, kind, question);
     return withSource(progressCard(question, `This capture has no single progress total for ${label}.`, latestDate(captures), sourceName(captures)), captures);
   }
   if (ask.mode !== "percent" && rows.every((row) => row.days === null || row.days === undefined)) {
@@ -221,18 +222,18 @@ function rankAnswer(question: string, captures: CaptureRow[], ask: ProgressAsk):
   if (ask.listAhead || ask.countAhead) rows = rows.filter((row) => (row.days ?? 0) > 0);
   const sorted = sortRows(rows, ask.mode);
   const limited = ask.limit ? sorted.slice(0, ask.limit) : sorted;
-  const noun = grainNoun(grain, sorted.length);
+  const noun = grainNoun(grain, sorted.length, kind, question);
   if ((ask.listBehind || ask.countBehind) && sorted.length === 0) {
-    return withSource(progressCard(question, `No ${grainNoun(grain, 0)} are behind.`, latestDate(captures), sourceName(captures)), captures);
+    return withSource(progressCard(question, `No ${grainNoun(grain, 0, kind, question)} are behind.`, latestDate(captures), sourceName(captures)), captures);
   }
   if ((ask.listAhead || ask.countAhead) && sorted.length === 0) {
-    return withSource(progressCard(question, `No ${grainNoun(grain, 0)} are ahead.`, latestDate(captures), sourceName(captures)), captures);
+    return withSource(progressCard(question, `No ${grainNoun(grain, 0, kind, question)} are ahead.`, latestDate(captures), sourceName(captures)), captures);
   }
   const lead = rankLead(ask, grain, sorted, noun);
   const card = progressCard(question, lead, latestDate(captures), sourceName(captures));
   card.rest = rankRest(ask, sorted, latestDate(captures));
   card.visual = "rank";
-  card.cardTitle = rankTitle(ask, grain);
+  card.cardTitle = rankTitle(ask, grain, kind, question);
   card.rank = limited;
   return withSource(card, captures);
 }
@@ -281,8 +282,8 @@ function rankRest(ask: ProgressAsk, rows: RankRow[], latest: string) {
   return bits.join(" ");
 }
 
-function rankTitle(ask: ProgressAsk, grain: Grain) {
-  const noun = grain === "place" ? "place" : grain === "category" ? "category" : grain === "project" ? "project" : "trade";
+function rankTitle(ask: ProgressAsk, grain: Grain, kind: "floor" | "zone" | "place", question: string) {
+  const noun = grainNoun(grain, 1, kind, question);
   if (ask.mode === "percent") return `By ${noun}, least complete first`;
   if (ask.mode === "ahead") return `By ${noun}, furthest ahead first`;
   if (ask.mode === "close") return `By ${noun}, closest to plan first`;
@@ -296,7 +297,7 @@ function readAsk(clause: string, captures: CaptureRow[], projects: Project[]): P
   const places = namedAll(clause, captures.flatMap((row) => [row.record.floorRaw || "", row.record.zoneRaw || ""]).filter((place) => place && !rollupPlace(place)));
   const categories = namedAll(clause, captures.map((row) => row.record.category || "").filter((category) => category && category.toLowerCase() !== "all"));
   const projectNames = namedAll(clause, projects.map((project) => project.name));
-  const grain = askedGrain(text);
+  const grain = askedGrain(text) || namedCountGrain(text);
   const mode = askedMode(text);
   const compare = (/\b(versus|compare)\b/.test(text) || (/\bvs\b/.test(text) && !/\bvs\.? plan\b/.test(text))) || trades.length > 1 || places.length > 1;
   const listBehind = /\b(which|show|list)\b/.test(text) && /\b(trades|places|floors|areas|projects|categories)\b/.test(text) && /\bbehind\b/.test(text) && !/\b(furthest|most|worst|least)\b/.test(text);
@@ -334,6 +335,13 @@ function askedGrain(text: string): Grain | "" {
   if (/\bwhat\b/.test(text) && /\barea\b/.test(text) && /\b(behind|ahead|progress)\b/.test(text)) return "place";
   if (/\bwhere is\b/.test(text)) return "place";
   if (/\bprogress by (floor|area|hall|level|zone|building)\b/.test(text)) return "place";
+  return "";
+}
+
+function namedCountGrain(text: string): Grain | "" {
+  if (/\bcategories\b/.test(text)) return "category";
+  if (/\b(places|floors|areas)\b/.test(text)) return "place";
+  if (/\btrades\b/.test(text)) return "trade";
   return "";
 }
 
@@ -875,11 +883,18 @@ function pctPoints(value: number) {
   return `${value}%`;
 }
 
-function grainNoun(grain: Grain, count: number) {
+function grainNoun(grain: Grain, count: number, kind: "floor" | "zone" | "place" = "place", question = "") {
+  const text = folded(question);
+  if (grain === "place" && (kind === "floor" || /\bfloors\b/.test(text))) return count === 1 ? "floor" : "floors";
+  if (grain === "place" && /\bareas\b/.test(text)) return count === 1 ? "area" : "areas";
   if (grain === "place") return count === 1 ? "place" : "places";
   if (grain === "category") return count === 1 ? "category" : "categories";
   if (grain === "project") return count === 1 ? "project" : "projects";
   return count === 1 ? "trade" : "trades";
+}
+
+function grainGroup(grain: Grain, kind: "floor" | "zone" | "place", question: string) {
+  return `the ${grainNoun(grain, 2, kind, question)}`;
 }
 
 function joinNames(names: string[]) {
