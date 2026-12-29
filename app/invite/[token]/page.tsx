@@ -34,19 +34,17 @@ export default async function InviteConfirmPage({
         </>
       ) : (
         <>
-          <h1>Confirm your invite</h1>
-          <p className="sub">
-            {invite.company}
-            {invite.invitedBy ? ` · ${invite.invitedBy} invited you` : ""}
-          </p>
+          <h1>You are invited to {invite.company}</h1>
+          <p className="sub">{invite.invitedBy ? `${invite.invitedBy} invited you` : ""}</p>
           <section className="card">
-            <p>Confirm with the account you use to open CoopAI.</p>
-            <p className="hint">This invite is for {invite.email}.</p>
+            <p>Confirm with this email address:</p>
+            <p>{invite.email}</p>
+            <p className="hint">This invite lasts 7 days.</p>
             <form action={confirmInvite}>
               <input type="hidden" name="token" value={token} />
               <div className="form-actions">
                 <button className="primary" type="submit">
-                  Confirm
+                  Confirm invite
                 </button>
               </div>
             </form>

@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { failQuery } from "@/lib/notices";
-import { appOrigin } from "@/lib/mail";
+import { appOrigin, inviteNotice } from "@/lib/mail";
 import {
   addOperatorRecord,
   createCustomerAccount,
@@ -55,7 +55,7 @@ export async function inviteCustomerAdmin(formData: FormData) {
   );
   revalidatePath(back);
   if (!result.ok) redirect(`${back}?${failQuery(result)}`);
-  redirect(back);
+  redirect(`${back}?n=${inviteNotice(result.sent === true, false)}`);
 }
 
 export async function resendCustomerInvite(formData: FormData) {
@@ -71,7 +71,7 @@ export async function resendCustomerInvite(formData: FormData) {
   );
   revalidatePath(back);
   if (!result.ok) redirect(`${back}?${failQuery(result)}`);
-  redirect(back);
+  redirect(`${back}?n=${inviteNotice(result.sent === true, true)}`);
 }
 
 export async function addOperator(formData: FormData) {

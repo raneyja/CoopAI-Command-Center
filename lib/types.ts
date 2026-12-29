@@ -258,7 +258,7 @@ export type Fail = {
   structureId?: string;
 };
 
-export type Ok = { ok: true };
+export type Ok = { ok: true; sent?: boolean };
 
 export type Added = { ok: true; added: number; skipped: number };
 

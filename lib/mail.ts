@@ -1,10 +1,11 @@
-import { INVITE_FROM, inviteEmailBody, inviteEmailSubject } from "./invite";
+import { INVITE_FROM, inviteEmailBody, inviteEmailHtml, inviteEmailSubject, type InviteLetter } from "./invite";
 
 export type InviteMail = {
   from: string;
   to: string;
   subject: string;
   text: string;
+  html: string;
 };
 
 const sent: InviteMail[] = [];
@@ -21,17 +22,13 @@ export function clearSentInviteMail() {
   sent.length = 0;
 }
 
-export async function sendInviteMail(input: {
-  to: string;
-  company: string;
-  invitedBy: string;
-  link: string;
-}): Promise<{ sent: boolean }> {
+export async function sendInviteMail(input: InviteLetter): Promise<{ sent: boolean }> {
   const mail: InviteMail = {
     from: INVITE_FROM,
-    to: input.to,
-    subject: inviteEmailSubject(input.company),
-    text: inviteEmailBody({ company: input.company, invitedBy: input.invitedBy, link: input.link }),
+    to: input.email,
+    subject: inviteEmailSubject({ invitedBy: input.invitedBy, company: input.company }),
+    text: inviteEmailBody(input),
+    html: inviteEmailHtml(input),
   };
   sent.push(mail);
   if (!mailCredentialPresent()) return { sent: false };
@@ -46,6 +43,7 @@ export async function sendInviteMail(input: {
       to: [mail.to],
       subject: mail.subject,
       text: mail.text,
+      html: mail.html,
     }),
   });
   return { sent: response.ok };
@@ -57,4 +55,9 @@ export function appOrigin(host: string | null, proto: string | null) {
   if (!host) return "";
   const scheme = proto === "http" ? "http" : "https";
   return `${scheme}://${host}`;
+}
+
+export function inviteNotice(sent: boolean, again: boolean) {
+  if (!sent) return "invite-saved";
+  return again ? "invite-resent" : "invite-sent";
 }
