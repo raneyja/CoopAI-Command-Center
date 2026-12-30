@@ -7,7 +7,13 @@ export { asksProgress };
 
 const BANNED = ["catalog", "lookup", "partial", "register", "field", "publication", "not established"];
 
-export type PlanAsk = "list" | "count" | "group" | "trend" | "missing";
+export type PlanAsk = "list" | "count" | "group" | "trend" | "missing" | "clarify" | "outside";
+
+export type PlanMeasure = "progress" | "finish" | "critical" | "records" | "";
+
+export type PlanGrain = "trade" | "place" | "category" | "project" | "one" | "others" | "";
+
+export type PlanTurn = "stay" | "leave" | "return" | "fresh" | "";
 
 export type Plan = {
   text: string;
@@ -25,6 +31,19 @@ export type Plan = {
   project: string;
   groupBy: "place" | "trade" | "company" | "project" | "source" | "";
   missing: string;
+  measure?: PlanMeasure;
+  grain?: PlanGrain;
+  turn?: PlanTurn;
+  excludeTrade?: string;
+};
+
+export type AnswerSlots = {
+  measure: string;
+  source: string;
+  status: string;
+  place: string;
+  trade: string;
+  records: string[];
 };
 
 export type ListRow = {
@@ -71,6 +90,7 @@ export type Answer = {
   callout: string;
   gaps: string[];
   followups: string[];
+  slots?: AnswerSlots;
 };
 
 type Fact = {
@@ -117,12 +137,16 @@ export function sentenceOk(text: string, allowed: number[]) {
 export function answerFromPlans(projects: Project[], question: string, plans: Plan[]): Answer {
   const asked = question.trim();
   const absent = absentSources(projects, asked);
-  const local = localAnswer(projects, asked);
-  if (local) return withAbsent(local, absent);
+  if (plans.length === 0) {
+    const local = localAnswer(projects, asked);
+    if (local) return withAbsent(local, absent);
+    const mixed = mixedParts(projects, asked, plans);
+    if (mixed) return withAbsent(mixed, absent);
+    return withAbsent(emptyCompute(asked), absent);
+  }
   const mixed = mixedParts(projects, asked, plans);
   if (mixed) return withAbsent(mixed, absent);
   const spans = partSpans(asked, plans);
-  if (plans.length === 0) return withAbsent(compose(asked, []), absent);
   return withAbsent(
     compose(asked, plans.map((plan, index) => run(projects, markAbsent(projects, keepAskedScope(projects, asked, keepNamed(asked, plan, plans, spans, index), plans, spans, index))))),
     absent,
@@ -404,9 +428,6 @@ function keepAskedScope(projects: Project[], question: string, plan: Plan, plans
   if (places.length) {
     next.places = places;
     next.place = places[0] ?? "";
-  } else if (next.place && !piece.includes(folded(next.place)) && !whole.includes(folded(next.place))) {
-    next.place = "";
-    next.places = [];
   }
   if (!/\boverdue\b/.test(piece) && !/\boverdue\b/.test(whole)) next.overdue = false;
   else if (/\boverdue\b/.test(piece) || (oneAsk && /\boverdue\b/.test(whole))) next.overdue = true;
@@ -439,14 +460,17 @@ function keepNamed(question: string, plan: Plan, plans: Plan[], spans: { start: 
   const whole = folded(question);
   const span = spans[index] ?? { start: 0, end: whole.length };
   const piece = whole.slice(span.start, span.end);
+  const complete = namedSources(question).length > 0 && !plan.turn;
   for (const key of ["place", "trade", "company", "project"] as const) {
     const name = folded(next[key]);
     if (!name) continue;
-    if (!whole.includes(name)) {
+    if (plans.length === 1 && !complete) continue;
+    if (plans.length === 1 && complete && whole.includes(name)) continue;
+    if (plans.length === 1 && complete && !whole.includes(name)) {
       next[key] = "";
+      if (key === "place") next.places = [];
       continue;
     }
-    if (plans.length === 1) continue;
     const namedHere = piece.includes(name) || folded(plan.text).includes(name);
     if (!namedHere) next[key] = "";
   }
@@ -601,6 +625,42 @@ function folded(value: string) {
   return value.replace(/\s+/g, " ").trim().toLowerCase();
 }
 
+export function slotsFromPlan(plan: Plan, answer: Answer): AnswerSlots {
+  return {
+    measure: plan.measure || (plan.source === "doxel-progress" ? "progress" : plan.source === "p6-schedule" ? "finish" : plan.source ? "records" : ""),
+    source: plan.source,
+    status: plan.meaning === "any" ? "" : plan.meaning,
+    place: plan.places?.length ? plan.places.join(" · ") : plan.place,
+    trade: plan.trade,
+    records: [...answer.list, ...answer.evidence].map((row) => row.key).filter(Boolean),
+  };
+}
+
+export function withSlots(answer: Answer, slots: AnswerSlots): Answer {
+  return { ...answer, slots };
+}
+
+function emptyCompute(question: string): Answer {
+  return {
+    question,
+    lead: "",
+    rest: "",
+    scopes: [],
+    asOf: "",
+    sourceLine: "",
+    visual: "none",
+    cardTitle: "",
+    list: [],
+    evidence: [],
+    more: 0,
+    rank: [],
+    line: [],
+    callout: "",
+    gaps: [],
+    followups: [],
+  };
+}
+
 function compose(question: string, results: PartResult[]): Answer {
   const answered = results.filter((result) => result.plan.ask !== "missing");
   const missing = results.filter((result) => result.plan.ask === "missing");
@@ -620,7 +680,7 @@ function compose(question: string, results: PartResult[]): Answer {
     }
   }
   for (const result of missing) {
-    const sentence = ordinaryMissing(result.plan.missing) ? "" : absentSentence(sourceFromLabel(result.plan.missing)) || `${result.plan.missing} isn't in the files.`;
+    const sentence = ordinaryMissing(result.plan.missing) || result.plan.missing === "source" ? "" : absentSentence(sourceFromLabel(result.plan.missing)) || `${result.plan.missing} isn't in the files.`;
     if (sentenceOk(sentence, allowed)) {
       if (leads.length === 0 && gaps.length === 0 && rests.length === 0) leads.push(sentence);
       else gaps.push(sentence);
@@ -653,8 +713,13 @@ function compose(question: string, results: PartResult[]): Answer {
     callout: callout && sentenceOk(callout, allowed) ? callout : "",
     gaps: gaps.filter((gap) => sentenceOk(gap, allowed)),
     followups: [],
+    slots: primary ? slotsFromPlan(primary.plan, { ...cardless(question), list: shown, evidence: visual === "list" ? [] : rows }) : undefined,
   };
   return card;
+}
+
+function cardless(question: string): Answer {
+  return emptyCompute(question);
 }
 
 function uniqueFacts(facts: Fact[]) {
@@ -789,7 +854,8 @@ function calloutFor(facts: Fact[]) {
 }
 
 function run(projects: Project[], plan: Plan): PartResult {
-  if (plan.ask === "missing") return { plan, facts: [], files: [], aside: "", points: [], rank: [] };
+  if (plan.ask === "missing" || plan.ask === "clarify" || plan.ask === "outside") return { plan, facts: [], files: [], aside: "", points: [], rank: [] };
+  if (!plan.source) return { plan: { ...plan, ask: "missing", missing: plan.missing || "source" }, facts: [], files: [], aside: "", points: [], rank: [] };
   const files = filesUsed(projects, plan);
   if (plan.ask === "trend") {
     const points = trendPoints(projects, plan);
@@ -816,7 +882,7 @@ function filesUsed(projects: Project[], plan: Plan) {
 }
 
 function presetMatches(preset: PresetId | "", source: Plan["source"]) {
-  if (!source) return true;
+  if (!source) return false;
   if (source === "issues") return preset === "acc-issues" || preset === "cxalloy-issues";
   return preset === source;
 }

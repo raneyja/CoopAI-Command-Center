@@ -130,7 +130,7 @@ export function Composer({
               ref={areaRef}
               name="question"
               rows={1}
-              maxLength={240}
+              maxLength={2000}
               placeholder={placeholder}
               aria-label="Question"
               value={text}

@@ -645,7 +645,7 @@ export async function portfolioQuestions(stage: DataStage, person: Person) {
 }
 
 export async function rememberQuestion(stage: DataStage, person: Person, projectId: string, text: string): Promise<Ok | Fail> {
-  const question = text.replace(/\s+/g, " ").trim().slice(0, 240);
+  const question = text.replace(/\s+/g, " ").trim().slice(0, 2000);
   if (!question) return { ok: false, code: "missing-import" };
   return update(stage, (store) => {
     const customer = customerFor(store.customers ?? [], person);
@@ -1603,7 +1603,7 @@ export async function saveChart(
   input: { title: string; question: string },
 ): Promise<Ok | Fail> {
   const title = cleanName(input.title);
-  const question = input.question.replace(/\s+/g, " ").trim().slice(0, 240);
+  const question = input.question.replace(/\s+/g, " ").trim().slice(0, 2000);
   if (!title) return { ok: false, code: "need-chart" };
   if (!question) return { ok: false, code: "need-chart" };
   return update(stage, (store) => {

@@ -4,14 +4,16 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { answerFromPlans, followUpAnswer, isListFollowUp, planFromQuestion, usesLocalAnswer, type Answer, type Plan } from "../lib/answer";
+import { answerFromPlans, followUpAnswer, planFromQuestion, type Answer, type Plan } from "../lib/answer";
 import { answerFor } from "../lib/answer-model";
-import { lastRealAnswer, resolveFollowUp, workingSubject, type ChatTurn } from "../lib/chat-context";
+import { lastRealSlots, type ChatTurn } from "../lib/chat-context";
 import { splitClauses } from "../lib/progress-answer";
 import { columnsFor } from "../lib/import";
 import { readTable } from "../lib/sheet";
 import type { ImportDraft, LocationNode, Person, Project } from "../lib/types";
 import { onCustomer } from "./on-customer";
+
+const chatTest = process.env.OPENAI_API_KEY ? test : test.skip;
 
 const dir = mkdtempSync(path.join(tmpdir(), "coopai-chat-"));
 process.env.COOPAI_STORE = path.join(dir, "store.json");
@@ -164,49 +166,25 @@ async function buildDemo(): Promise<Project> {
   return project;
 }
 
-function plansFor(question: string): Plan[] {
-  const text = question.toLowerCase();
-  if (/\bacc\b/.test(text) || /\bissues\b/.test(text)) {
-    return [plan(question, { ask: /\b(show|list)\b/.test(text) ? "list" : "count", meaning: /\bopen\b/.test(text) ? "open" : "any", source: "acc-issues" })];
-  }
-  if (/\bpunch\b/.test(text)) {
-    return [plan(question, { ask: /\b(show|list)\b/.test(text) ? "list" : "count", meaning: /\bopen\b/.test(text) ? "open" : "any", source: "procore-punch" })];
-  }
-  if (/\brfis?\b/.test(text)) {
-    return [plan(question, { ask: /\b(show|list)\b/.test(text) ? "list" : "count", meaning: /\bopen\b/.test(text) ? "open" : "any", source: "procore-rfi" })];
-  }
-  return [];
+async function ask(project: Project, question: string, turns: ChatTurn[]): Promise<Answer> {
+  return askLive(project, question, turns);
 }
 
-function ask(project: Project, question: string, turns: ChatTurn[]): Answer {
-  if (turns.length && isListFollowUp(question)) {
-    const last = turns.at(-1)?.answer;
-    const listed = last ? followUpAnswer([project], question, last) : null;
-    if (listed) return listed;
-  }
-  const resolved = resolveFollowUp([project], question, turns);
-  return answerFromPlans([project], resolved.question, plansFor(resolved.question));
-}
-
-test("chat follow-ups keep the last subject, and a new question starts fresh", async () => {
+chatTest("chat follow-ups keep the last subject, and a new question starts fresh", async () => {
   const project = await loadDemo();
   const turns: ChatTurn[] = [];
-  const step = (question: string) => {
-    const answer = ask(project, question, turns);
-    turns.push({ question, answer });
-    return answer;
-  };
+  const step = async (question: string) => ask(project, question, turns);
 
-  const furthest = step("Which trade is furthest behind?");
+  const furthest = await step("Which trade is furthest behind?");
   assert.match(furthest.lead, /Stair is furthest behind, 85 days behind, with 31.5% installed/);
 
-  const location = step("What location is stair furthest behind in?");
+  const location = await step("What location is stair furthest behind in?");
   assert.match(location.lead, /Stair/);
   assert.match(location.lead, /Floor 1/);
   assert.equal(location.rank[0]?.label, "Floor 1");
   assert.equal(location.rank[1]?.label, "Floor 3");
 
-  const punchThere = step("Are there any punch items open at these locations?");
+  const punchThere = await step("Are there any punch items open at these locations?");
   const openPunch = answerFromPlans([project], "How many punch items are open?", [plan("How many punch items are open?", { ask: "count", meaning: "open", source: "procore-punch" })]);
   assert.match(openPunch.lead, /^9 punch items are open/);
   assert.match(punchThere.lead, /punch items are open/);
@@ -223,12 +201,12 @@ test("chat follow-ups keep the last subject, and a new question starts fresh", a
   assert.equal(punchRows.some((row) => /spare panel|Panel Room|Zone A2/i.test(`${row.title} ${row.place}`)), false);
 
   turns.length = 0;
-  const acc = step("How many ACC issues are open?");
+  const acc = await step("How many ACC issues are open?");
   assert.match(acc.lead, /^29 ACC issues are open/);
-  const shown = step("show them");
+  const shown = await step("show them");
   assert.equal(shown.list.length, 29);
   assert.equal(shown.lead, acc.lead);
-  const hallB = step("drill down to just the ones in hall b");
+  const hallB = await step("drill down to just the ones in hall b");
   assert.equal(hallB.lead.startsWith("0 "), false);
   assert.match(hallB.lead, /Hall B/);
   assert.match(hallB.lead, /open/);
@@ -241,36 +219,36 @@ test("chat follow-ups keep the last subject, and a new question starts fresh", a
   assert.equal(openHallB < 29, true);
 
   turns.length = 0;
-  const about = step("How many ACC issues are open?");
-  const hallAsk = step("what about Hall B?");
+  const about = await step("How many ACC issues are open?");
+  const hallAsk = await step("what about Hall B?");
   assert.match(about.lead, /^29 ACC issues are open/);
   assert.match(hallAsk.lead, /Hall B/);
   assert.equal(hallAsk.lead.startsWith("0 "), false);
   assert.equal(hallAsk.lead.startsWith("29 "), false);
 
   turns.length = 0;
-  const electrical = step("What is Electrical progress?");
+  const electrical = await step("What is Electrical progress?");
   assert.equal(electrical.lead, "Electrical progress is 86.5% installed vs 100% planned, 19 days behind.");
-  const finish = step("What is the finish date?");
+  const finish = await step("What is the finish date?");
   assert.match(finish.lead, /Electrical/);
   assert.equal(finish.lead.includes("The project finishes"), false);
   assert.match(finish.lead, /Oct 29, 2026/);
-  const should = step("Is that when electrical should as well?");
+  const should = await step("Is that when electrical should as well?");
   assert.match(should.lead, /Electrical/);
   assert.equal(/should isn't in the files/i.test(`${should.lead} ${should.rest} ${should.gaps.join(" ")}`), false);
 
   turns.length = 0;
-  const path = step("What is on the critical path?");
+  const path = await step("What is on the critical path?");
   assert.equal(path.lead, "16 activities are on the critical path.");
   assert.equal(path.list.length, 16);
-  const risk = step("are any of those activities at risk of being delayed?");
+  const risk = await step("are any of those activities at risk of being delayed?");
   assert.match(risk.lead, /of those 16 critical path activities/);
   assert.equal(risk.lead.includes("2697"), false);
   assert.equal(risk.lead.includes("items are in the current file"), false);
   assert.equal((risk.list.length || 0) < 2697, true);
 
   turns.length = 0;
-  const both = step("Which trade is furthest behind, and how many punch items are open?");
+  const both = await step("Which trade is furthest behind, and how many punch items are open?");
   assert.match(both.lead, /Stair is furthest behind/);
   assert.match(both.rest, /9 punch items are open/);
 
@@ -280,10 +258,10 @@ test("chat follow-ups keep the last subject, and a new question starts fresh", a
   assert.equal(/The project finishes Mar 2, 2027/.test(`${tradeFinish.lead} ${tradeFinish.rest}`), false);
 
   turns.length = 0;
-  step("Which trade is furthest behind?");
-  const punch = step("How many punch items are open?");
+  await step("Which trade is furthest behind?");
+  const punch = await step("How many punch items are open?");
   assert.match(punch.lead, /^9 punch items are open/);
-  const punchShown = step("show them");
+  const punchShown = await step("show them");
   assert.equal(punchShown.list.length, 9);
   assert.equal(punchShown.lead, punch.lead);
 
@@ -299,7 +277,7 @@ test("chat follow-ups keep the last subject, and a new question starts fresh", a
   assert.match(`${half.rest} ${half.gaps.join(" ")}`, /CxAlloy issues are not in the files/);
 });
 
-test("a follow-up keeps every counted record, the last status, and the named place", async () => {
+chatTest("a follow-up keeps every counted record, the last status, and the named place", async () => {
   const project = await loadDemo();
   assert.deepEqual(splitClauses("How many open punch items are in Floor 1 and Floor 3?"), [
     "How many open punch items are in Floor 1 and Floor 3?",
@@ -410,7 +388,7 @@ function rowsOf(answer: Answer) {
   return answer.list.length ? answer.list : answer.evidence;
 }
 
-test("fresh follow-ups keep the last subject, apply a new status or nested place, and start fresh on a new question", async () => {
+chatTest("fresh follow-ups keep the last subject, apply a new status or nested place, and start fresh on a new question", async () => {
   const project = await loadDemo();
   const acc = currentRecords(project, "acc-issues");
   const punch = currentRecords(project, "procore-punch");
@@ -573,49 +551,7 @@ test("fresh follow-ups keep the last subject, apply a new status or nested place
   assert.equal(sameElectrical.lead, "Electrical progress is 86.5% installed vs 100% planned, 19 days behind.");
 });
 
-function quietGap(question: string, lead: string): Answer {
-  return {
-    question,
-    lead,
-    rest: "",
-    scopes: [],
-    asOf: "",
-    sourceLine: "",
-    visual: "none",
-    cardTitle: "",
-    list: [],
-    evidence: [],
-    more: 0,
-    rank: [],
-    line: [],
-    callout: "",
-    gaps: [],
-    followups: [],
-  };
-}
-
-function askFiles(project: Project, question: string, turns: ChatTurn[]): Answer {
-  if (turns.length && isListFollowUp(question)) {
-    const last = lastRealAnswer(turns) ?? turns.at(-1)?.answer;
-    const listed = last ? followUpAnswer([project], question, last) : null;
-    if (listed) return listed;
-  }
-  const resolved = resolveFollowUp([project], question, turns);
-  if (resolved.missingPlace) return quietGap(question, `${resolved.missingPlace} is not here.`);
-  const asked = resolved.question;
-  if (usesLocalAnswer(asked)) return answerFromPlans([project], asked, []);
-  const planned = planFromQuestion(asked);
-  if (planned) return answerFromPlans([project], asked, [planned]);
-  const named = plansFor(asked);
-  if (named.length) {
-    const text = asked.toLowerCase();
-    const meaning = /\bclosed\b/.test(text) && !/\bopen\b/.test(text) ? "closed" : /\bopen\b/.test(text) ? "open" : "any";
-    return answerFromPlans([project], asked, named.map((item) => ({ ...item, meaning, overdue: /\boverdue\b/.test(text) })));
-  }
-  return answerFromPlans([project], asked, []);
-}
-
-test("a working subject survives a gap, and a complete new question starts fresh", async () => {
+chatTest("a working subject survives a gap, and a complete new question starts fresh", async () => {
   const project = await loadDemo();
   const acc = currentRecords(project, "acc-issues");
   const openAcc = acc.filter((row) => row.meaning === "open");
@@ -628,36 +564,32 @@ test("a working subject survives a gap, and a complete new question starts fresh
   assert.equal(behind.rank.length, behindCount);
 
   const turns: ChatTurn[] = [];
-  const step = (question: string) => {
-    const answer = askFiles(project, question, turns);
-    turns.push({ question, answer });
-    return answer;
-  };
+  const step = async (question: string) => askLive(project, question, turns);
 
-  const accOpen = step("How many ACC issues are open?");
+  const accOpen = await step("How many ACC issues are open?");
   assert.equal(accOpen.lead.startsWith(`${openAcc.length} `), true);
   assert.match(accOpen.lead, /ACC issues are open/);
-  const kept = workingSubject([project], turns);
+  const kept = lastRealSlots(turns);
   assert.equal(kept?.source, "acc-issues");
-  assert.equal(kept?.meaning, "open");
-  assert.equal(kept?.kind, "records");
+  assert.equal(kept?.status, "open");
+  assert.equal(kept?.measure, "records");
   assert.equal((kept?.records.length ?? 0) > 0, true);
 
-  const trades = step("how many trades are behind?");
+  const trades = await step("how many trades are behind?");
   assert.equal(trades.lead, behind.lead);
   assert.equal(trades.lead.startsWith(`${openAcc.length} `), false);
   assert.equal(/\bACC\b/.test(`${trades.lead} ${trades.rest}`), false);
   assert.equal(trades.rank.length, behindCount);
-  assert.equal(resolveFollowUp([project], "how many trades are behind?", [{ question: accOpen.question, answer: accOpen }]).continued, false);
+  assert.equal(/\bACC\b/.test(trades.lead), false);
 
   turns.length = 0;
-  step("How many ACC issues are open?");
-  const missing = step("what about Level 3?");
+  await step("How many ACC issues are open?");
+  const missing = await step("what about Level 3?");
   assert.equal(missing.lead, "Level 3 is not here.");
-  const afterGap = workingSubject([project], turns);
+  const afterGap = lastRealSlots(turns);
   assert.equal(afterGap?.source, "acc-issues");
-  assert.equal(afterGap?.meaning, "open");
-  const hallAsk = step("what about Hall B?");
+  assert.equal(afterGap?.status, "open");
+  const hallAsk = await step("what about Hall B?");
   assert.match(hallAsk.lead, /Hall B/);
   assert.match(hallAsk.lead, /ACC/);
   assert.equal(hallAsk.lead.startsWith(`${hallB.length} `), true);
@@ -694,7 +626,7 @@ test("a working subject survives a gap, and a complete new question starts fresh
   assert.match(livePunch.lead, /punch/);
 });
 
-test("a new measure or source starts fresh, and show them lists the last real records after a gap", async () => {
+chatTest("a new measure or source starts fresh, and show them lists the last real records after a gap", async () => {
   const project = await loadDemo();
   const acc = currentRecords(project, "acc-issues");
   const openAcc = acc.filter((row) => row.meaning === "open");
@@ -709,49 +641,45 @@ test("a new measure or source starts fresh, and show them lists the last real re
   assert.equal(hallBFloor1.length, 7);
 
   const fileTurns: ChatTurn[] = [];
-  const fileStep = (question: string) => {
-    const answer = askFiles(project, question, fileTurns);
-    fileTurns.push({ question, answer });
-    return answer;
-  };
+  const fileStep = async (question: string) => askLive(project, question, fileTurns);
 
-  fileStep("How many ACC issues are open?");
-  const tradesAbout = fileStep("what about trades?");
+  await fileStep("How many ACC issues are open?");
+  const tradesAbout = await fileStep("what about trades?");
   assert.equal(tradesAbout.lead, "24 trades are behind.");
   assert.equal(/\bACC\b/.test(tradesAbout.lead), false);
   assert.equal(tradesAbout.rank.length, 24);
 
   fileTurns.length = 0;
-  fileStep("How many ACC issues are open?");
-  const tradesBehind = fileStep("what about trades that are behind?");
+  await fileStep("How many ACC issues are open?");
+  const tradesBehind = await fileStep("what about trades that are behind?");
   assert.equal(tradesBehind.lead, "24 trades are behind.");
   assert.equal(tradesBehind.rank.length, 24);
 
   fileTurns.length = 0;
-  fileStep("How many ACC issues are open?");
-  const electricalAbout = fileStep("what about Electrical?");
+  await fileStep("How many ACC issues are open?");
+  const electricalAbout = await fileStep("what about Electrical?");
   assert.equal(electricalAbout.lead, "Electrical progress is 86.5% installed vs 100% planned, 19 days behind.");
 
   fileTurns.length = 0;
-  fileStep("How many ACC issues are open?");
-  const finishAbout = fileStep("what about the finish date?");
+  await fileStep("How many ACC issues are open?");
+  const finishAbout = await fileStep("what about the finish date?");
   assert.equal(finishAbout.lead, "The project finishes Mar 2, 2027.");
 
   fileTurns.length = 0;
-  fileStep("How many ACC issues are open?");
-  const finishHow = fileStep("how about the finish date?");
+  await fileStep("How many ACC issues are open?");
+  const finishHow = await fileStep("how about the finish date?");
   assert.equal(finishHow.lead, "The project finishes Mar 2, 2027.");
 
   fileTurns.length = 0;
-  fileStep("How many ACC issues are open?");
-  const missing = fileStep("what about Level 3?");
+  await fileStep("How many ACC issues are open?");
+  const missing = await fileStep("what about Level 3?");
   assert.equal(missing.lead, "Level 3 is not here.");
-  const shown = fileStep("show them");
+  const shown = await fileStep("show them");
   assert.equal(shown.list.length, 29);
   assert.match(shown.lead, /^29 ACC issues are open/);
   assert.equal(shown.list.every((row) => row.source === "ACC" || /ACC/i.test(row.source)), true);
 
-  const kept = workingSubject([project], fileTurns);
+  const kept = lastRealSlots(fileTurns);
   assert.equal(kept?.source, "acc-issues");
   assert.equal(kept?.trade, "");
 
@@ -824,7 +752,7 @@ test("a new measure or source starts fresh, and show them lists the last real re
   assert.match(finish.lead, /Electrical finishes Oct 29, 2026/);
 });
 
-test("places and floors keep their grain, and do not answer as trades", async () => {
+chatTest("places and floors keep their grain, and do not answer as trades", async () => {
   const project = await loadDemo();
   const acc = currentRecords(project, "acc-issues");
   const openAcc = acc.filter((row) => row.meaning === "open");
@@ -847,21 +775,17 @@ test("places and floors keep their grain, and do not answer as trades", async ()
   assert.equal(floors.lead.includes("24"), false);
 
   const fileTurns: ChatTurn[] = [];
-  const fileStep = (question: string) => {
-    const answer = askFiles(project, question, fileTurns);
-    fileTurns.push({ question, answer });
-    return answer;
-  };
+  const fileStep = async (question: string) => askLive(project, question, fileTurns);
 
-  fileStep("How many ACC issues are open?");
-  const placesAbout = fileStep("what about places?");
+  await fileStep("How many ACC issues are open?");
+  const placesAbout = await fileStep("what about places?");
   assert.equal(placesAbout.lead, places.lead);
   assert.equal(/\btrades\b/.test(placesAbout.lead), false);
   assert.equal(placesAbout.lead.includes("24"), false);
 
   fileTurns.length = 0;
-  fileStep("How many ACC issues are open?");
-  const floorsAbout = fileStep("what about floors?");
+  await fileStep("How many ACC issues are open?");
+  const floorsAbout = await fileStep("what about floors?");
   assert.equal(floorsAbout.lead, floors.lead);
   assert.equal(/\btrades\b/.test(floorsAbout.lead), false);
   assert.equal(floorsAbout.lead.includes("24"), false);
@@ -932,7 +856,7 @@ test("places and floors keep their grain, and do not answer as trades", async ()
   assert.match((await askLive(project, "What is the finish date?", liveTurns)).lead, /Electrical finishes Oct 29, 2026/);
 });
 
-test("a chat can stay, leave, and return after a drill-down", async () => {
+chatTest("a chat can stay, leave, and return after a drill-down", async () => {
   const project = await loadDemo();
   const punch = currentRecords(project, "procore-punch");
   const openPunch = punch.filter((row) => row.meaning === "open");
