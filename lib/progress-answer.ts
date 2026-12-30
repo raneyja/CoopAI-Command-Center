@@ -1,5 +1,5 @@
 import { longDate, onCriticalPath } from "./import";
-import type { Answer, RankRow } from "./answer";
+import type { Answer, Plan, RankRow } from "./answer";
 import type { Dataset, ImportRecord, ImportVersion, Project } from "./types";
 
 type CaptureRow = {
@@ -70,13 +70,24 @@ function clauseBreak(separator: string, next: string) {
   return /^(how many|how much|what|which|who|whom|when|where|why|show|list|are there|is there|tell me|give me|count|open|every|all)\b/i.test(next.trim());
 }
 
+export function asksFinish(question: string) {
+  const text = folded(question);
+  return /\bfinish dates?\b/.test(text)
+    || /\bend dates?\b/.test(text)
+    || /\bscheduled finish\b/.test(text)
+    || /\bproject finish\b/.test(text)
+    || /\bwhen does the project finish\b/.test(text)
+    || /\bwhen do they finish\b/.test(text)
+    || /\bwhen (?:does|do|will)\b.+\bfinish\b/.test(text);
+}
+
 export function clauseKind(clause: string): "progress" | "critical" | "unavailable" | "punch" | "rfi" | "issues" | "finish" | "risk" | "other" {
   const text = folded(clause);
   if (/\bcritical path\b/.test(text) && /\b(at risk|being delayed|risk of delay|delayed)\b/.test(text)) return "risk";
   if (/\b(at risk of being delayed|at risk of delay)\b/.test(text) && /\bactivit/.test(text)) return "risk";
   if (/\bcritical path\b/.test(text)) return "critical";
   if (asksUnavailable(text)) return "unavailable";
-  if (/\bfinish dates?\b/.test(text) || /\bwhen does the project finish\b/.test(text) || /\bproject finish\b/.test(text) || /\bscheduled finish\b/.test(text)) return "finish";
+  if (asksFinish(text)) return "finish";
   if (asksProgress(clause)) return "progress";
   if (/\bpunch\b/.test(text)) return "punch";
   if (/\brfis?\b/.test(text)) return "rfi";
@@ -94,6 +105,76 @@ export function needsPlanner(question: string) {
     const kind = clauseKind(clause);
     return kind === "punch" || kind === "rfi" || kind === "issues" || kind === "other";
   });
+}
+
+export function measureAnswer(projects: Project[], question: string, plan: Plan): Answer | null {
+  if (plan.measure === "critical") {
+    if (plan.ask === "list" && /\brisk|delay/.test(question.toLowerCase())) return withSlots(projects, riskAnswer(projects, question), plan);
+    return withSlots(projects, criticalAnswer(projects, question), plan);
+  }
+  if (plan.measure === "finish") return withSlots(projects, finishFromPlan(projects, question, plan), plan);
+  if (plan.measure === "progress") return withSlots(projects, progressFromPlan(projects, question, plan), plan);
+  return null;
+}
+
+function withSlots(projects: Project[], answer: Answer, plan: Plan): Answer {
+  return {
+    ...answer,
+    slots: {
+      measure: plan.measure || "",
+      source: plan.source || (plan.measure === "progress" ? "doxel-progress" : plan.measure === "finish" || plan.measure === "critical" ? "p6-schedule" : ""),
+      status: plan.meaning === "any" ? "" : plan.meaning,
+      place: plan.places?.length ? plan.places.join(" · ") : plan.place,
+      trade: answeredTrade(projects, answer, plan),
+      records: [...answer.list, ...answer.evidence].map((row) => row.key).filter(Boolean),
+    },
+  };
+}
+
+function answeredTrade(projects: Project[], answer: Answer, plan: Plan) {
+  if (plan.grain === "others" || plan.grain === "project") return "";
+  const named = jobTrade(plan.trade, projects);
+  if (named) return named;
+  const kept = jobTrade(answer.slots?.trade ?? "", projects);
+  if (kept) return kept;
+  if (plan.grain === "one") return jobTrade(answer.rank[0]?.label ?? "", projects);
+  return "";
+}
+
+function jobTrade(name: string, projects: Project[]) {
+  const want = name.replace(/\s+/g, " ").trim().toLowerCase();
+  if (!want) return "";
+  const names = [...new Set(projects.flatMap((project) => [
+    ...project.trades,
+    ...project.datasets.flatMap((dataset) => dataset.versions.flatMap((version) => version.records.flatMap((record) => [record.trade || "", record.tradeRaw || ""]))),
+  ]).filter((trade) => trade && trade.toLowerCase() !== "overall"))];
+  return names.find((trade) => trade.replace(/\s+/g, " ").trim().toLowerCase() === want) ?? "";
+}
+
+function finishFromPlan(projects: Project[], question: string, plan: Plan): Answer {
+  if (plan.grain === "others") return finishAnswer(projects, question, "", plan.excludeTrade || plan.trade, "others");
+  if (plan.grain === "one") return finishAnswer(projects, question, plan.trade, plan.excludeTrade, "one");
+  return finishAnswer(projects, question, plan.trade, plan.excludeTrade, "");
+}
+
+function progressFromPlan(projects: Project[], question: string, plan: Plan): Answer {
+  const captures = latestCaptures(projects);
+  if (captures.length === 0) return progressCard(question, "Progress vs plan is not in the files.", "", "");
+  const ask = readAsk(question, captures, projects);
+  if (plan.trade) ask.namedTrades = [plan.trade];
+  if (plan.place) ask.namedPlaces = [plan.place];
+  if (plan.places?.length) ask.namedPlaces = plan.places;
+  if (plan.grain === "trade" || plan.grain === "place" || plan.grain === "category" || plan.grain === "project") {
+    ask.grain = plan.grain;
+    ask.rank = true;
+  }
+  if (plan.groupBy === "trade" || plan.groupBy === "place" || plan.groupBy === "project") {
+    ask.grain = plan.groupBy;
+    ask.rank = true;
+  }
+  if (ask.compare || ask.namedTrades.length > 1 || ask.namedPlaces.length > 1) return compareAnswer(question, captures, ask);
+  if (ask.rank || ask.listBehind || ask.listAhead || ask.countBehind || ask.countAhead) return rankAnswer(question, captures, ask);
+  return findingAnswer(question, captures, ask);
 }
 
 export function localAnswer(projects: Project[], question: string): Answer | null {
@@ -595,14 +676,15 @@ function currentSchedules(projects: Project[]) {
   return found;
 }
 
-function finishAnswer(projects: Project[], question: string, keptTrade = ""): Answer {
+function finishAnswer(projects: Project[], question: string, keptTrade = "", excludeTrade = "", grain: "" | "one" | "others" = ""): Answer {
   const schedules = currentSchedules(projects);
   if (schedules.length === 0) {
     const card = progressCard(question, "The schedule is not in the files.", "", "");
     return card;
   }
   const asOf = scheduleDate(schedules[0].version);
-  if (asksOtherTradeFinishes(question)) return otherTradeFinishAnswer(question, schedules, keptTrade, asOf);
+  if (grain === "others" || asksOtherTradeFinishes(question)) return otherTradeFinishAnswer(question, schedules, excludeTrade || keptTrade, asOf);
+  if (grain === "one") return oneOtherTradeFinish(question, schedules, excludeTrade || keptTrade, asOf);
   const trade = keptTrade || namedScheduleTrade(question, schedules);
   if (trade) {
     const dates = schedules.flatMap((item) =>
@@ -684,6 +766,29 @@ function otherTradeFinishAnswer(
   card.cardTitle = "Finish dates by trade";
   card.rank = rows;
   card.scopes = ["finish"];
+  return card;
+}
+
+function oneOtherTradeFinish(
+  question: string,
+  schedules: { project: Project; dataset: Dataset; version: ImportVersion }[],
+  skipTrade: string,
+  asOf: string,
+): Answer {
+  const listed = otherTradeFinishAnswer(question, schedules, skipTrade, asOf);
+  const first = listed.rank[0];
+  if (!first) return listed;
+  const card = progressCard(question, `${first.label} finishes ${first.finish}.`, asOf, "Primavera P6");
+  card.sourceLine = listed.sourceLine;
+  card.scopes = [first.label, "finish"];
+  card.slots = {
+    measure: "finish",
+    source: "p6-schedule",
+    status: "",
+    place: "",
+    trade: first.label,
+    records: [],
+  };
   return card;
 }
 

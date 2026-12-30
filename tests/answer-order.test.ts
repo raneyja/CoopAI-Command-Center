@@ -239,10 +239,15 @@ test("an open-item count does not include schedule activities", async () => {
   const open = answerFromPlans([project], "How many items are open?", [
     plan("How many items are open?", { ask: "count", meaning: "open", source: "" }),
   ]);
-  assert.match(open.lead, /^2 items are open/);
-  assert.equal(open.evidence.length, 2);
-  assert.equal(open.evidence.every((row) => row.source === "Procore"), true);
-  assert.equal(open.sourceLine.includes("Primavera"), false);
+  assert.equal(open.lead.includes("items are in the current file"), false);
+  assert.equal(/^2 items are open/.test(open.lead), false);
+  assert.equal(open.evidence.length, 0);
+  const punch = answerFromPlans([project], "How many punch items are open?", [
+    plan("How many punch items are open?", { ask: "count", meaning: "open", source: "procore-punch" }),
+  ]);
+  assert.match(punch.lead, /^2 punch items are open/);
+  assert.equal(punch.evidence.length, 2);
+  assert.equal(punch.sourceLine.includes("Primavera"), false);
 
   const named = answerFromPlans([project], "How many CxAlloy issues are open?", [
     plan("How many CxAlloy issues are open?", { ask: "count", meaning: "open", source: "cxalloy-issues" }),

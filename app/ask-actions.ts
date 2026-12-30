@@ -20,7 +20,7 @@ export async function continueChat(input: {
   if (!viewer) return { ok: false };
   if (await inviteOnly(viewer.stage, viewer)) return { ok: false };
   if (await subscriptionLock(viewer.stage, viewer)) return { ok: false };
-  const question = input.question.replace(/\r\n/g, "\n").trim().slice(0, 240);
+  const question = input.question.replace(/\r\n/g, "\n").trim().slice(0, 2000);
   const image = cleanImage(input.image);
   if (!question && !image) return { ok: false };
   const projects = input.projectId ? [await projectFor(viewer.stage, input.projectId, viewer)].filter((item) => item !== null) : await listProjects(viewer.stage, viewer);
