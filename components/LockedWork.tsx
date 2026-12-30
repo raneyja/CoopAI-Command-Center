@@ -10,7 +10,7 @@ export function LockedWork({
   operatorHref?: string;
 }) {
   return (
-    <Shell viewerName={viewerName} projects={[]} operatorHref={operatorHref}>
+    <Shell viewerName={viewerName} projects={[]} hideWork operatorHref={operatorHref}>
       <h1>{sentence}</h1>
     </Shell>
   );

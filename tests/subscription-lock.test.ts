@@ -368,6 +368,88 @@ test("after 90 days Ended the project files are gone, and the customer and peopl
   assert.equal((await store.projectFor("production", projectId, ada))?.datasets.length, 0);
 });
 
+test("a later ending deletes newly imported files after another 90 days", async () => {
+  setClock("2026-01-01");
+  const ada = person("again-ada", "Ada");
+  const { store, id } = await readyCustomer("Again Co");
+  await confirmAdmin(store, id, ada);
+  const projectId = await withProject(store, ada, "Again job");
+  assert.equal(
+    (
+      await store.saveSubscriptionRecord("production", jonathan, id, {
+        startDate: "2026-01-01",
+        endDate: "2027-12-31",
+        seats: "3",
+        status: "ended",
+      })
+    ).ok,
+    true,
+  );
+  setClock("2026-04-01");
+  assert.equal((await store.listProjects("production", ada)).length, 0);
+  assert.equal(storedProject(projectId).project?.datasets.length, 0);
+
+  assert.equal(
+    (
+      await store.saveSubscriptionRecord("production", jonathan, id, {
+        startDate: "2026-01-01",
+        endDate: "2027-12-31",
+        seats: "3",
+        status: "active",
+      })
+    ).ok,
+    true,
+  );
+  assert.equal((await store.projectFor("production", projectId, ada))?.datasets.length, 0);
+  assert.equal((await store.beginImport("production", ada, projectId, punch([["2", "New door", "Work Required"]], "2026-04-02"))).ok, true);
+  assert.equal((await store.acceptImport("production", ada, projectId)).ok, true);
+  assert.equal((await store.projectFor("production", projectId, ada))?.datasets.length, 1);
+
+  setClock("2026-04-02");
+  assert.equal(
+    (
+      await store.saveSubscriptionRecord("production", jonathan, id, {
+        startDate: "2026-01-01",
+        endDate: "2027-12-31",
+        seats: "3",
+        status: "ended",
+      })
+    ).ok,
+    true,
+  );
+  setClock("2026-06-30");
+  assert.equal(storedProject(projectId).project?.datasets.length, 1);
+  assert.equal(
+    (
+      await store.saveSubscriptionRecord("production", jonathan, id, {
+        startDate: "2026-01-01",
+        endDate: "2027-12-31",
+        seats: "3",
+        status: "active",
+      })
+    ).ok,
+    true,
+  );
+  assert.equal((await store.projectFor("production", projectId, ada))?.datasets.length, 1);
+
+  assert.equal(
+    (
+      await store.saveSubscriptionRecord("production", jonathan, id, {
+        startDate: "2026-01-01",
+        endDate: "2027-12-31",
+        seats: "3",
+        status: "ended",
+      })
+    ).ok,
+    true,
+  );
+  setClock("2026-09-28");
+  assert.equal((await store.subscriptionLock("production", ada))?.sentence, "This subscription has ended.");
+  const later = storedProject(projectId);
+  assert.equal(later.project?.datasets.length, 0);
+  assert.equal(later.customers.find((customer) => customer.id === id)?.people.some((item) => item.email === ada.email), true);
+});
+
 test("Suspended for 90 days does not delete the files, and an extension before 90 days keeps them", async () => {
   setClock("2026-01-01");
   const ada = person("hold-ada", "Ada");

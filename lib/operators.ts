@@ -179,7 +179,7 @@ export function endedAccessOn(customer: Customer, today: string) {
 }
 
 export function filesDueForDelete(customer: Customer, today: string) {
-  if (customer.filesDeleted) return false;
+  if (customer.filesDeleted && lockKind(customer, today) === "ended") return false;
   const stopped = endedAccessOn(customer, today);
   return Boolean(stopped) && daysBetween(stopped, today) >= FILE_KEEP_DAYS;
 }

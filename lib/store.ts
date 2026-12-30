@@ -2110,9 +2110,15 @@ function settleCustomer(store: StoreFile, customer: Customer, today: string) {
       customer.filesDeleted = true;
       changed = true;
     }
-  } else if (customer.endedOn) {
-    customer.endedOn = "";
-    changed = true;
+  } else {
+    if (customer.endedOn) {
+      customer.endedOn = "";
+      changed = true;
+    }
+    if (customer.filesDeleted) {
+      customer.filesDeleted = false;
+      changed = true;
+    }
   }
   return { changed, versionIds };
 }
