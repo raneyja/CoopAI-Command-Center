@@ -1,9 +1,11 @@
 import { assignPersonProjects, cancelPersonInvite, changePersonRole, invitePerson, removeCustomerPerson, resendPersonInvite } from "@/app/people-actions";
 import { LockedWork } from "@/components/LockedWork";
 import { first, Notice } from "@/components/Notice";
+import { PeopleControls } from "@/components/PeopleControls";
 import { Shell } from "@/components/Shell";
 import { operatorRailHref } from "@/lib/operator-page";
 import { seatsUsedLine } from "@/lib/operators";
+import { coopaiSignInOn } from "@/lib/signin-config";
 import { customerPeople, customerSeat, listProjectShells, noteAccessDenied, subscriptionLock } from "@/lib/store";
 import { currentViewer } from "@/lib/viewer";
 
@@ -49,6 +51,27 @@ export default async function PeoplePage({
       <h1>People</h1>
       <p className="sub">{listed.name}</p>
       {listed.seatLimit ? <p className="sub">{seatsUsedLine(listed.seatsUsed, listed.seatsBought)}</p> : null}
+      {coopaiSignInOn() ? (
+        <PeopleControls
+          people={listed.people.map((person) => ({
+            email: person.email,
+            name: person.name,
+            role: person.role === "standard" ? "standard" : "admin",
+            projectIds: person.projectIds,
+            status: person.status,
+            heldBy: person.heldBy,
+          }))}
+          invites={listed.invites.map((invite) => ({
+            id: invite.id,
+            name: invite.name,
+            email: invite.email,
+            role: invite.role === "standard" ? "standard" : "admin",
+            status: invite.status,
+          }))}
+          projects={listed.projects}
+        />
+      ) : (
+      <>
       <section className="card people-board">
         {listed.people.length === 0 ? <p className="hint">No people yet.</p> : null}
         {listed.people.map((person) => (
@@ -149,6 +172,8 @@ export default async function PeoplePage({
           </button>
         </div>
       </form>
+      </>
+      )}
     </Shell>
   );
 }

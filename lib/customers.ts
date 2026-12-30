@@ -1,5 +1,6 @@
 import { emailKey } from "./members";
 import { keepCustomerAccount } from "./operators";
+import { personHasAccess, personHoldsCustomer } from "./people-status";
 import type { Customer, CustomerPerson, Dashboard, Person, Project } from "./types";
 
 export const TEST_CUSTOMER_ID = "coopai-test";
@@ -33,7 +34,21 @@ export function findCustomerPerson(people: CustomerPerson[], person: Person) {
 }
 
 export function customerFor(customers: Customer[], person: Person) {
-  return customers.find((customer) => findCustomerPerson(customer.people, person)) ?? null;
+  return (
+    customers.find((customer) => {
+      const seat = findCustomerPerson(customer.people, person);
+      return Boolean(seat && personHasAccess(seat));
+    }) ?? null
+  );
+}
+
+export function customerHolding(customers: Customer[], person: Person) {
+  return (
+    customers.find((customer) => {
+      const seat = findCustomerPerson(customer.people, person);
+      return Boolean(seat && personHoldsCustomer(seat));
+    }) ?? null
+  );
 }
 
 export function personOnCustomer(customers: Customer[], person: Person, customerId: string) {
@@ -115,7 +130,7 @@ export function placePerson(customers: Customer[], customer: Customer, person: {
     name: person.name ?? "",
   };
   if (!next.sub && !emailKey(next.email)) return false;
-  const current = customerFor(customers, { sub: next.sub, email: next.email, name: next.name });
+  const current = customerHolding(customers, { sub: next.sub, email: next.email, name: next.name });
   if (current && current.id !== customer.id) return false;
   const existing = findCustomerPerson(customer.people, { sub: next.sub, email: next.email, name: next.name });
   if (existing) {

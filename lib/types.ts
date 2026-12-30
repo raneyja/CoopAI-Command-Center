@@ -31,6 +31,12 @@ export type Person = {
 
 export type CustomerRole = "admin" | "standard";
 
+export const PERSON_STATUSES = ["invited", "active", "suspended", "revoked", "expired"] as const;
+
+export type PersonStatus = (typeof PERSON_STATUSES)[number];
+
+export type HeldBy = "customer" | "vendor";
+
 export type CustomerPerson = {
   sub: string;
   email: string;
@@ -38,6 +44,8 @@ export type CustomerPerson = {
   admin?: boolean;
   role?: CustomerRole;
   projectIds?: string[];
+  status?: "active" | "suspended" | "revoked";
+  heldBy?: HeldBy;
 };
 
 export const SUBSCRIPTION_STATUSES = ["active", "suspended", "ended"] as const;

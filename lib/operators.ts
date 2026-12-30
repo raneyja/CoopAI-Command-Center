@@ -2,6 +2,7 @@ import { addDays, daysBetween } from "./clock";
 import { longDate } from "./import";
 import { inviteExpired } from "./invite";
 import { emailKey } from "./members";
+import { personHasAccess } from "./people-status";
 import type { Customer, CustomerInvite, CustomerPerson, Person, Project, Subscription, SubscriptionStatus } from "./types";
 import { SUBSCRIPTION_STATUSES } from "./types";
 
@@ -110,7 +111,8 @@ export function usesSeatLimit(customer: Customer) {
 
 export function seatsUsed(customer: Customer, now = new Date()) {
   const pending = invitesOf(customer).filter((invite) => !inviteExpired(invite, now)).length;
-  return customer.people.length + pending;
+  const active = customer.people.filter(personHasAccess).length;
+  return active + pending;
 }
 
 export function seatsBought(customer: Customer) {
@@ -127,11 +129,11 @@ export function isCustomerAdmin(person: CustomerPerson) {
 }
 
 export function customerAdminCount(customer: Customer) {
-  return customer.people.filter(isCustomerAdmin).length;
+  return customer.people.filter((person) => personHasAccess(person) && isCustomerAdmin(person)).length;
 }
 
 export function lastAdminBlocked(customer: Customer, person: CustomerPerson) {
-  return customer.legacyRoles === false && isCustomerAdmin(person) && customerAdminCount(customer) <= 1;
+  return customer.legacyRoles === false && personHasAccess(person) && isCustomerAdmin(person) && customerAdminCount(customer) <= 1;
 }
 
 export function invitesOf(customer: Customer): CustomerInvite[] {
@@ -139,7 +141,7 @@ export function invitesOf(customer: Customer): CustomerInvite[] {
 }
 
 export function customerHasAdmin(projects: Project[], customer: Customer) {
-  if (customer.people.some((person) => person.admin)) return true;
+  if (customer.people.some((person) => person.admin && personHasAccess(person))) return true;
   const projectIds = new Set(projects.filter((project) => project.customerId === customer.id).map((project) => project.id));
   for (const project of projects) {
     if (!projectIds.has(project.id)) continue;
@@ -204,6 +206,20 @@ export function keepCustomerAccount(customer: Customer) {
   if (!Array.isArray(customer.invites)) {
     customer.invites = [];
     changed = true;
+  }
+  for (const person of customer.people) {
+    if (person.status !== "suspended" && person.status !== "revoked" && person.status !== "active" && person.status) {
+      person.status = "active";
+      changed = true;
+    }
+    if ((person.status === "suspended" || person.status === "revoked") && person.heldBy !== "customer" && person.heldBy !== "vendor") {
+      person.heldBy = "customer";
+      changed = true;
+    }
+    if (person.status !== "suspended" && person.status !== "revoked" && person.heldBy) {
+      delete person.heldBy;
+      changed = true;
+    }
   }
   return changed;
 }
