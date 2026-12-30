@@ -149,8 +149,8 @@ function checkPlan(projects: Project[], plan: Plan, prior: AnswerSlots | null): 
 function attachSlots(answer: Answer, projects: Project[], question: string, plan?: Plan): Answer {
   const current = answer.slots;
   if (current && (current.measure || current.source || current.trade)) {
-    const trade = current.trade || answeredTrade(answer, projects, question, plan);
-    return trade && trade !== current.trade ? withSlots(answer, { ...current, trade }) : answer;
+    const trade = realTrade(current.trade, projects) || answeredTrade(answer, projects, question, plan);
+    return trade !== current.trade ? withSlots(answer, { ...current, trade }) : answer;
   }
   if (plan) {
     const slots = slotsFromPlan(plan, answer);
@@ -174,12 +174,18 @@ function attachSlots(answer: Answer, projects: Project[], question: string, plan
 
 function answeredTrade(answer: Answer, projects: Project[], question: string, plan?: Plan) {
   if (plan?.grain === "others" || plan?.grain === "project") return "";
-  return plan?.trade
-    || namedTrade(question, projects)
-    || answer.slots?.trade
-    || answer.scopes.find((scope) => scope && scope !== "finish")
-    || (/trade/i.test(answer.cardTitle) ? answer.rank[0]?.label ?? "" : "")
-    || "";
+  const candidates = [
+    plan?.trade,
+    namedTrade(question, projects),
+    answer.slots?.trade,
+    /trade/i.test(answer.cardTitle) ? answer.rank[0]?.label : "",
+    plan?.grain === "one" ? answer.rank[0]?.label : "",
+  ];
+  for (const candidate of candidates) {
+    const trade = realTrade(candidate ?? "", projects);
+    if (trade) return trade;
+  }
+  return "";
 }
 
 function planSource(question: string, answer: Answer) {

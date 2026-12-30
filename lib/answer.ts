@@ -631,7 +631,7 @@ export function slotsFromPlan(plan: Plan, answer: Answer): AnswerSlots {
     source: plan.source,
     status: plan.meaning === "any" ? "" : plan.meaning,
     place: plan.places?.length ? plan.places.join(" · ") : plan.place,
-    trade: plan.trade || (plan.grain === "one" ? answer.scopes.find((scope) => scope && scope !== "finish") || answer.rank[0]?.label || "" : ""),
+    trade: plan.trade || answer.slots?.trade || (plan.grain === "one" ? answer.rank[0]?.label || "" : ""),
     records: [...answer.list, ...answer.evidence].map((row) => row.key).filter(Boolean),
   };
 }

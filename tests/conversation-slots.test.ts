@@ -169,6 +169,8 @@ test("computed slots answer finish, another trade, and punch places without dump
   const answeredTrade = (another?.lead ?? "").match(/^(.+?) finishes /)?.[1] ?? "";
   assert.ok(answeredTrade);
   assert.equal(another?.slots?.trade, answeredTrade);
+  assert.equal(answeredTrade.includes("·"), false);
+  assert.notEqual(another?.slots?.trade, "Open · Procore RFIs");
 
   const namedFinish = await answerFor([project], "when does Electrical finish?");
   assert.equal(namedFinish.lead, "Electrical finishes Oct 29, 2026.");
@@ -208,6 +210,11 @@ test("computed slots answer finish, another trade, and punch places without dump
   const rfis = await answerFor([project], "How many RFIs are open?");
   assert.match(rfis.lead, /^1 RFI is open/);
   assert.equal(rfis.slots?.source, "procore-rfi");
+  assert.equal(rfis.slots?.trade ?? "", "");
+  assert.notEqual(rfis.slots?.trade, "Open · Procore RFIs");
+  assert.equal((rfis.scopes[0] ?? "").includes("Open"), true);
+  assert.equal((rfis.slots?.trade ?? "").includes("Procore"), false);
+  assert.equal((rfis.slots?.trade ?? "").includes("Open"), false);
 
   if (!process.env.OPENAI_API_KEY) {
     const blocked = await answerFor([project], "What is the finish date?", [electrical.question], electrical, [{ question: electrical.question, answer: electrical }]);

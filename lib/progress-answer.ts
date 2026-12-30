@@ -109,15 +109,15 @@ export function needsPlanner(question: string) {
 
 export function measureAnswer(projects: Project[], question: string, plan: Plan): Answer | null {
   if (plan.measure === "critical") {
-    if (plan.ask === "list" && /\brisk|delay/.test(question.toLowerCase())) return withSlots(riskAnswer(projects, question), plan);
-    return withSlots(criticalAnswer(projects, question), plan);
+    if (plan.ask === "list" && /\brisk|delay/.test(question.toLowerCase())) return withSlots(projects, riskAnswer(projects, question), plan);
+    return withSlots(projects, criticalAnswer(projects, question), plan);
   }
-  if (plan.measure === "finish") return withSlots(finishFromPlan(projects, question, plan), plan);
-  if (plan.measure === "progress") return withSlots(progressFromPlan(projects, question, plan), plan);
+  if (plan.measure === "finish") return withSlots(projects, finishFromPlan(projects, question, plan), plan);
+  if (plan.measure === "progress") return withSlots(projects, progressFromPlan(projects, question, plan), plan);
   return null;
 }
 
-function withSlots(answer: Answer, plan: Plan): Answer {
+function withSlots(projects: Project[], answer: Answer, plan: Plan): Answer {
   return {
     ...answer,
     slots: {
@@ -125,19 +125,30 @@ function withSlots(answer: Answer, plan: Plan): Answer {
       source: plan.source || (plan.measure === "progress" ? "doxel-progress" : plan.measure === "finish" || plan.measure === "critical" ? "p6-schedule" : ""),
       status: plan.meaning === "any" ? "" : plan.meaning,
       place: plan.places?.length ? plan.places.join(" · ") : plan.place,
-      trade: answeredTrade(answer, plan),
+      trade: answeredTrade(projects, answer, plan),
       records: [...answer.list, ...answer.evidence].map((row) => row.key).filter(Boolean),
     },
   };
 }
 
-function answeredTrade(answer: Answer, plan: Plan) {
-  if (plan.trade) return plan.trade;
+function answeredTrade(projects: Project[], answer: Answer, plan: Plan) {
   if (plan.grain === "others" || plan.grain === "project") return "";
-  const scoped = answer.scopes.find((scope) => scope && scope !== "finish");
-  if (scoped) return scoped;
-  if (plan.grain === "one") return answer.rank[0]?.label ?? "";
+  const named = jobTrade(plan.trade, projects);
+  if (named) return named;
+  const kept = jobTrade(answer.slots?.trade ?? "", projects);
+  if (kept) return kept;
+  if (plan.grain === "one") return jobTrade(answer.rank[0]?.label ?? "", projects);
   return "";
+}
+
+function jobTrade(name: string, projects: Project[]) {
+  const want = name.replace(/\s+/g, " ").trim().toLowerCase();
+  if (!want) return "";
+  const names = [...new Set(projects.flatMap((project) => [
+    ...project.trades,
+    ...project.datasets.flatMap((dataset) => dataset.versions.flatMap((version) => version.records.flatMap((record) => [record.trade || "", record.tradeRaw || ""]))),
+  ]).filter((trade) => trade && trade.toLowerCase() !== "overall"))];
+  return names.find((trade) => trade.replace(/\s+/g, " ").trim().toLowerCase() === want) ?? "";
 }
 
 function finishFromPlan(projects: Project[], question: string, plan: Plan): Answer {
@@ -770,6 +781,14 @@ function oneOtherTradeFinish(
   const card = progressCard(question, `${first.label} finishes ${first.finish}.`, asOf, "Primavera P6");
   card.sourceLine = listed.sourceLine;
   card.scopes = [first.label, "finish"];
+  card.slots = {
+    measure: "finish",
+    source: "p6-schedule",
+    status: "",
+    place: "",
+    trade: first.label,
+    records: [],
+  };
   return card;
 }
 
