@@ -2,7 +2,7 @@ import { headers } from "next/headers";
 import { getIdentity } from "../cursor/identity.js";
 import { noteSignIn } from "./store";
 import { currentCoopaiSession } from "./session";
-import { coopaiSignInOn, dataStage, ignoreHostIdentity } from "./signin-config";
+import { coopaiSignInOn, ignoreHostIdentity, viewerStage } from "./signin-config";
 import type { DataStage } from "./types";
 
 export type Viewer = {
@@ -13,10 +13,10 @@ export type Viewer = {
 };
 
 export async function currentViewer(): Promise<Viewer | null> {
-  const stage = dataStage();
   if (coopaiSignInOn()) {
     const session = await currentCoopaiSession();
     if (session?.sub) {
+      const stage = viewerStage();
       const viewer = { name: session.name, email: session.email, sub: session.sub, stage };
       await noteSignIn(stage, viewer);
       return viewer;
@@ -29,6 +29,7 @@ export async function currentViewer(): Promise<Viewer | null> {
   const email = typeof identity.email === "string" ? identity.email : "";
   const sub = typeof identity.sub === "string" ? identity.sub : "";
   if (!sub) return null;
+  const stage = viewerStage(identity.stage);
   const viewer = { name, email, sub, stage };
   await noteSignIn(stage, viewer);
   return viewer;

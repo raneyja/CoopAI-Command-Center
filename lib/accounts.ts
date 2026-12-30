@@ -176,6 +176,11 @@ function listedPeople(store: AccountStore) {
   for (const project of store.projects ?? []) {
     for (const member of project.members ?? []) people.push(member);
   }
+  for (const customer of store.customers ?? []) {
+    for (const invite of customer.invites ?? []) {
+      if (invite.email) people.push({ sub: "", email: invite.email, name: invite.name || "" });
+    }
+  }
   return people;
 }
 

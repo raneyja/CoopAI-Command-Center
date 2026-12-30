@@ -3,6 +3,7 @@ import { first, Notice } from "@/components/Notice";
 import { Shell } from "@/components/Shell";
 import { emailKey } from "@/lib/members";
 import { operatorRailHref } from "@/lib/operator-page";
+import { signedOutInvite } from "@/lib/invite-view";
 import { coopaiSignInOn } from "@/lib/signin-config";
 import { readInviteConfirm } from "@/lib/store";
 import { currentViewer } from "@/lib/viewer";
@@ -25,7 +26,12 @@ export default async function InviteConfirmPage({
   return (
     <Shell viewerName={viewer?.name ?? ""} projects={[]} operatorHref={operatorHref}>
       <Notice n={first(query.n)} name={first(query.name)} />
-      {invite.status === "missing" ? (
+      {!viewer && !signInOn ? (
+        <>
+          <h1>{signedOutInvite().title}</h1>
+          <p className="sub">{signedOutInvite().line}</p>
+        </>
+      ) : invite.status === "missing" ? (
         <>
           <h1>That invite link is not here.</h1>
         </>
@@ -41,15 +47,11 @@ export default async function InviteConfirmPage({
             <p>Confirm with this email address:</p>
             <p>{invite.email}</p>
             <p className="hint">This invite lasts 7 days.</p>
-            {signInOn ? (
-              <p>
-                <a className="primary" href={`/sign-in?next=${encodeURIComponent(`/invite/${token}`)}`}>
-                  Sign in
-                </a>
-              </p>
-            ) : (
-              <p className="sub">Sign in to confirm.</p>
-            )}
+            <p>
+              <a className="primary" href={`/sign-in?next=${encodeURIComponent(`/invite/${token}`)}`}>
+                Sign in
+              </a>
+            </p>
           </section>
         </>
       ) : mismatch ? (

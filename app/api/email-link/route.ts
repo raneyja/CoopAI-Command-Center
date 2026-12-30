@@ -14,8 +14,7 @@ export async function POST(request: Request) {
   const sent = `/sign-in?sent=1&next=${encodeURIComponent(next)}`;
   if (!coopaiSignInOn()) return go("/sign-in?error=1");
 
-  const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
-  const allowedIp = await takeRateLimit(`mail-ip:${ip}`, 8, 15 * 60 * 1000);
+  const allowedIp = await takeRateLimit("mail-ip:local", 8, 15 * 60 * 1000);
   if (!allowedIp) return go(sent);
 
   const email = emailKey(String(form.get("email") ?? ""));

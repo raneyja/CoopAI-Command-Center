@@ -9,6 +9,11 @@ export function dataStage(): DataStage {
   return process.env.COOPAI_DATA_STAGE?.trim() === "preview" ? "preview" : "production";
 }
 
+export function viewerStage(hostStage?: string): DataStage {
+  if (coopaiSignInOn()) return dataStage();
+  return hostStage === "preview" ? "preview" : "production";
+}
+
 export function googleReady() {
   return Boolean(process.env.GOOGLE_CLIENT_ID?.trim() && process.env.GOOGLE_CLIENT_SECRET?.trim());
 }
