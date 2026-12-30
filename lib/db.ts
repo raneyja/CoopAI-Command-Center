@@ -2,9 +2,15 @@ import { readdir, readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 import pg from "pg";
 
+import { createPglitePool } from "./pglite-pool";
+
 const databaseUrl = process.env.DATABASE_URL?.trim() ?? "";
 const published = (process.env.CURSOR_APP_ID?.trim() ?? "") !== "";
-const cache = globalThis as unknown as { dbPool?: pg.Pool; dbLocal?: Promise<PGlite> };
+const cache = globalThis as unknown as {
+  dbPool?: pg.Pool;
+  dbLocal?: Promise<PGlite>;
+  dbAuthPool?: ReturnType<typeof createPglitePool> | pg.Pool;
+};
 
 type Query = <T = Record<string, unknown>>(text: string, params?: unknown[]) => Promise<T[]>;
 
@@ -15,6 +21,16 @@ export async function sql<T = Record<string, unknown>>(text: string, params: unk
   }
   const db = await local();
   return (await db.query<T>(text, params)).rows;
+}
+
+export async function authPool() {
+  if (databaseUrl !== "") {
+    cache.dbPool ??= new pg.Pool({ connectionString: databaseUrl, max: 5 });
+    return cache.dbPool;
+  }
+  const db = await local();
+  cache.dbAuthPool ??= createPglitePool(db);
+  return cache.dbAuthPool;
 }
 
 export async function transaction<T>(fn: (query: Query) => Promise<T>): Promise<T> {

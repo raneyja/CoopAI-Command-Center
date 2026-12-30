@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.3.14",
+    "better-auth": "^1.7.32",
     "next": "^15.5.7",
     "pg": "^8.16.3",
     "react": "^19.2.1",
