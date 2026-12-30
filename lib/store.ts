@@ -1147,7 +1147,7 @@ async function update<T extends { ok: boolean }>(stage: DataStage, fn: (store: S
     if (versionIds.length > 0) {
       await query("delete from app_records where stage = $1 and version_id = any($2::text[])", [stage, versionIds]);
     }
-    await persistAccounts(draft.accounts ?? []);
+    await persistAccounts(draft.accounts ?? [], query);
     return result;
   });
 }
@@ -1983,7 +1983,7 @@ async function readShell(stage: DataStage): Promise<StoreFile> {
           await query("delete from app_records where stage = $1 and version_id = any($2::text[])", [stage, sweep.versionIds]);
         }
       }
-      await persistAccounts(draft.accounts ?? []);
+      await persistAccounts(draft.accounts ?? [], query);
       stripRecords(draft);
       return draft;
     });

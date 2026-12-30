@@ -116,9 +116,11 @@ export function pinLegacyDashboards(store: AccountStore) {
   return changed;
 }
 
-export async function persistAccounts(accounts: AccountRow[]) {
+type AccountQuery = <T = Record<string, unknown>>(text: string, params?: unknown[]) => Promise<T[]>;
+
+export async function persistAccounts(accounts: AccountRow[], query: AccountQuery = sql) {
   if (process.env.COOPAI_STORE) return;
-  await sql(
+  await query(
     `create table if not exists coopai_accounts (
       id text primary key,
       email text not null unique,
@@ -127,7 +129,15 @@ export async function persistAccounts(accounts: AccountRow[]) {
     )`,
   );
   for (const account of accounts) {
-    await sql(
+    await query(
+      `update coopai_accounts
+          set id = $1, name = $3
+        where email = $2
+          and id <> $1
+          and not exists (select 1 from coopai_accounts held where held.id = $1)`,
+      [account.id, account.email, account.name],
+    );
+    await query(
       `insert into coopai_accounts (id, email, name) values ($1, $2, $3)
        on conflict (id) do update set email = excluded.email, name = excluded.name`,
       [account.id, account.email, account.name],
