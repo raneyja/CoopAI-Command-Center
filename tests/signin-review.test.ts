@@ -110,6 +110,48 @@ test("a GET of the verify URL does not spend the link", async () => {
   delete process.env.COOPAI_SIGNIN;
 });
 
+test("the direct magic-link path stays closed, and the emailed link still sends", async () => {
+  process.env.COOPAI_SIGNIN = "on";
+  seedInvite();
+  const mail = await import("../lib/signin-mail");
+  const route = await import("../app/api/auth/[...all]/route");
+  const emailLink = await import("../app/api/email-link/route");
+  mail.clearSentSignInMail();
+  const paths = [
+    "/api/auth/sign-in/magic-link",
+    "/api/auth/sign-in/magic-link/",
+    "/api/auth/sign-in/magic-link%2F",
+    "/api/auth/sign-in/magic%2Dlink",
+    "/api/auth/sign-in%2Fmagic-link",
+    "/api/auth/sign-in/magic-link%252F",
+  ];
+  for (const path of paths) {
+    const blocked = await route.POST(
+      new Request(`https://coopai.example${path}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ email: ada.email, callbackURL: "/" }),
+      }),
+    );
+    assert.equal(blocked.status, 404, path);
+    assert.equal((await blocked.json()).error, "closed");
+  }
+  assert.equal(mail.sentSignInMail().length, 0);
+  const google = await route.GET(new Request("https://coopai.example/api/auth/callback/google?code=x&state=y"));
+  const googleBody = await google.text();
+  assert.notEqual(googleBody, JSON.stringify({ error: "closed" }));
+  const sent = await emailLink.POST(
+    new Request("https://coopai.example/api/email-link", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded", "sec-fetch-site": "same-origin" },
+      body: `email=${encodeURIComponent(ada.email)}&next=/`,
+    }),
+  );
+  assert.equal(sent.status, 303);
+  assert.equal(mail.sentSignInMail().length, 1);
+  delete process.env.COOPAI_SIGNIN;
+});
+
 test("two mail requests at once cannot both pass a limit of one", async () => {
   const limit = await import("../lib/rate-limit");
   const key = `mail-race-${Date.now()}`;
