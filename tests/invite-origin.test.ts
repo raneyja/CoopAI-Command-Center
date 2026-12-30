@@ -16,7 +16,14 @@ test("invite links use the fixed public origin when provider host headers are pr
   const previousOrigin = process.env.COOPAI_APP_ORIGIN;
   process.env.CURSOR_APP_ID = "app_test_published";
   delete process.env.COOPAI_APP_ORIGIN;
-  writeFileSync(process.env.COOPAI_STORE!, JSON.stringify({ projects: [] }));
+  writeFileSync(
+    process.env.COOPAI_STORE!,
+    JSON.stringify({
+      projects: [],
+      founder: jonathan,
+      operators: [jonathan],
+    }),
+  );
 
   const origin = await import("../lib/origin");
   const store = await import("../lib/store");

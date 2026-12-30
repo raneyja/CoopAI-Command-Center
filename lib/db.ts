@@ -50,7 +50,8 @@ async function local(): Promise<PGlite> {
 }
 
 async function startLocal(): Promise<PGlite> {
-  const db = new PGlite(process.env.NODE_ENV === "production" ? undefined : ".pglite");
+  const named = process.env.COOPAI_PGLITE?.trim();
+  const db = new PGlite(named || (process.env.NODE_ENV === "production" ? undefined : ".pglite"));
   try {
     await db.exec("create table if not exists schema_migrations (name text primary key)");
     const done = new Set((await db.query<{ name: string }>("select name from schema_migrations")).rows.map((row) => row.name));
