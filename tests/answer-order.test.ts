@@ -152,7 +152,7 @@ test("a finish-date question uses the schedule only after it is accepted", async
   assert.equal((await store.acceptImport("production", ada, created.id)).ok, true);
   const loaded = await store.projectFor("production", created.id, ada);
   const after = answerFromPlans([loaded!], "What is the finish date?", []);
-  assert.equal(after.lead, "The project finishes Mar 2, 2027.");
+  assert.equal(after.lead, "The project finishes Dec 20, 2026.");
   const path = answerFromPlans([loaded!], "What is the critical path?", []);
   assert.equal(path.lead, "2 activities are on the critical path.");
   assert.equal(path.list.length, 2);
@@ -219,7 +219,7 @@ test("a portfolio question uses a schedule accepted on one project", async () =>
   assert.equal((await store.acceptImport("production", lee, first.id)).ok, true);
   const after = await store.listProjects("production", lee);
   const finish = answerFromPlans(after, "What is the finish date?", []);
-  assert.equal(finish.lead, "The project finishes Mar 2, 2027.");
+  assert.equal(finish.lead, "The project finishes Dec 20, 2026.");
 });
 
 test("an open-item count does not include schedule activities", async () => {

@@ -228,6 +228,11 @@ These definitions are decided. Every answer and chart uses them, and an answer s
 | Progress vs plan | Installed % compared with the schedule's planned % for the same scope and date. If no planned % exists, say so. |
 | Progress change | Difference between two comparable dated captures of the same scope. One capture means no trend. |
 | Schedule slip | Current or forecast finish compared with baseline finish for the same activity. No baseline means not established. |
+| Current date | A date means the current date unless another kind is asked for. For a schedule activity, that is the actual date when the work has happened, and the current scheduled date when it has not. The planned date is used only when the file has no current date. |
+| Start and finish | For any set of activities, including the whole project, the finish is the latest finish in the set and the start is the earliest start in the set. The file's project finish is used only when no activity has a finish. |
+| Same kind of date | Dates compared in one answer are the same kind. |
+| Planned and baseline dates | Planned and baseline dates stay available as their own dates. A planned date is not a baseline. |
+| Date format | A common date format is read the same way in every date column of every source. A two-digit year is read as 2000 through 2099, following the source's day and month order. |
 | Critical path | As reported by the schedule (total float at or below zero, or the schedule's critical flag). Never recomputed. |
 | PPC | Percent plan complete as reported by Touchplan for the stated area and week. Don't combine areas without a reported project total. |
 | Zero | Stated only for a completed count over the correct population. Otherwise "not established". |

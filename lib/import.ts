@@ -1,4 +1,4 @@
-import { doxelPairs, doxelPlaceKey, matchDoxelPlace } from "./doxel-places";
+import { doxelPair, doxelPairs, doxelPlaceKey, matchDoxelPlace } from "./doxel-places";
 import { cleanName, fillPlace, locationUnconfirmed, matchCompany } from "./locations";
 import { presetMeaning, presetUse } from "./presets";
 import type {
@@ -66,6 +66,10 @@ export function useLabel(use: ColumnPick) {
       return "Start";
     case "finish":
       return "Finish";
+    case "plannedStart":
+      return "Planned start";
+    case "plannedFinish":
+      return "Planned finish";
     case "actualFinish":
       return "Actual finish";
     case "baselineFinish":
@@ -226,24 +230,60 @@ export function unresolvedValues(draft: ImportDraft, project: Project, saved: Da
   );
 }
 
+// Two-digit years are read as 2000 through 2099. 26 is 2026, and 00 is 2000.
+export function centuryYear(year: string) {
+  if (/^\d{4}$/.test(year)) return year;
+  if (/^\d{2}$/.test(year)) return `20${year}`;
+  return "";
+}
+
 export function parseStoredDate(raw: string, order: DateOrder) {
   const text = raw.trim();
   if (!text) return null;
   const iso = /^(\d{4})-(\d{2})-(\d{2})/.exec(text);
   if (iso && calendar(iso[1], iso[2], iso[3])) return `${iso[1]}-${iso[2]}-${iso[3]}`;
-  const named = /^(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})$/.exec(text);
+  const months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+  const named = /^(\d{1,2})[\s\-]+([A-Za-z]{3})[\s\-,]+(\d{2}|\d{4})$/.exec(text);
   if (named) {
-    const months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
     const month = months.indexOf(named[2].toLowerCase()) + 1;
-    if (month > 0 && calendar(named[3], String(month), named[1])) {
-      return `${named[3]}-${String(month).padStart(2, "0")}-${named[1].padStart(2, "0")}`;
+    const year = centuryYear(named[3]);
+    if (month > 0 && year && calendar(year, String(month), named[1])) {
+      return `${year}-${String(month).padStart(2, "0")}-${named[1].padStart(2, "0")}`;
     }
   }
-  const parts = /^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})$/.exec(text);
+  const monthFirst = /^([A-Za-z]{3})\s+(\d{1,2}),?\s+(\d{2}|\d{4})$/.exec(text);
+  if (monthFirst) {
+    const month = months.indexOf(monthFirst[1].toLowerCase()) + 1;
+    const year = centuryYear(monthFirst[3]);
+    if (month > 0 && year && calendar(year, String(month), monthFirst[2])) {
+      return `${year}-${String(month).padStart(2, "0")}-${monthFirst[2].padStart(2, "0")}`;
+    }
+  }
+  const parts = /^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2}|\d{4})$/.exec(text);
   if (!parts) return null;
+  const year = centuryYear(parts[3]);
+  if (!year) return null;
   const month = order === "mdy" ? parts[1] : parts[2];
   const day = order === "mdy" ? parts[2] : parts[1];
-  return calendar(parts[3], month, day) ? `${parts[3]}-${month.padStart(2, "0")}-${day.padStart(2, "0")}` : null;
+  return calendar(year, month, day) ? `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}` : null;
+}
+
+export function fillStoredDates(record: ImportRecord, order: DateOrder) {
+  if (record.dueRaw && !record.due) record.due = parseStoredDate(record.dueRaw, order);
+  if (record.createdRaw && !record.created) record.created = parseStoredDate(record.createdRaw, order);
+  if (record.closedRaw && !record.closed) record.closed = parseStoredDate(record.closedRaw, order);
+  if (record.createdRaw && !record.reportDate && record.reportDate !== undefined) {
+    record.reportDate = parseStoredDate(record.createdRaw, order);
+  }
+  if (record.startRaw && !record.start) record.start = parseStoredDate(record.startRaw, order);
+  if (record.finishRaw && !record.finish) record.finish = parseStoredDate(record.finishRaw, order);
+  if (record.plannedStartRaw && !record.plannedStart) record.plannedStart = parseStoredDate(record.plannedStartRaw, order);
+  if (record.plannedFinishRaw && !record.plannedFinish) record.plannedFinish = parseStoredDate(record.plannedFinishRaw, order);
+  if (record.actualFinishRaw && !record.actualFinish) record.actualFinish = parseStoredDate(record.actualFinishRaw, order);
+  if (record.baselineFinishRaw && !record.baselineFinish) record.baselineFinish = parseStoredDate(record.baselineFinishRaw, order);
+  if (record.dataDateRaw && !record.dataDate) record.dataDate = parseStoredDate(record.dataDateRaw, order);
+  if (record.scheduledFinishRaw && !record.scheduledFinish) record.scheduledFinish = parseStoredDate(record.scheduledFinishRaw, order);
+  return record;
 }
 
 export function importResumePath(projectId: string, leftAt?: string) {
@@ -309,6 +349,14 @@ export function reviewImport(project: Project, draft: ImportDraft, saved: Datase
     if (record.dueRaw && !record.due) badDates += 1;
     if (record.createdRaw && !record.created) badDates += 1;
     if (record.closedRaw && !record.closed) badDates += 1;
+    if (record.startRaw && !record.start) badDates += 1;
+    if (record.finishRaw && !record.finish) badDates += 1;
+    if (record.plannedStartRaw && !record.plannedStart) badDates += 1;
+    if (record.plannedFinishRaw && !record.plannedFinish) badDates += 1;
+    if (record.actualFinishRaw && !record.actualFinish) badDates += 1;
+    if (record.baselineFinishRaw && !record.baselineFinish) badDates += 1;
+    if (record.dataDateRaw && !record.dataDate) badDates += 1;
+    if (record.scheduledFinishRaw && !record.scheduledFinish) badDates += 1;
   }
   return {
     items: records.length,
@@ -466,15 +514,19 @@ function toRecord(
 function scheduleFields(rawOf: (use: ColumnUse) => string, order: DateOrder) {
   const startRaw = rawOf("start");
   const finishRaw = rawOf("finish");
+  const plannedStartRaw = rawOf("plannedStart");
+  const plannedFinishRaw = rawOf("plannedFinish");
   const actualRaw = rawOf("actualFinish");
   const baselineRaw = rawOf("baselineFinish");
   const dataRaw = rawOf("dataDate");
   const scheduledRaw = rawOf("scheduledFinish");
   const criticalRaw = rawOf("critical").trim().toLowerCase();
-  if (!startRaw && !finishRaw && !dataRaw && !scheduledRaw && !rawOf("float") && !criticalRaw) return {};
+  if (!startRaw && !finishRaw && !plannedStartRaw && !plannedFinishRaw && !dataRaw && !scheduledRaw && !rawOf("float") && !criticalRaw) return {};
   return {
     start: startRaw ? parseStoredDate(startRaw, order) : null,
     finish: finishRaw ? parseStoredDate(finishRaw, order) : null,
+    plannedStart: plannedStartRaw ? parseStoredDate(plannedStartRaw, order) : null,
+    plannedFinish: plannedFinishRaw ? parseStoredDate(plannedFinishRaw, order) : null,
     actualFinish: actualRaw ? parseStoredDate(actualRaw, order) : null,
     baselineFinish: baselineRaw ? parseStoredDate(baselineRaw, order) : null,
     percentComplete: numberOf(rawOf("percent")),
@@ -482,6 +534,14 @@ function scheduleFields(rawOf: (use: ColumnUse) => string, order: DateOrder) {
     critical: criticalRaw === "yes" || criticalRaw === "y" || criticalRaw === "true" || criticalRaw === "1",
     dataDate: dataRaw ? parseStoredDate(dataRaw, order) : null,
     scheduledFinish: scheduledRaw ? parseStoredDate(scheduledRaw, order) : null,
+    startRaw,
+    finishRaw,
+    plannedStartRaw,
+    plannedFinishRaw,
+    actualFinishRaw: actualRaw,
+    baselineFinishRaw: baselineRaw,
+    dataDateRaw: dataRaw,
+    scheduledFinishRaw: scheduledRaw,
   };
 }
 
@@ -500,7 +560,7 @@ function resolveOne(
   if (kept) return kept;
   if (kind === "statuses") return presetMeaning(draft.preset || "", raw) || exactMeaning(raw) || "";
   if (kind === "places" && draft.preset === "doxel-progress") {
-    const pair = doxelPairs(draft).find((item) => item.raw === raw);
+    const pair = doxelPair(draft, raw);
     return pair ? matchDoxelPlace(pair.floor, pair.room, project.locations) : "";
   }
   if (kind === "places") return fillPlace(raw, project.locations).placeId;
@@ -606,8 +666,10 @@ function doxelRecord(
 }
 
 function numberOf(raw: string) {
-  if (!raw.trim()) return null;
-  const value = Number(raw);
+  const text = raw.trim();
+  if (!text) return null;
+  const cleaned = text.replace(/,/g, "").replace(/%$/, "").replace(/\s+/g, "");
+  const value = Number(cleaned);
   return Number.isFinite(value) ? value : null;
 }
 

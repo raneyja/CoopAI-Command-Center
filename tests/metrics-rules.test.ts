@@ -223,6 +223,7 @@ function checkProject(projects: Project[], names: Names) {
   coveredRecords.add("limit");
   assert.equal(limited.rows.length, Math.min(1, open.total));
   assert.equal(limited.total, open.total);
+  assert.equal(limited.rows.length + limited.leftOut, limited.total);
 
   const trend = queryRecords(projects, { sources: [names.recordSource], status: "open", trend: true });
   assert.equal(trend.ok, true);
@@ -239,11 +240,17 @@ function checkProject(projects: Project[], names: Names) {
       assert.equal(grouped.groups.length, 0);
       continue;
     }
-    assert.equal(grouped.groups.reduce((sum, row) => sum + row.count, 0) + grouped.ungrouped, grouped.total);
+    assert.equal(grouped.groups.reduce((sum, row) => sum + row.count, 0) + grouped.ungrouped + grouped.rowsInGroupsLeftOut, grouped.total);
     const limitedGroups = queryRecords(projects, { sources: [names.recordSource], status: "open", groupBy: groupBy as "trade", limit: 1, sort: "count" });
     assert.equal(limitedGroups.ok, true);
     if (!limitedGroups.ok) return;
     assert.equal(limitedGroups.groups.length, Math.min(1, grouped.groups.length));
+    assert.equal(grouped.groupsLeftOut, 0);
+    assert.equal(
+      limitedGroups.groups.reduce((sum, row) => sum + row.count, 0) + limitedGroups.ungrouped + limitedGroups.rowsInGroupsLeftOut,
+      limitedGroups.total,
+    );
+    assert.equal(limitedGroups.groupsLeftOut, Math.max(0, grouped.groups.length - 1));
     for (const field of RECORD_QUERY_FIELDS) {
       if (field === "groupBy" || field === "sources" || field === "status") continue;
       const crossed = queryRecords(projects, {
@@ -264,11 +271,11 @@ function checkProject(projects: Project[], names: Names) {
         assert.equal(["unknown-name", "unsupported-filter", "missing-source", "no-data"].includes(crossed.code), true);
         continue;
       }
-      if (field !== "limit") {
-        assert.equal(crossed.groups.reduce((sum, row) => sum + row.count, 0) + crossed.ungrouped, crossed.total);
-      } else {
-        assert.equal(crossed.groups.length <= 1, true);
-      }
+      assert.equal(
+        crossed.groups.reduce((sum, row) => sum + row.count, 0) + crossed.ungrouped + crossed.rowsInGroupsLeftOut,
+        crossed.total,
+      );
+      if (field === "limit") assert.equal(crossed.groups.length <= 1, true);
     }
   }
 
@@ -330,6 +337,7 @@ function checkProject(projects: Project[], names: Names) {
     if (limitedProgress.ok) {
       coveredProgress.add("limit");
       assert.equal(limitedProgress.rows.length, 1);
+      assert.equal(limitedProgress.rows.length + limitedProgress.rowsInGroupsLeftOut, limitedProgress.total);
     }
     const placedProgress = queryProgress(projects, { places: [names.otherPlace] });
     coveredProgress.add("places");
@@ -359,9 +367,14 @@ function checkProject(projects: Project[], names: Names) {
           ...(field === "sort" ? { sort: "label" as const } : {}),
           ...(field === "limit" ? { limit: 1 } : {}),
         });
-        if (!crossed.ok) assert.equal(["unknown-name", "unsupported-filter", "no-data", "missing-source"].includes(crossed.code), true);
-        else if (field === "limit") assert.equal(crossed.rows.length <= 1, true);
+        if (!crossed.ok) {
+          assert.equal(["unknown-name", "unsupported-filter", "no-data", "missing-source"].includes(crossed.code), true);
+          continue;
+        }
+        if (field === "limit") assert.equal(crossed.rows.length <= 1, true);
         else if (field === "pace") assert.equal(crossed.total === 0 || crossed.rows.every((row) => (row.days ?? 0) < 0), true);
+        if (groupBy) assert.equal(crossed.rows.length + crossed.rowsInGroupsLeftOut, crossed.total);
+        else assert.equal(crossed.rows.length + crossed.leftOut, crossed.total);
       }
     }
   }
@@ -436,6 +449,9 @@ function checkProject(projects: Project[], names: Names) {
   coveredSchedule.add("limit");
   assert.equal(limitedSchedule.rows.length, 1);
   assert.equal(limitedSchedule.total, schedule.total);
+  assert.equal(limitedSchedule.rows.length + limitedSchedule.leftOut, limitedSchedule.total);
+  assert.equal(limitedSchedule.start, schedule.start);
+  assert.equal(limitedSchedule.finish, schedule.finish);
 
   for (const groupBy of ["", ...SCHEDULE_GROUPINGS]) {
     const grouped = querySchedule(projects, { groupBy: groupBy as "trade" });
@@ -443,7 +459,19 @@ function checkProject(projects: Project[], names: Names) {
     if (!grouped.ok) return;
     coveredSchedule.add("groupBy");
     if (!groupBy) continue;
-    assert.equal(grouped.groups.reduce((sum, row) => sum + row.count, 0) + grouped.ungrouped, grouped.total);
+    assert.equal(grouped.groups.reduce((sum, row) => sum + row.count, 0) + grouped.ungrouped + grouped.rowsInGroupsLeftOut, grouped.total);
+    assert.equal(grouped.start, schedule.start);
+    assert.equal(grouped.finish, schedule.finish);
+    const limitedGroups = querySchedule(projects, { groupBy: groupBy as "trade", limit: 1 });
+    assert.equal(limitedGroups.ok, true);
+    if (!limitedGroups.ok) return;
+    assert.equal(limitedGroups.groups.length, Math.min(1, grouped.groups.length));
+    assert.equal(
+      limitedGroups.groups.reduce((sum, row) => sum + row.count, 0) + limitedGroups.ungrouped + limitedGroups.rowsInGroupsLeftOut,
+      limitedGroups.total,
+    );
+    assert.equal(limitedGroups.start, schedule.start);
+    assert.equal(limitedGroups.finish, schedule.finish);
     for (const field of SCHEDULE_QUERY_FIELDS) {
       if (field === "groupBy") continue;
       const crossed = querySchedule(projects, {
@@ -461,11 +489,11 @@ function checkProject(projects: Project[], names: Names) {
         assert.equal(["unknown-name", "unsupported-filter", "missing-source"].includes(crossed.code), true);
         continue;
       }
-      if (field !== "limit") {
-        assert.equal(crossed.groups.reduce((sum, row) => sum + row.count, 0) + crossed.ungrouped, crossed.total);
-      } else {
-        assert.equal(crossed.groups.length <= 1, true);
-      }
+      assert.equal(
+        crossed.groups.reduce((sum, row) => sum + row.count, 0) + crossed.ungrouped + crossed.rowsInGroupsLeftOut,
+        crossed.total,
+      );
+      if (field === "limit") assert.equal(crossed.groups.length <= 1, true);
     }
   }
 

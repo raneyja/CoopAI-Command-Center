@@ -34,6 +34,7 @@ import {
   checkStatus,
   unknownFields,
 } from "./validate";
+import { applyGroupLimit, applyLimit } from "./limit";
 
 export function queryRecords(projects: Project[], query: RecordQuery): MetricResult<RecordResult> {
   const extra = unknownFields(query, RECORD_QUERY_FIELDS);
@@ -113,13 +114,15 @@ export function queryRecords(projects: Project[], query: RecordQuery): MetricRes
   const missingDue = overdue === true ? pool.filter((row) => row.meaning === "open" && !row.due).length : 0;
   const missingCreated = daysOpenGreaterThan != null ? pool.filter((row) => !row.created).length : 0;
   const used = sourcesFor(projects, namedProjects, sources);
-  const limitedRows = limit ? matched.slice(0, limit) : matched;
-  const limitedGroups = limit && groupBy ? grouped.groups.slice(0, limit) : grouped.groups;
+  const limitedRows = applyLimit(matched, limit ?? null);
+  const limitedGroups = groupBy
+    ? applyGroupLimit(grouped.groups, limit ?? null, (row) => row.count)
+    : { shown: grouped.groups, groupsLeftOut: 0, rowsLeftOut: 0 };
 
   return {
     ok: true,
-    rows: limitedRows,
-    groups: limitedGroups,
+    rows: limitedRows.shown,
+    groups: limitedGroups.shown,
     trend: trendResult,
     total: matched.length,
     keys: matched.map((row) => row.key),
@@ -130,6 +133,9 @@ export function queryRecords(projects: Project[], query: RecordQuery): MetricRes
     missingCreated,
     ungrouped: grouped.ungrouped,
     missingKeys: [],
+    leftOut: groupBy ? 0 : limitedRows.leftOut,
+    groupsLeftOut: limitedGroups.groupsLeftOut,
+    rowsInGroupsLeftOut: limitedGroups.rowsLeftOut,
   };
 }
 
@@ -165,6 +171,9 @@ export function recordsByKeys(projects: Project[], query: KeyQuery): MetricResul
     missingCreated: 0,
     ungrouped: 0,
     missingKeys: keys.filter((key) => !found.has(key)),
+    leftOut: 0,
+    groupsLeftOut: 0,
+    rowsInGroupsLeftOut: 0,
   };
 }
 

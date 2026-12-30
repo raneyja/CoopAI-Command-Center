@@ -206,6 +206,8 @@ const LOCKED: Record<"procore-rfi" | "procore-punch" | "acc-issues" | "doxel-pro
       contractor: "company",
       start: "start",
       finish: "finish",
+      "planned start": "plannedStart",
+      "planned finish": "plannedFinish",
       "actual finish": "actualFinish",
       "baseline finish": "baselineFinish",
       "percent complete": "percent",

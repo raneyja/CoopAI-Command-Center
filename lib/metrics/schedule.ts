@@ -14,6 +14,7 @@ import {
   resolveNames,
   tradeNames,
 } from "./names";
+import { applyGroupLimit, applyLimit } from "./limit";
 import type { ActivityRow, FinishGroup, MetricError, MetricResult, NameFilter, ScheduleQuery, ScheduleResult } from "./types";
 import {
   SCHEDULE_GROUPINGS,
@@ -76,6 +77,9 @@ export function querySchedule(projects: Project[], query: ScheduleQuery = {}): M
   if (selected.length === 0) {
     return error("missing-source", "sources", "p6-schedule", acceptedSources(projects).map((item) => item.preset));
   }
+  if (selected.some((item) => item.version.needsScheduleReimport)) {
+    return error("needs-reimport", "sources", "p6-schedule", ["Import the schedule again"]);
+  }
   const dataDate = scheduleDate(selected[0]!.version);
   const rows = selected.flatMap((item) => activityRows(item, dataDate)).filter((row) => {
     if (!nameAllowed(row.trade, trades)) return false;
@@ -91,24 +95,19 @@ export function querySchedule(projects: Project[], query: ScheduleQuery = {}): M
 
   const sorted = sortActivities(rows, sort);
   const grouped = groupBy ? finishGroups(sorted, groupBy, sort) : { groups: [] as FinishGroup[], ungrouped: 0 };
-  const activityFiltered = Boolean(
-    trades.include?.length || trades.exclude?.length
-    || places.include?.length || places.exclude?.length
-    || resolvedStatus.include?.length || resolvedStatus.exclude?.length
-    || critical === true || critical === false
-    || atRisk === true || atRisk === false,
-  );
-  const finish = groupBy
-    ? ""
-    : activityFiltered
-      ? latestFinish(sorted)
-      : projectFinish(selected);
+  const span = activitySpan(sorted, sorted.length > 0 ? projectFinish(selected) : "");
+  const baselineChecked = sorted.some((row) => row.baselineFinish);
+  const limitedRows = applyLimit(sorted, limit ?? null);
+  const limitedGroups = groupBy
+    ? applyGroupLimit(grouped.groups, limit ?? null, (row) => row.count)
+    : { shown: grouped.groups, groupsLeftOut: 0, rowsLeftOut: 0 };
 
   return {
     ok: true,
-    rows: limit ? sorted.slice(0, limit) : sorted,
-    groups: limit && groupBy ? grouped.groups.slice(0, limit) : grouped.groups,
-    finish,
+    rows: limitedRows.shown,
+    groups: limitedGroups.shown,
+    start: span.start,
+    finish: span.finish,
     total: sorted.length,
     keys: sorted.map((row) => row.key),
     sources: acceptedSources(projects).filter((item) => item.preset === "p6-schedule" && nameAllowed(item.projectName, namedProjects)),
@@ -116,6 +115,20 @@ export function querySchedule(projects: Project[], query: ScheduleQuery = {}): M
     dataDate,
     filters,
     ungrouped: grouped.ungrouped,
+    leftOut: groupBy ? 0 : limitedRows.leftOut,
+    groupsLeftOut: limitedGroups.groupsLeftOut,
+    rowsInGroupsLeftOut: limitedGroups.rowsLeftOut,
+    baselineChecked,
+    baselineNote: baselineChecked ? "" : "The baseline part couldn't be checked.",
+  };
+}
+
+export function activitySpan(rows: { start?: string; finish?: string }[], projectFinish = "") {
+  const starts = rows.map((row) => row.start || "").filter(Boolean).sort();
+  const finishes = rows.map((row) => row.finish || "").filter(Boolean).sort();
+  return {
+    start: starts[0] ?? "",
+    finish: finishes.at(-1) || (finishes.length === 0 ? projectFinish : ""),
   };
 }
 
@@ -161,6 +174,8 @@ function activityRows(item: ScheduleFile, dataDate: string): ActivityRow[] {
     meaning: record.meaning,
     start: record.start ?? "",
     finish: record.finish || "",
+    plannedStart: record.plannedStart || "",
+    plannedFinish: record.plannedFinish || "",
     baselineFinish: record.baselineFinish || "",
     totalFloat: record.totalFloat ?? null,
     critical: onCriticalPath(record),
@@ -172,7 +187,7 @@ function activityRows(item: ScheduleFile, dataDate: string): ActivityRow[] {
 }
 
 function finishGroups(rows: ActivityRow[], groupBy: string, sort: string): { groups: FinishGroup[]; ungrouped: number } {
-  const latest = new Map<string, { finish: string; count: number }>();
+  const grouped = new Map<string, ActivityRow[]>();
   let ungrouped = 0;
   for (const row of rows) {
     const label = groupBy === "trade" ? row.trade : row.place;
@@ -180,22 +195,20 @@ function finishGroups(rows: ActivityRow[], groupBy: string, sort: string): { gro
       ungrouped += 1;
       continue;
     }
-    const prior = latest.get(label) ?? { finish: "", count: 0 };
-    prior.count += 1;
-    if (row.finish && (!prior.finish || row.finish > prior.finish)) prior.finish = row.finish;
-    latest.set(label, prior);
+    const list = grouped.get(label) ?? [];
+    list.push(row);
+    grouped.set(label, list);
   }
-  const groups = [...latest.entries()]
-    .map(([label, value]) => ({ label, finish: value.finish, count: value.count }))
+  const groups = [...grouped.entries()]
+    .map(([label, items]) => {
+      const span = activitySpan(items);
+      return { label, start: span.start, finish: span.finish, count: items.length };
+    })
     .sort((a, b) => {
       if (sort === "name") return a.label.localeCompare(b.label);
       return b.finish.localeCompare(a.finish) || a.label.localeCompare(b.label);
     });
   return { groups, ungrouped };
-}
-
-function latestFinish(rows: ActivityRow[]) {
-  return rows.map((row) => row.finish).filter(Boolean).sort().at(-1) ?? "";
 }
 
 function projectFinish(schedules: ScheduleFile[]) {

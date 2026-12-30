@@ -12,6 +12,7 @@ import { addPlace, cleanName, cleanProjectName, fillPlace, finishedPlaceId, list
 import {
   columnGate,
   datasetName,
+  fillStoredDates,
   isColumnPick,
   isDateOrder,
   isMeaning,
@@ -927,6 +928,8 @@ export async function loadProjectRows(stage: DataStage, project: Project) {
   for (const dataset of project.datasets) {
     for (const version of dataset.versions ?? []) {
       if (bag[version.id]) version.records = structuredClone(bag[version.id] ?? []);
+      if (dataset.preset === "p6-schedule" && version.scheduleDates !== "current") version.needsScheduleReimport = true;
+      for (const record of version.records ?? []) fillStoredDates(record, dataset.dateOrder);
     }
   }
   return project;
@@ -1641,6 +1644,8 @@ export async function acceptImport(
       same.acceptedBy = displayName(person);
       same.fileName = project.draft.fileName;
       same.label = label;
+      same.scheduleDates = preset === "p6-schedule" ? "current" : same.scheduleDates;
+      same.needsScheduleReimport = false;
     } else {
       dataset.versions.push({
         id: crypto.randomUUID(),
@@ -1651,6 +1656,7 @@ export async function acceptImport(
         label,
         current: false,
         records: review.records,
+        scheduleDates: preset === "p6-schedule" ? "current" : undefined,
       });
     }
     for (const item of dataset.versions) item.current = item.exportDate === project.draft?.exportDate;
@@ -2159,6 +2165,20 @@ function putRecords(store: StoreFile, bag: Record<string, ImportRecord[]>) {
       }
     }
   }
+  repairImportedDates(store);
+}
+
+function repairImportedDates(store: StoreFile) {
+  for (const project of store.projects) {
+    for (const dataset of project.datasets) {
+      for (const version of dataset.versions ?? []) {
+        if (dataset.preset === "p6-schedule" && version.scheduleDates !== "current") {
+          version.needsScheduleReimport = true;
+        }
+        for (const record of version.records ?? []) fillStoredDates(record, dataset.dateOrder);
+      }
+    }
+  }
 }
 
 function normalize(value: unknown): StoreFile {
@@ -2175,7 +2195,10 @@ function normalize(value: unknown): StoreFile {
     for (const dataset of project.datasets) {
       if (!Array.isArray(dataset.rejections)) dataset.rejections = [];
       if (!dataset.preset) dataset.preset = "";
-      for (const version of dataset.versions ?? []) if (!version.label) version.label = "";
+      for (const version of dataset.versions ?? []) {
+        if (!version.label) version.label = "";
+        if (dataset.preset === "p6-schedule" && version.scheduleDates !== "current") version.needsScheduleReimport = true;
+      }
     }
     if (project.draft && !project.draft.preset) project.draft.preset = "";
     if (!project.draft) project.draft = null;

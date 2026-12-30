@@ -104,5 +104,8 @@ function emptyProgress(result: MetricResult<ProgressResult>): MetricResult<Progr
     },
     single: false,
     missing: [],
+    leftOut: 0,
+    groupsLeftOut: 0,
+    rowsInGroupsLeftOut: 0,
   };
 }

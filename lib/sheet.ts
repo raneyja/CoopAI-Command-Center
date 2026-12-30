@@ -38,11 +38,12 @@ export function dateFromFileName(fileName: string, order: DateOrder) {
   if (iso && calendar(iso[1], iso[2], iso[3])) return `${iso[1]}-${iso[2]}-${iso[3]}`;
   const packed = /(?<!\d)(\d{4})(\d{2})(\d{2})(?!\d)/.exec(fileName);
   if (packed && calendar(packed[1], packed[2], packed[3])) return `${packed[1]}-${packed[2]}-${packed[3]}`;
-  const parts = /(?<!\d)(\d{1,2})[-_.](\d{1,2})[-_.](\d{4})(?!\d)/.exec(fileName);
+  const parts = /(?<!\d)(\d{1,2})[-_.](\d{1,2})[-_.](\d{2}|\d{4})(?!\d)/.exec(fileName);
   if (!parts) return "";
+  const year = parts[3].length === 2 ? `20${parts[3]}` : parts[3];
   const month = order === "mdy" ? parts[1] : parts[2];
   const day = order === "mdy" ? parts[2] : parts[1];
-  return calendar(parts[3], month, day) ? padDate(parts[3], month, day) : "";
+  return calendar(year, month, day) ? padDate(year, month, day) : "";
 }
 
 function limit(table: Table): Table | { ok: false; code: string } {

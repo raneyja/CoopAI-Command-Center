@@ -101,7 +101,7 @@ chatTest("chat follow-ups keep the last subject, and a new question starts fresh
   const finish = await step("What is the finish date?");
   assert.match(finish.lead, /Electrical/);
   assert.equal(finish.lead.includes("The project finishes"), false);
-  assert.match(finish.lead, /Oct 29, 2026/);
+  assert.match(finish.lead, /Jan 21, 2027/);
   const should = await step("Is that when electrical should as well?");
   assert.match(should.lead, /Electrical/);
   assert.equal(/should isn't in the files/i.test(`${should.lead} ${should.rest} ${should.gaps.join(" ")}`), false);
@@ -372,7 +372,7 @@ chatTest("fresh follow-ups keep the last subject, apply a new status or nested p
   assert.equal(electricalFirst.lead, "Electrical progress is 86.5% installed vs 100% planned, 19 days behind.");
   const finish = await askLive(project, "What is the finish date?", turns);
   assert.match(finish.lead, /Electrical/);
-  assert.match(finish.lead, /Oct 29, 2026/);
+  assert.match(finish.lead, /Jan 21, 2027/);
   const should = await askLive(project, "Is that when electrical should as well?", turns);
   assert.match(should.lead, /Electrical/);
   assert.equal(/should isn't in the files/i.test(`${should.lead} ${should.rest}`), false);
@@ -618,7 +618,7 @@ chatTest("a new measure or source starts fresh, and show them lists the last rea
   liveTurns.length = 0;
   await askLive(project, "What is Electrical progress?", liveTurns);
   const finish = await askLive(project, "What is the finish date?", liveTurns);
-  assert.match(finish.lead, /Electrical finishes Oct 29, 2026/);
+  assert.match(finish.lead, /Electrical finishes Jan 21, 2027/);
 });
 
 chatTest("places and floors keep their grain, and do not answer as trades", async () => {
@@ -722,7 +722,7 @@ chatTest("places and floors keep their grain, and do not answer as trades", asyn
 
   liveTurns.length = 0;
   await askLive(project, "What is Electrical progress?", liveTurns);
-  assert.match((await askLive(project, "What is the finish date?", liveTurns)).lead, /Electrical finishes Oct 29, 2026/);
+  assert.match((await askLive(project, "What is the finish date?", liveTurns)).lead, /Electrical finishes Jan 21, 2027/);
 });
 
 chatTest("a chat can stay, leave, and return after a drill-down", async () => {
@@ -738,15 +738,15 @@ chatTest("a chat can stay, leave, and return after a drill-down", async () => {
   const turns: ChatTurn[] = [];
   await askLive(project, "What is Electrical progress?", turns);
   const finish = await askLive(project, "What is the finish date?", turns);
-  assert.match(finish.lead, /Electrical finishes Oct 29, 2026/);
+  assert.match(finish.lead, /Electrical finishes Jan 21, 2027/);
   const should = await askLive(project, "Is that when Electrical should as well?", turns);
-  assert.match(should.lead, /Electrical finishes Oct 29, 2026/);
+  assert.match(should.lead, /Electrical finishes Jan 21, 2027/);
   const projectFinish = await askLive(project, "What about the entire project?", turns);
   assert.equal(projectFinish.lead, "The project finishes Mar 2, 2027.");
   const again = await askLive(project, "for the entire project?", turns);
   assert.equal(again.lead, "The project finishes Mar 2, 2027.");
   const back = await askLive(project, "What about Electrical?", turns);
-  assert.match(back.lead, /Electrical finishes Oct 29, 2026/);
+  assert.match(back.lead, /Electrical finishes Jan 21, 2027/);
 
   turns.length = 0;
   await askLive(project, "What is Electrical progress?", turns);

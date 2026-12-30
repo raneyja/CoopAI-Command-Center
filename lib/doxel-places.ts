@@ -22,7 +22,19 @@ export function doxelPlaceKey(floor: string, room: string) {
   return `${floorName} · ${roomName}`;
 }
 
+const pairCache = new WeakMap<ImportDraft, { pairs: DoxelPair[]; byRaw: Map<string, DoxelPair> }>();
+
 export function doxelPairs(draft: ImportDraft): DoxelPair[] {
+  return cachedPairs(draft).pairs;
+}
+
+export function doxelPair(draft: ImportDraft, raw: string) {
+  return cachedPairs(draft).byRaw.get(raw);
+}
+
+function cachedPairs(draft: ImportDraft) {
+  const hit = pairCache.get(draft);
+  if (hit) return hit;
   const floorAt = draft.columns.findIndex((column) => column.use === "floor");
   const roomAt = draft.columns.findIndex((column) => column.use === "zone");
   const counts = new Map<string, DoxelPair>();
@@ -36,7 +48,10 @@ export function doxelPairs(draft: ImportDraft): DoxelPair[] {
     current.count += 1;
     counts.set(raw, current);
   }
-  return [...counts.values()];
+  const pairs = [...counts.values()];
+  const cached = { pairs, byRaw: counts };
+  pairCache.set(draft, cached);
+  return cached;
 }
 
 export function matchDoxelPlace(floor: string, room: string, locations: LocationNode[]) {

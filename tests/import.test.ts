@@ -153,6 +153,9 @@ test("a missing status blocks the file, and an older export is called out", () =
   assert.match(reviewLines(review).join(" "), /older than the current one/);
   assert.equal(parseStoredDate("02/31/2026", "mdy"), null);
   assert.equal(parseStoredDate("31/01/2026", "dmy"), "2026-01-31");
+  assert.equal(parseStoredDate("10/28/26", "mdy"), "2026-10-28");
+  assert.equal(parseStoredDate("28/10/26", "dmy"), "2026-10-28");
+  assert.equal(parseStoredDate("28/10/26", "mdy"), null);
 });
 
 test("an excel sheet reads shared text and a date, and a viewer cannot accept it", async () => {
