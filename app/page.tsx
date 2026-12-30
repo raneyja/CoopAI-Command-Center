@@ -10,6 +10,7 @@ import { operatorRailHref } from "@/lib/operator-page";
 import { findMember } from "@/lib/members";
 import { canCreateProject, customerSeat, ensureFounder, inviteOnly, listChats, portfolioDashboards, readChat, subscriptionLock } from "@/lib/store";
 import { visibleProjects, visibleProjectsWithRows } from "@/lib/project-page";
+import { allowModelCall } from "@/lib/model-limit";
 import { coopaiSignInOn } from "@/lib/signin-config";
 import { redirect } from "next/navigation";
 import { STRUCTURES } from "@/lib/setup";
@@ -49,7 +50,12 @@ export default async function ProjectsPage({
   }
   const savedChat = viewer && chatId ? await readChat(viewer.stage, viewer, chatId) : null;
   const saved = savedChat && savedChat.projectId === "" ? savedChat.turns : [];
-  const turns = saved.length > 0 ? saved : viewer && question ? [{ question, answer: await answerFor(projects, question) }] : [];
+  const turns =
+    saved.length > 0
+      ? saved
+      : viewer && question && (await allowModelCall(viewer.sub))
+        ? [{ question, answer: await answerFor(projects, question) }]
+        : [];
   const chats = viewer ? await listChats(viewer.stage, viewer, "") : [];
   const boards = viewer ? await portfolioDashboards(viewer.stage, viewer) : [];
   const canCreate = viewer ? await canCreateProject(viewer.stage, viewer) : false;

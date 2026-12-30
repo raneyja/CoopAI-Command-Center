@@ -5,7 +5,7 @@ import { first, Notice } from "@/components/Notice";
 import { noticeText } from "@/lib/notices";
 import { RememberStep } from "@/components/RememberStep";
 import { columnCounts, columnGate, longDate, unresolvedValues } from "@/lib/import";
-import { openProject } from "@/lib/project-page";
+import { openManagedProject } from "@/lib/project-page";
 import { IMPORT_PRESETS, presetById } from "@/lib/presets";
 
 export default async function UploadPage({
@@ -17,7 +17,7 @@ export default async function UploadPage({
 }) {
   const { id } = await params;
   const query = await searchParams;
-  const opened = await openProject(id);
+  const opened = await openManagedProject(id);
   if (!opened) return null;
   const { project, role } = opened;
   const canImport = role === "admin" || role === "member";

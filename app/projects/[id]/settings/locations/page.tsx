@@ -4,7 +4,7 @@ import { first, Notice } from "@/components/Notice";
 import { PlaceTree } from "@/components/PlaceTree";
 import { SettingsFrame } from "@/components/SettingsFrame";
 import { structureHelp } from "@/lib/locations";
-import { openProject } from "@/lib/project-page";
+import { openManagedProject } from "@/lib/project-page";
 
 export default async function LocationsPage({
   params,
@@ -15,7 +15,7 @@ export default async function LocationsPage({
 }) {
   const { id } = await params;
   const query = await searchParams;
-  const opened = await openProject(id);
+  const opened = await openManagedProject(id);
   if (!opened) return null;
   const { project, role } = opened;
   const canManage = role === "admin";

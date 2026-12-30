@@ -6,7 +6,7 @@ import { first, Notice } from "@/components/Notice";
 import { QualityPill } from "@/components/QualityPill";
 import { longDate, placeOptions } from "@/lib/import";
 import { missingPlacesFor, placeGap } from "@/lib/missing-values";
-import { openProjectRows } from "@/lib/project-page";
+import { openManagedProjectRows } from "@/lib/project-page";
 import { qualityReport } from "@/lib/quality";
 import { savedBy } from "@/lib/store";
 
@@ -19,7 +19,7 @@ export default async function QualityPage({
 }) {
   const { id, datasetId } = await params;
   const query = await searchParams;
-  const opened = await openProjectRows(id);
+  const opened = await openManagedProjectRows(id);
   if (!opened) return null;
   const { project, role, viewer } = opened;
   const ownBoards = project.dashboards.filter((dashboard) => savedBy(dashboard, viewer));

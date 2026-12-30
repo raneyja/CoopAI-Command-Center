@@ -5,7 +5,7 @@ import { first, Notice } from "@/components/Notice";
 import { noticeText } from "@/lib/notices";
 import { RememberStep } from "@/components/RememberStep";
 import { longDate, meaningLabel, reviewImport, reviewLines, scheduleReview } from "@/lib/import";
-import { openProjectRows } from "@/lib/project-page";
+import { openManagedProjectRows } from "@/lib/project-page";
 import { distinctTrades } from "@/lib/presets";
 
 export default async function ReviewPage({
@@ -17,7 +17,7 @@ export default async function ReviewPage({
 }) {
   const { id } = await params;
   const query = await searchParams;
-  const opened = await openProjectRows(id);
+  const opened = await openManagedProjectRows(id);
   if (!opened) return null;
   const { project, role } = opened;
   const draft = project.draft;

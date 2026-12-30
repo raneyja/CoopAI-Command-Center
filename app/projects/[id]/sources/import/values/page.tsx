@@ -9,7 +9,7 @@ import { ValueMatch } from "@/components/ValueMatch";
 import { meaningLabel, valueRows } from "@/lib/import";
 import { comparePlaceNames } from "@/lib/locations";
 import { missingValues, placeGap } from "@/lib/missing-values";
-import { openProject } from "@/lib/project-page";
+import { openManagedProject } from "@/lib/project-page";
 import type { Meaning } from "@/lib/types";
 
 const MEANINGS: Meaning[] = ["open", "closed", "draft", "unknown"];
@@ -21,7 +21,7 @@ export default async function ValuesPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const opened = await openProject((await params).id);
+  const opened = await openManagedProject((await params).id);
   if (!opened) return null;
   const { project, role } = opened;
   const query = await searchParams;

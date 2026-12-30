@@ -2,6 +2,7 @@
 
 import type { Answer } from "@/lib/answer";
 import { answerFor } from "@/lib/answer-model";
+import { allowModelCall } from "@/lib/model-limit";
 import { inviteOnly, listProjects, projectFor, readChat, rememberQuestion, subscriptionLock, writeTurn } from "@/lib/store";
 import { currentViewer } from "@/lib/viewer";
 
@@ -20,6 +21,7 @@ export async function continueChat(input: {
   if (!viewer) return { ok: false };
   if (await inviteOnly(viewer.stage, viewer)) return { ok: false };
   if (await subscriptionLock(viewer.stage, viewer)) return { ok: false };
+  if (!(await allowModelCall(viewer.sub))) return { ok: false };
   const question = input.question.replace(/\r\n/g, "\n").trim().slice(0, 2000);
   const image = cleanImage(input.image);
   if (!question && !image) return { ok: false };

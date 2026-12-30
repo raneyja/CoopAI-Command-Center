@@ -653,7 +653,15 @@ export async function noteAccessDenied(stage: DataStage, person: Person, custome
       ? (store.customers ?? []).find((item) => item.id === customerId)
       : customerFor(store.customers ?? [], person);
     const id = customer?.id ?? "";
-    writeAudit(store, id, person, "Access denied", { action: "access-denied", targetEmail: person.email });
+    const today = clockToday();
+    const already = (store.audit ?? []).some(
+      (line) =>
+        line.customerId === id &&
+        line.action === "access-denied" &&
+        (line.actorId ? line.actorId === person.sub : line.who === personWho(person)) &&
+        line.at.slice(0, 10) === today,
+    );
+    if (!already) writeAudit(store, id, person, "Access denied", { action: "access-denied", targetEmail: person.email });
     return { ok: true };
   });
 }
