@@ -7,6 +7,7 @@ import { operatorRailHref } from "@/lib/operator-page";
 import { seatsUsedLine } from "@/lib/operators";
 import { coopaiSignInOn } from "@/lib/signin-config";
 import { customerPeople, customerSeat, listProjectShells, noteAccessDenied, subscriptionLock } from "@/lib/store";
+import { redirect } from "next/navigation";
 import { currentViewer } from "@/lib/viewer";
 
 export default async function PeoplePage({
@@ -17,6 +18,7 @@ export default async function PeoplePage({
   const viewer = await currentViewer();
   const query = await searchParams;
   if (!viewer) {
+    if (coopaiSignInOn()) redirect("/sign-in");
     return (
       <Shell viewerName="" projects={[]}>
         <h1>Sign in to open this page.</h1>

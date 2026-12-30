@@ -93,6 +93,7 @@ type StoreFile = {
   operators?: Person[];
   audit?: AuditLine[];
   accounts?: AccountRow[];
+  teamSiteOpened?: boolean;
 };
 
 export type RailChat = { id: string; title: string };
@@ -171,15 +172,20 @@ export async function addCustomerRecord(
 }
 
 export async function customerAccountPreflight(stage: DataStage) {
+  const store = await readAccountStore(stage);
+  return accountPreflight(store);
+}
+
+export async function readAccountStore(stage: DataStage) {
   if (process.env.COOPAI_STORE) {
     const store = readFileShell();
     settleStore(store);
-    return accountPreflight(store);
+    return store;
   }
   const rows = await sql<{ document: unknown }>("select document from app_store where stage = $1", [stage]);
   const store = normalize(rows[0]?.document);
   settleStore(store);
-  return accountPreflight(store);
+  return store;
 }
 
 export async function readSignInPeople(stage: DataStage) {
@@ -201,6 +207,33 @@ export async function prepareCustomerAccounts(stage: DataStage) {
     populateAccounts(store);
     return { ok: true };
   });
+}
+
+export async function staffRecord(stage: DataStage, email: string): Promise<Person | null> {
+  const store = await readShell(stage);
+  keepOperators(store);
+  const key = emailKey(email);
+  if (!key) return null;
+  if (emailKey(store.founder?.email ?? "") === key && store.founder) {
+    return { sub: store.founder.sub, email: store.founder.email, name: store.founder.name };
+  }
+  const operator = (store.operators ?? []).find((item) => emailKey(item.email) === key);
+  if (!operator) return null;
+  return { sub: operator.sub, email: operator.email, name: operator.name };
+}
+
+export async function markTeamSiteOpened(stage: DataStage, staff: Person) {
+  return update(stage, (store) => {
+    keepOperators(store);
+    if (!store.founder || emailKey(store.founder.email ?? "") !== emailKey(staff.email)) return { ok: true };
+    store.teamSiteOpened = true;
+    return { ok: true };
+  });
+}
+
+export async function teamSiteOpened(stage: DataStage) {
+  const store = await readShell(stage);
+  return store.teamSiteOpened === true;
 }
 
 export async function ensureFounder(stage: DataStage, person: Person) {
@@ -688,8 +721,9 @@ export async function doorSearch(stage: DataStage, query: string) {
   const hits: { customerId: string; customerName: string; personName: string; email: string; status: string; role: string }[] = [];
   for (const customer of store.customers ?? []) {
     keepCustomerAccount(customer);
-    if (customer.name.toLowerCase().includes(needle)) {
-      hits.push({ customerId: customer.id, customerName: customer.name, personName: "", email: "", status: "", role: "" });
+    const customerStatus = subscriptionOf(customer).status;
+    if (customer.name.toLowerCase().includes(needle) || customerStatus.toLowerCase().includes(needle)) {
+      hits.push({ customerId: customer.id, customerName: customer.name, personName: "", email: "", status: customerStatus, role: "" });
     }
     for (const person of customer.people) {
       const role = person.role === "standard" ? "standard" : "admin";
@@ -752,6 +786,7 @@ export async function doorInvite(stage: DataStage, staff: Person, customerId: st
   const customer = (store.customers ?? []).find((item) => item.id === customerId);
   if (!customer) return { ok: false as const, code: "missing-customer" };
   if (!customerHasAdmin(store.projects, customer)) {
+    if (input.role === "standard") return { ok: false as const, code: "need-first-admin" };
     return inviteCustomerAdminRecord(stage, person, customerId, { name: input.name, email: input.email }, origin);
   }
   return doorInvitePerson(stage, person, customerId, input, origin);
@@ -836,11 +871,16 @@ export async function doorAddTeammate(stage: DataStage, staff: Person, input: { 
 }
 
 export async function doorRemoveTeammate(stage: DataStage, staff: Person, email: string) {
-  return removeOperatorRecord(stage, teamPerson(staff), email);
+  const result = await removeOperatorRecord(stage, teamPerson(staff), email);
+  if (result.ok) {
+    const { closeStaffSessionsForEmail } = await import("./staff");
+    await closeStaffSessionsForEmail(email);
+  }
+  return result;
 }
 
 function teamPerson(staff: Person): Person {
-  return { sub: staff.sub, email: staff.email, name: staff.name || staff.email };
+  return { sub: staff.sub, email: staff.email, name: staff.name };
 }
 
 async function doorInvitePerson(
@@ -896,6 +936,7 @@ function doorCustomerSummary(customer: Customer) {
       seats: subscription.seats,
       status: subscription.status,
       seatsUsed: seatsUsed(customer),
+      noLimit: !usesSeatLimit(customer),
     },
   };
 }
@@ -2644,9 +2685,9 @@ async function dropSessions(email: string) {
 
 function bindSignedIn(store: StoreFile, person: Person) {
   if (store.founder && samePerson(store.founder, person)) {
-    if (person.sub) store.founder.sub = person.sub;
-    if (person.email) store.founder.email = person.email;
-    if (person.name) store.founder.name = person.name;
+    if (person.sub && !store.founder.sub) store.founder.sub = person.sub;
+    if (person.email && !store.founder.email) store.founder.email = person.email;
+    if (person.name && !store.founder.name) store.founder.name = person.name;
   }
   bindOperator(store.operators ?? [], person);
 }

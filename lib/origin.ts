@@ -1,4 +1,5 @@
 export const PUBLISHED_APP_ORIGIN = "https://coopai-command-center-1-0.apps.grok.bot";
+export const PUBLISHED_VENDOR_ORIGIN = "https://coopai-customers.apps.grok.bot";
 
 export function publishedHost() {
   return (process.env.CURSOR_APP_ID?.trim() ?? "") !== "";
@@ -10,6 +11,13 @@ export function appPublicOrigin() {
   if (publishedHost()) return PUBLISHED_APP_ORIGIN;
   const port = process.env.PORT?.trim() || "3000";
   return `http://127.0.0.1:${port}`;
+}
+
+export function vendorPublicOrigin() {
+  const named = cleanOrigin(process.env.COOPAI_VENDOR_ORIGIN);
+  if (named) return named;
+  if (publishedHost() || process.env.NODE_ENV === "production") return PUBLISHED_VENDOR_ORIGIN;
+  return "http://127.0.0.1:43111";
 }
 
 function cleanOrigin(value: string | undefined) {

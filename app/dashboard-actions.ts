@@ -10,7 +10,7 @@ export async function createBoard(formData: FormData) {
   const projectId = String(formData.get("projectId") ?? "");
   const back = projectId ? `/projects/${projectId}/dashboards` : "/dashboards";
   const viewer = await currentViewer();
-  if (!viewer) redirect("/?n=sign-in");
+  if (!viewer) redirect("/sign-in");
   const result = (await createDashboard(viewer.stage, viewer, projectId, String(formData.get("name") ?? "")));
   revalidatePath(back);
   if (!result.ok) redirect(`${back}?${failQuery(result)}`);
@@ -22,7 +22,7 @@ export async function keepChart(formData: FormData) {
   const question = String(formData.get("question") ?? "");
   const back = projectId ? `/projects/${projectId}/assistant?q=${encodeURIComponent(question)}` : `/?q=${encodeURIComponent(question)}`;
   const viewer = await currentViewer();
-  if (!viewer) redirect("/?n=sign-in");
+  if (!viewer) redirect("/sign-in");
   let dashboardId = String(formData.get("dashboardId") ?? "");
   if (!dashboardId) {
     const created = (await createDashboard(viewer.stage, viewer, projectId, String(formData.get("dashboardName") ?? "")));
@@ -44,7 +44,7 @@ export async function dropChart(formData: FormData) {
   const dashboardId = String(formData.get("dashboardId") ?? "");
   const back = projectId ? `/projects/${projectId}/dashboards/${dashboardId}` : `/dashboards/${dashboardId}`;
   const viewer = await currentViewer();
-  if (!viewer) redirect("/?n=sign-in");
+  if (!viewer) redirect("/sign-in");
   const result = (await removeChart(viewer.stage, viewer, projectId, dashboardId, String(formData.get("chartId") ?? "")));
   revalidatePath(back);
   if (!result.ok) redirect(`${back}?${failQuery(result)}`);
@@ -57,7 +57,7 @@ export async function dropBoard(formData: FormData) {
   const library = projectId ? `/projects/${projectId}/dashboards` : "/dashboards";
   const back = projectId ? `/projects/${projectId}/dashboards/${dashboardId}` : `/dashboards/${dashboardId}`;
   const viewer = await currentViewer();
-  if (!viewer) redirect("/?n=sign-in");
+  if (!viewer) redirect("/sign-in");
   const result = (await removeDashboard(viewer.stage, viewer, projectId, dashboardId));
   revalidatePath(library);
   if (!result.ok) redirect(`${back}?${failQuery(result)}`);

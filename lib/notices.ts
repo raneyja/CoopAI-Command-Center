@@ -57,6 +57,8 @@ export function noticeText(input: {
       return "The seats already used cannot be cut.";
     case "need-customer-admin":
       return "This customer needs an admin.";
+    case "need-first-admin":
+      return "The first invite needs an admin.";
     case "person-suspended":
       return "That person is suspended.";
     case "vendor-held":

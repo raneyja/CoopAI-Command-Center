@@ -3,11 +3,14 @@ import { LogTable } from "@/components/CustomerLogCard";
 import { Shell } from "@/components/Shell";
 import { operatorRailHref } from "@/lib/operator-page";
 import { customerLog, customerSeat, listProjectShells, subscriptionLock } from "@/lib/store";
+import { redirect } from "next/navigation";
+import { coopaiSignInOn } from "@/lib/signin-config";
 import { currentViewer } from "@/lib/viewer";
 
 export default async function CustomerLogPage() {
   const viewer = await currentViewer();
   if (!viewer) {
+    if (coopaiSignInOn()) redirect("/sign-in");
     return (
       <Shell viewerName="" projects={[]}>
         <h1>Sign in to open this page.</h1>

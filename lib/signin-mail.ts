@@ -1,5 +1,5 @@
 import { INVITE_FROM } from "./invite";
-import { appPublicOrigin } from "./origin";
+import { appPublicOrigin, publishedHost } from "./origin";
 
 const sent: { to: string; confirmUrl: string }[] = [];
 
@@ -14,7 +14,13 @@ export function clearSentSignInMail() {
 export async function sendSignInMail(to: string, confirmUrl: string) {
   const origin = appPublicOrigin();
   if (!origin || !confirmUrl.startsWith(`${origin}/`)) return { sent: false };
-  if (process.env.NODE_TEST_CONTEXT || process.env.NODE_ENV === "test") sent.push({ to, confirmUrl });
+  if (!publishedHost() && (process.env.NODE_TEST_CONTEXT || process.env.NODE_ENV === "test" || process.env.COOPAI_E2E_MAIL)) {
+    sent.push({ to, confirmUrl });
+    if (process.env.COOPAI_E2E_MAIL) {
+      const { writeFileSync } = await import("node:fs");
+      writeFileSync(process.env.COOPAI_E2E_MAIL, confirmUrl);
+    }
+  }
   if (!process.env.RESEND_API_KEY?.trim()) return { sent: false };
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",

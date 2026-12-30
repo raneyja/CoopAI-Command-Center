@@ -14,13 +14,15 @@ export async function POST(request: Request) {
   const sent = `/sign-in?sent=1&next=${encodeURIComponent(next)}`;
   if (!coopaiSignInOn()) return go("/sign-in?error=1");
 
-  const allowedIp = await takeRateLimit("mail-ip:local", 8, 15 * 60 * 1000);
-  if (!allowedIp) return go(sent);
-
   const email = emailKey(String(form.get("email") ?? ""));
   if (!email) return go(sent);
 
+  const allowedEmail = await takeRateLimit(`mail:${email}`, 5, 15 * 60 * 1000);
+  if (!allowedEmail) return go(sent);
+
   if (await emailMaySignIn(email)) {
+    const allowedSend = await takeRateLimit("mail-send:all", 80, 15 * 60 * 1000);
+    if (!allowedSend) return go(sent);
     const auth = await getAuth();
     if (auth) {
       try {

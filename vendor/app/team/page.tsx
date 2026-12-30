@@ -3,15 +3,30 @@ import { redirect } from "next/navigation";
 import { addTeammateNow, removeTeammateNow } from "@/app/actions";
 import { ActionButton, ActionForm } from "@/components/ActionButton";
 import { askDoor } from "@/lib/door-client";
-import { currentStaff } from "@/lib/session";
+import { staffReachable } from "@/lib/session";
 
 export default async function TeamPage() {
-  const staff = await currentStaff();
-  if (!staff) redirect("/sign-in");
-  const team = (await askDoor(staff, { ask: "team" })) as {
+  const access = await staffReachable();
+  if (access.unreachable) {
+    return (
+      <main>
+        <h1>The customer app cannot be reached.</h1>
+      </main>
+    );
+  }
+  if (!access.staff) redirect("/sign-in");
+  const team = (await askDoor(access.staff.token, { ask: "team" })) as {
     founder?: boolean;
     operators?: { name: string; email: string }[];
+    unreachable?: boolean;
   } | null;
+  if (team && "unreachable" in team && team.unreachable) {
+    return (
+      <main>
+        <h1>The customer app cannot be reached.</h1>
+      </main>
+    );
+  }
   const operators = team?.operators ?? [];
   return (
     <main>
@@ -21,12 +36,16 @@ export default async function TeamPage() {
       <h1>CoopAI team</h1>
       <section className="card">
         {operators.map((person) => (
-          <div key={person.email} className="row">
-            <strong>{person.name || person.email}</strong>
-            <p className="hint">{person.email}</p>
-            {team?.founder ? (
-              <ActionButton label="Remove teammate" doneLabel="Remove teammate" action={removeTeammateNow} fields={{ email: person.email }} />
-            ) : null}
+          <div key={person.email} className="person">
+            <div>
+              <strong>{person.name || person.email}</strong>
+              <p className="person-meta">{person.email}</p>
+            </div>
+            <div className="actions">
+              {team?.founder ? (
+                <ActionButton label="Remove teammate" doneLabel="Removed" action={removeTeammateNow} fields={{ email: person.email }} />
+              ) : null}
+            </div>
           </div>
         ))}
       </section>

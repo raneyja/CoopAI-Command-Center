@@ -8,6 +8,8 @@ import { allowModelCall, heldAnswer } from "@/lib/model-limit";
 import { operatorRailHref } from "@/lib/operator-page";
 import { customerSeat, listChats, portfolioDashboards, savedBy, subscriptionLock } from "@/lib/store";
 import { visibleProjectsWithRows } from "@/lib/project-page";
+import { redirect } from "next/navigation";
+import { coopaiSignInOn } from "@/lib/signin-config";
 
 export default async function PortfolioDashboardPage({
   params,
@@ -20,6 +22,7 @@ export default async function PortfolioDashboardPage({
   const query = await searchParams;
   const { viewer, projects } = await visibleProjectsWithRows();
   if (!viewer) {
+    if (coopaiSignInOn()) redirect("/sign-in");
     return (
       <Shell viewerName="" projects={[]}>
         <h1>Sign in to open dashboards.</h1>

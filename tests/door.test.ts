@@ -11,7 +11,6 @@ process.env.COOPAI_STORE = path.join(dir, "store.json");
 process.env.COOPAI_PGLITE = path.join(dir, "pglite");
 process.env.COOPAI_APP_ORIGIN = "https://coopai.example";
 process.env.COOPAI_SIGNIN = "on";
-process.env.COOPAI_VENDOR_KEY = "door-secret";
 
 const jonathan: Person = { sub: "user:jonathan", email: "jonathan@example.com", name: "Jonathan" };
 const ada: Person = { sub: "user:ada", email: "ada@example.com", name: "Ada" };
@@ -75,9 +74,9 @@ writeFileSync(
   }),
 );
 
-async function staffHeader(email = jonathan.email, exp = Math.floor(Date.now() / 1000) + 120) {
-  const door = await import("../lib/door");
-  return door.signStaffAssertion(process.env.COOPAI_VENDOR_KEY!, { email, sub: "staff", name: "Jonathan", exp });
+async function staffSession(email = jonathan.email) {
+  const staff = await import("../lib/staff");
+  return staff.openStaffSessionFor(email);
 }
 
 async function call(headers: Record<string, string>, body: unknown) {
@@ -91,28 +90,9 @@ async function call(headers: Record<string, string>, body: unknown) {
   );
 }
 
-test("the door refuses a missing key, a wrong key, and an unset key", async () => {
-  const staff = await staffHeader();
-  assert.equal((await call({ "x-coopai-staff": staff }, { ask: "customers" })).status, 401);
-  assert.equal((await call({ "x-coopai-key": "nope", "x-coopai-staff": staff }, { ask: "customers" })).status, 401);
-  const saved = process.env.COOPAI_VENDOR_KEY;
-  process.env.COOPAI_VENDOR_KEY = "";
-  assert.equal((await call({ "x-coopai-key": "door-secret", "x-coopai-staff": staff }, { ask: "customers" })).status, 404);
-  process.env.COOPAI_VENDOR_KEY = saved;
-});
-
-test("the door refuses a bad or expired staff assertion", async () => {
-  const door = await import("../lib/door");
-  const bad = door.signStaffAssertion("other-secret", {
-    email: jonathan.email,
-    sub: jonathan.sub,
-    name: jonathan.name,
-    exp: Math.floor(Date.now() / 1000) + 120,
-  });
-  const expired = await staffHeader(jonathan.email, Math.floor(Date.now() / 1000) - 10);
-  assert.equal((await call({ "x-coopai-key": "door-secret", "x-coopai-staff": bad }, { ask: "customers" })).status, 401);
-  assert.equal((await call({ "x-coopai-key": "door-secret", "x-coopai-staff": expired }, { ask: "customers" })).status, 401);
-  assert.equal((await call({ "x-coopai-key": "door-secret" }, { ask: "customers" })).status, 401);
+test("the door refuses a missing or unknown staff session", async () => {
+  assert.equal((await call({}, { ask: "customers" })).status, 401);
+  assert.equal((await call({ "x-coopai-staff-session": "nope" }, { ask: "customers" })).status, 401);
 });
 
 test("a customer session does not open the door", async () => {
@@ -136,14 +116,15 @@ test("a customer session does not open the door", async () => {
   assert.equal(cookie.includes("session_token"), true);
   const alone = await call({ cookie }, { ask: "customers" });
   assert.equal(alone.status, 401);
-  const staff = await staffHeader(ada.email);
-  const asCustomer = await call({ cookie, "x-coopai-key": "door-secret", "x-coopai-staff": staff }, { ask: "customers" });
-  assert.equal(asCustomer.status, 403);
+  const asCustomer = await staffSession(ada.email);
+  assert.equal(asCustomer, "");
+  const refused = await call({ cookie, "x-coopai-staff-session": "asserted" }, { ask: "customers" });
+  assert.equal(refused.status, 401);
 });
 
 test("the door returns account data and hides files, chats, dashboards, and invite tokens", async () => {
-  const staff = await staffHeader();
-  const headers = { "x-coopai-key": "door-secret", "x-coopai-staff": staff };
+  const session = await staffSession();
+  const headers = { "x-coopai-staff-session": session };
   const staffAsk = await call(headers, { ask: "staff" });
   assert.equal(staffAsk.status, 200);
   assert.equal((await staffAsk.json()).staff.email, jonathan.email);
@@ -195,8 +176,8 @@ test("the door stays closed when sign-in is off, and a door write skips the brow
   );
   assert.equal(other.status, 403);
 
-  process.env.COOPAI_SIGNIN = "";
-  const staff = await staffHeader();
-  assert.equal((await call({ "x-coopai-key": "door-secret", "x-coopai-staff": staff }, { ask: "customers" })).status, 404);
+  process.env.COOPAI_SIGNIN = "off";
+  const session = await staffSession();
+  assert.equal((await call({ "x-coopai-staff-session": session }, { ask: "customers" })).status, 404);
   process.env.COOPAI_SIGNIN = "on";
 });

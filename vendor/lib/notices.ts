@@ -1,5 +1,6 @@
 export function noticeText(code: string) {
   if (code === "need-customer-admin") return "This customer needs an admin.";
+  if (code === "need-first-admin") return "The first invite needs an admin.";
   if (code === "vendor-held") return "CoopAI made that change.";
   if (code === "person-suspended") return "That person is suspended.";
   if (code === "seats-used") return "The seats are used.";
@@ -12,5 +13,6 @@ export function noticeText(code: string) {
   if (code === "bad-seats") return "Enter the seat count.";
   if (code === "bad-date") return "Enter the date.";
   if (code === "bad-status") return "Choose Active, Suspended, or Ended.";
+  if (code === "unreachable") return "The customer app cannot be reached.";
   return "That change did not save.";
 }

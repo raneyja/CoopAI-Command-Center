@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import {
   changeRoleNow,
@@ -16,131 +17,130 @@ import { ActionButton, ActionForm } from "@/components/ActionButton";
 
 type Customer = {
   id: string;
-  subscription: { startDate: string; endDate: string; seats: number; status: string; seatsUsed: number };
+  subscription: { startDate: string; endDate: string; seats: number; status: string; seatsUsed: number; noLimit?: boolean };
   projects: { id: string; name: string }[];
   people: { name: string; email: string; role: string; status: string; heldBy: string; projectIds: string[]; projects: string[] }[];
   invites: { id: string; name: string; email: string; role: string; status: string }[];
 };
 
-export function PeopleActions({ customer }: { customer: Customer }) {
+export function PeopleActions({ customer, person, revoked }: { customer: Customer; person: string; revoked: boolean }) {
   const [kept, setKept] = useState("");
-  const current = customer.people.filter((person) => person.status !== "revoked");
-  const revoked = customer.people.filter((person) => person.status === "revoked");
+  const current = customer.people.filter((item) => (revoked ? item.status === "revoked" : item.status !== "revoked"));
   return (
     <>
       {kept ? <p role="status">{kept}</p> : null}
+      <p>
+        <Link href={revoked ? `/customers/${customer.id}?tab=people` : `/customers/${customer.id}?tab=people&revoked=1`}>
+          {revoked ? "Show current people" : "Revoked"}
+        </Link>
+      </p>
       <section className="card">
-        {current.map((person) => (
-          <div key={person.email} className="row">
-            <strong>{person.name || person.email}</strong>
-            <p className="hint">
-              {person.email} · {person.role === "standard" ? "Standard user" : "Admin"} · {word(person.status)}
-              {person.heldBy === "vendor" ? " · CoopAI" : ""}
-            </p>
-            {person.status === "active" ? (
-              <>
-                <ActionForm label="Save role" action={changeRoleNow}>
+        {current.length === 0 ? <p className="hint">{revoked ? "No revoked people." : "No people yet."}</p> : null}
+        {current.map((item) => (
+          <div key={item.email} className={person && person === item.email ? "person on" : "person"} id={item.email}>
+            <div>
+              <strong>{item.name || item.email}</strong>
+              <p className="person-meta">
+                {item.email} · {item.role === "standard" ? "Standard user" : "Admin"} · {word(item.status)}
+                {item.heldBy === "vendor" ? " · CoopAI" : ""}
+                {item.projects.length ? ` · ${item.projects.join(", ")}` : ""}
+              </p>
+              {item.status === "active" && item.role === "standard" ? (
+                <ActionForm label="Save projects" action={saveProjectsNow}>
                   <input type="hidden" name="id" value={customer.id} />
-                  <input type="hidden" name="email" value={person.email} />
-                  <label>
-                    Role
-                    <select name="role" defaultValue={person.role}>
+                  <input type="hidden" name="email" value={item.email} />
+                  {customer.projects.map((project) => (
+                    <label key={project.id}>
+                      <input type="checkbox" name="projectId" value={project.id} defaultChecked={item.projectIds.includes(project.id)} /> {project.name}
+                    </label>
+                  ))}
+                </ActionForm>
+              ) : null}
+              {item.status === "suspended" && item.heldBy === "vendor" ? <p className="hint">CoopAI suspended this person.</p> : null}
+            </div>
+            <div className="actions">
+              {item.status === "active" ? (
+                <>
+                  <ActionForm label="Save role" action={changeRoleNow}>
+                    <input type="hidden" name="id" value={customer.id} />
+                    <input type="hidden" name="email" value={item.email} />
+                    <select name="role" defaultValue={item.role} aria-label="Role">
                       <option value="admin">Admin</option>
                       <option value="standard">Standard user</option>
                     </select>
-                  </label>
-                </ActionForm>
-                {person.role === "standard" ? (
-                  <ActionForm label="Save projects" action={saveProjectsNow}>
-                    <input type="hidden" name="id" value={customer.id} />
-                    <input type="hidden" name="email" value={person.email} />
-                    {customer.projects.map((project) => (
-                      <label key={project.id}>
-                        <input type="checkbox" name="projectId" value={project.id} defaultChecked={person.projectIds.includes(project.id)} /> {project.name}
-                      </label>
-                    ))}
                   </ActionForm>
-                ) : null}
-                <ActionButton
-                  label="Suspend"
-                  confirmLabel="Suspend this person? They lose access until restored."
-                  doneLabel="Suspended"
-                  action={suspendNow}
-                  fields={{ id: customer.id, email: person.email }}
-                  onKept={setKept}
-                />
-                <ActionButton
-                  label="Revoke"
-                  confirmLabel="Revoke this person? They need a new invite to return."
-                  doneLabel="Revoked"
-                  action={revokeNow}
-                  fields={{ id: customer.id, email: person.email }}
-                  onKept={setKept}
-                />
-              </>
-            ) : null}
-            {person.status === "suspended" ? (
-              <>
-                {person.heldBy === "vendor" ? <p className="hint">CoopAI suspended this person.</p> : null}
-                <ActionButton label="Restore" doneLabel="Restored" action={restoreNow} fields={{ id: customer.id, email: person.email }} onKept={setKept} />
-                <ActionButton
-                  label="Revoke"
-                  confirmLabel="Revoke this person? They need a new invite to return."
-                  doneLabel="Revoked"
-                  action={revokeNow}
-                  fields={{ id: customer.id, email: person.email }}
-                  onKept={setKept}
-                />
-              </>
-            ) : null}
+                  <ActionButton
+                    label="Suspend"
+                    confirmLabel="Suspend this person? They lose access until restored."
+                    doneLabel="Suspended"
+                    action={suspendNow}
+                    fields={{ id: customer.id, email: item.email }}
+                    onKept={setKept}
+                  />
+                  <ActionButton
+                    label="Revoke"
+                    confirmLabel="Revoke this person? They need a new invite to return."
+                    doneLabel="Revoked"
+                    action={revokeNow}
+                    fields={{ id: customer.id, email: item.email }}
+                    onKept={setKept}
+                  />
+                </>
+              ) : null}
+              {item.status === "suspended" ? (
+                <>
+                  <ActionButton label="Restore" doneLabel="Restored" action={restoreNow} fields={{ id: customer.id, email: item.email }} onKept={setKept} />
+                  <ActionButton
+                    label="Revoke"
+                    confirmLabel="Revoke this person? They need a new invite to return."
+                    doneLabel="Revoked"
+                    action={revokeNow}
+                    fields={{ id: customer.id, email: item.email }}
+                    onKept={setKept}
+                  />
+                </>
+              ) : null}
+            </div>
           </div>
         ))}
       </section>
-      <section className="card">
-        <h2>Invites</h2>
-        {customer.invites.map((invite) => (
-          <div key={invite.id} className="row">
-            <strong>{invite.name || invite.email}</strong>
-            <p className="hint">
-              {invite.email} · {invite.role === "standard" ? "Standard user" : "Admin"} · {word(invite.status)}
-            </p>
-            <ActionButton label="Resend" doneLabel="Resend" action={resendInviteNow} fields={{ id: customer.id, inviteId: invite.id }} />
-            <ActionButton label="Revoke" doneLabel="Revoked" action={revokeInviteNow} fields={{ id: customer.id, inviteId: invite.id }} onKept={setKept} />
-          </div>
-        ))}
-        <ActionForm label="Send invite" action={inviteNow}>
-          <input type="hidden" name="id" value={customer.id} />
-          <label>
-            Name
-            <input name="name" required />
-          </label>
-          <label>
-            Email
-            <input name="email" type="email" required />
-          </label>
-          <label>
-            Role
-            <select name="role" defaultValue="standard">
-              <option value="admin">Admin</option>
-              <option value="standard">Standard user</option>
-            </select>
-          </label>
-        </ActionForm>
-      </section>
-      {revoked.length ? (
+      {revoked ? null : (
         <section className="card">
-          <h2>Revoked</h2>
-          {revoked.map((person) => (
-            <div key={person.email} className="row">
-              <strong>{person.name || person.email}</strong>
-              <p className="hint">
-                {person.email} · Revoked
-                {person.heldBy === "vendor" ? " · CoopAI" : ""}
-              </p>
+          <h2>Invites</h2>
+          {customer.invites.map((invite) => (
+            <div key={invite.id} className="person">
+              <div>
+                <strong>{invite.name || invite.email}</strong>
+                <p className="person-meta">
+                  {invite.email} · {invite.role === "standard" ? "Standard user" : "Admin"} · {word(invite.status)}
+                </p>
+              </div>
+              <div className="actions">
+                <ActionButton label="Resend" doneLabel="Resent" action={resendInviteNow} fields={{ id: customer.id, inviteId: invite.id }} />
+                <ActionButton label="Revoke" doneLabel="Revoked" action={revokeInviteNow} fields={{ id: customer.id, inviteId: invite.id }} onKept={setKept} />
+              </div>
             </div>
           ))}
+          <ActionForm label="Send invite" action={inviteNow}>
+            <input type="hidden" name="id" value={customer.id} />
+            <label>
+              Name
+              <input name="name" required />
+            </label>
+            <label>
+              Email
+              <input name="email" type="email" required />
+            </label>
+            <label>
+              Role
+              <select name="role" defaultValue="admin">
+                <option value="admin">Admin</option>
+                <option value="standard">Standard user</option>
+              </select>
+            </label>
+          </ActionForm>
         </section>
-      ) : null}
+      )}
     </>
   );
 }
@@ -149,9 +149,7 @@ export function SubscriptionActions({ customer }: { customer: Customer }) {
   const sub = customer.subscription;
   return (
     <section className="card">
-      <p className="hint">
-        {sub.seatsUsed} of {sub.seats} seats used
-      </p>
+      <p className="hint">{sub.noLimit ? "No limit" : `${sub.seatsUsed} of ${sub.seats} seats used`}</p>
       <ActionForm label="Save subscription" action={saveSubscriptionNow}>
         <input type="hidden" name="id" value={customer.id} />
         <label>
@@ -164,7 +162,7 @@ export function SubscriptionActions({ customer }: { customer: Customer }) {
         </label>
         <label>
           Seats
-          <input name="seats" defaultValue={String(sub.seats)} />
+          <input name="seats" defaultValue={sub.noLimit ? "" : String(sub.seats)} />
         </label>
         <label>
           Status

@@ -3,6 +3,8 @@ import { Shell } from "@/components/Shell";
 import { openOperator } from "@/lib/operator-page";
 import { operatorRailHref } from "@/lib/operator-page";
 import { visibleProjects } from "@/lib/project-page";
+import { redirect } from "next/navigation";
+import { coopaiSignInOn } from "@/lib/signin-config";
 import { noteAccessDenied } from "@/lib/store";
 
 export default async function OperatorLayout({ children }: { children: React.ReactNode }) {
@@ -12,6 +14,7 @@ export default async function OperatorLayout({ children }: { children: React.Rea
   }
   const { viewer, projects } = await visibleProjects();
   if (!viewer) {
+    if (coopaiSignInOn()) redirect("/sign-in");
     return (
       <Shell viewerName="" projects={[]}>
         <h1>Sign in to open this page.</h1>

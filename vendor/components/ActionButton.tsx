@@ -55,8 +55,6 @@ export function ActionButton({
     }
   }
 
-  if (done) return <p role="status">✓ {doneLabel || label}</p>;
-
   return (
     <form action={run}>
       {Object.entries(fields).map(([name, value]) => (
@@ -64,11 +62,11 @@ export function ActionButton({
       ))}
       {pendingConfirm ? <p className="hint">{confirmLabel}</p> : null}
       {pendingConfirm ? (
-        <button type="button" onClick={() => setPendingConfirm(false)}>
+        <button className="ghost" type="button" onClick={() => setPendingConfirm(false)}>
           Keep
         </button>
       ) : null}
-      <button type="submit">{pendingConfirm ? "Confirm" : label}</button>
+      <button type="submit">{done ? `✓ ${doneLabel || label}` : pendingConfirm ? "Confirm" : label}</button>
       {fail ? <p role="alert">{fail}</p> : null}
     </form>
   );
@@ -110,8 +108,9 @@ export function ActionForm({
   return (
     <form action={run}>
       {children}
-      <button type="submit">{label}</button>
-      {done ? <span role="status">✓ {label}</span> : null}
+      <button className="primary" type="submit">
+        {done ? `✓ ${label}` : label}
+      </button>
       {fail ? <p role="alert">{fail}</p> : null}
     </form>
   );

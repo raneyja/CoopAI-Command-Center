@@ -5,7 +5,6 @@ import { APIError } from "better-auth/api";
 import { appPublicOrigin } from "./origin";
 import { authPool } from "./db";
 import { sendSignInMail } from "./signin-mail";
-import { takeRateLimit } from "./rate-limit";
 import { authSecret } from "./runtime-keys";
 import { cookieSecure, coopaiSignInOn, googleReady } from "./signin-config";
 import { emailMaySignIn } from "./signin-access";
@@ -88,8 +87,6 @@ async function createAuth() {
         disableSignUp: false,
         sendMagicLink: async ({ email, token }) => {
           if (!(await emailMaySignIn(email))) return;
-          const allowed = await takeRateLimit(`mail:${email.toLowerCase()}`, 3, 15 * 60 * 1000);
-          if (!allowed) return;
           const confirmUrl = `${origin}/sign-in/confirm#token=${encodeURIComponent(token)}`;
           await sendSignInMail(email, confirmUrl);
         },

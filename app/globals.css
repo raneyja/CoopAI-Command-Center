@@ -503,6 +503,12 @@ tr:hover .source-delete,
 
 .stack-gap { display: flex; flex-direction: column; gap: 16px; }
 .person-card { margin-top: 16px; }
+.person-row { display: grid; grid-template-columns: minmax(0, 1.4fr) auto; gap: 8px 16px; align-items: start; }
+.person-actions { justify-content: flex-end; margin-top: 0; }
+@media (max-width: 800px) {
+  .person-row { grid-template-columns: 1fr; }
+  .person-actions { justify-content: flex-start; }
+}
 
 @media (max-width: 800px) {
   .people-board {

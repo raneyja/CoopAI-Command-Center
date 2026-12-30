@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { readStaffAssertion, vendorKey, vendorKeyMatches } from "@/lib/door";
+import { staffFromSession } from "@/lib/staff";
 import { appPublicOrigin } from "@/lib/origin";
 import { coopaiSignInOn, dataStage } from "@/lib/signin-config";
 import {
@@ -19,17 +19,13 @@ import {
   doorStaffOnTeam,
   doorTeam,
 } from "@/lib/store";
-import type { Person } from "@/lib/types";
 
 export async function POST(request: Request) {
-  if (!coopaiSignInOn() || !vendorKey()) return refused(404);
-  const key = request.headers.get("x-coopai-key") ?? "";
-  if (!vendorKeyMatches(key)) return refused(401);
-  const staffClaim = readStaffAssertion(vendorKey(), request.headers.get("x-coopai-staff") ?? "");
-  if (!staffClaim) return refused(401);
+  if (!coopaiSignInOn()) return refused(404);
+  const staff = await staffFromSession(staffSessionToken(request));
+  if (!staff) return refused(401);
   const stage = dataStage();
-  if (!(await doorStaffOnTeam(stage, staffClaim.email))) return refused(403);
-  const staff: Person = { sub: staffClaim.sub, email: staffClaim.email, name: staffClaim.name || staffClaim.email };
+  if (!(await doorStaffOnTeam(stage, staff.email))) return refused(403);
 
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   const ask = String(body?.ask ?? "");
@@ -86,6 +82,13 @@ export async function POST(request: Request) {
   }
   if (ask === "remove-teammate") return answer(await doorRemoveTeammate(stage, staff, String(body?.email ?? "")));
   return NextResponse.json({ error: "refused" }, { status: 400 });
+}
+
+function staffSessionToken(request: Request) {
+  const header = request.headers.get("x-coopai-staff-session") ?? "";
+  if (header) return header;
+  const auth = request.headers.get("authorization") ?? "";
+  return auth.toLowerCase().startsWith("bearer ") ? auth.slice(7).trim() : "";
 }
 
 function answer(result: { ok: boolean; code?: string; sent?: boolean; id?: string }) {

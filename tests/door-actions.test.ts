@@ -7,8 +7,8 @@ import type { Person } from "../lib/types";
 
 const dir = mkdtempSync(path.join(tmpdir(), "coopai-door-actions-"));
 process.env.COOPAI_STORE = path.join(dir, "store.json");
+process.env.COOPAI_PGLITE = path.join(dir, "pglite");
 process.env.COOPAI_SIGNIN = "on";
-process.env.COOPAI_VENDOR_KEY = "door-secret";
 
 const jonathan: Person = { sub: "user:jonathan", email: "jonathan@example.com", name: "Jonathan" };
 const helper: Person = { sub: "", email: "helper@example.com", name: "Helper" };
@@ -38,20 +38,16 @@ writeFileSync(
   }),
 );
 
-async function staffHeader(email: string, name: string) {
-  const door = await import("../lib/door");
-  return door.signStaffAssertion("door-secret", { email, sub: "", name, exp: Math.floor(Date.now() / 1000) + 120 });
-}
-
-async function call(email: string, name: string, body: unknown) {
+async function call(email: string, _name: string, body: unknown) {
+  const staff = await import("../lib/staff");
+  const session = await staff.openStaffSessionFor(email);
   const route = await import("../app/api/door/route");
   return route.POST(
     new Request("https://coopai.example/api/door", {
       method: "POST",
       headers: {
         "content-type": "application/json",
-        "x-coopai-key": "door-secret",
-        "x-coopai-staff": await staffHeader(email, name),
+        "x-coopai-staff-session": session,
       },
       body: JSON.stringify(body),
     }),

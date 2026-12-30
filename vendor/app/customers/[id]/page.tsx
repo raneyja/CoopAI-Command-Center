@@ -2,16 +2,16 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { PeopleActions, SubscriptionActions } from "@/components/CustomerActions";
 import { askDoor } from "@/lib/door-client";
-import { currentStaff } from "@/lib/session";
+import { staffReachable } from "@/lib/session";
 
 type Customer = {
   id: string;
   name: string;
-  subscription: { startDate: string; endDate: string; seats: number; status: string; seatsUsed: number };
+  subscription: { startDate: string; endDate: string; seats: number; status: string; seatsUsed: number; noLimit?: boolean };
   projects: { id: string; name: string }[];
   people: { name: string; email: string; role: string; status: string; heldBy: string; projectIds: string[]; projects: string[] }[];
   invites: { id: string; name: string; email: string; role: string; status: string }[];
-  log: { who: string; what: string; when: string }[];
+  log: { who: string; what: string; when: string; at?: string; targetEmail?: string }[];
 };
 
 export default async function CustomerPage({
@@ -19,13 +19,28 @@ export default async function CustomerPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ tab?: string }>;
+  searchParams: Promise<{ tab?: string; person?: string; revoked?: string }>;
 }) {
-  const staff = await currentStaff();
-  if (!staff) redirect("/sign-in");
+  const access = await staffReachable();
+  if (access.unreachable) {
+    return (
+      <main>
+        <h1>The customer app cannot be reached.</h1>
+      </main>
+    );
+  }
+  if (!access.staff) redirect("/sign-in");
   const id = (await params).id;
-  const tab = (await searchParams).tab ?? "people";
-  const result = (await askDoor(staff, { ask: "customer", id })) as { customer?: Customer } | null;
+  const query = await searchParams;
+  const tab = query.tab ?? "people";
+  const result = (await askDoor(access.staff.token, { ask: "customer", id })) as { customer?: Customer; unreachable?: boolean } | null;
+  if (result && "unreachable" in result && result.unreachable) {
+    return (
+      <main>
+        <h1>The customer app cannot be reached.</h1>
+      </main>
+    );
+  }
   const customer = result?.customer;
   if (!customer) {
     return (
@@ -55,75 +70,10 @@ export default async function CustomerPage({
           Log
         </Link>
       </div>
-      {current === "people" ? <PeopleActions customer={customer} /> : null}
+      {current === "people" ? <PeopleActions customer={customer} person={query.person ?? ""} revoked={query.revoked === "1"} /> : null}
       {current === "subscription" ? <SubscriptionActions customer={customer} /> : null}
       {current === "log" ? <Log customer={customer} /> : null}
     </main>
-  );
-}
-
-function People({ customer }: { customer: Customer }) {
-  const current = customer.people.filter((person) => person.status !== "revoked");
-  const revoked = customer.people.filter((person) => person.status === "revoked");
-  return (
-    <>
-      <section className="card">
-        {current.length === 0 ? <p className="hint">No people yet.</p> : null}
-        {current.map((person) => (
-          <div key={person.email} className="row">
-            <strong>{person.name || person.email}</strong>
-            <p className="hint">
-              {person.email} · {person.role === "standard" ? "Standard user" : "Admin"} · {statusWord(person.status)}
-              {person.heldBy === "vendor" ? " · CoopAI" : ""}
-              {person.projects.length ? ` · ${person.projects.join(", ")}` : ""}
-            </p>
-          </div>
-        ))}
-      </section>
-      {customer.invites.length ? (
-        <section className="card">
-          <h2>Invites</h2>
-          {customer.invites.map((invite) => (
-            <div key={invite.id} className="row">
-              <strong>{invite.name || invite.email}</strong>
-              <p className="hint">
-                {invite.email} · {invite.role === "standard" ? "Standard user" : "Admin"} · {statusWord(invite.status)}
-              </p>
-            </div>
-          ))}
-        </section>
-      ) : null}
-      {revoked.length ? (
-        <section className="card">
-          <h2>Revoked</h2>
-          {revoked.map((person) => (
-            <div key={person.email} className="row">
-              <strong>{person.name || person.email}</strong>
-              <p className="hint">
-                {person.email} · Revoked
-                {person.heldBy === "vendor" ? " · CoopAI" : ""}
-              </p>
-            </div>
-          ))}
-        </section>
-      ) : null}
-    </>
-  );
-}
-
-function Subscription({ customer }: { customer: Customer }) {
-  const sub = customer.subscription;
-  return (
-    <section className="card">
-      <p>{sub.status === "suspended" ? "Suspended" : sub.status === "ended" ? "Ended" : "Active"}</p>
-      <p className="hint">
-        {sub.startDate || "No start date"} to {sub.endDate || "no end date"}
-      </p>
-      <p className="hint">
-        {sub.seatsUsed} of {sub.seats} seats used
-      </p>
-      <p className="hint">{customer.projects.map((project) => project.name).join(", ") || "No projects"}</p>
-    </section>
   );
 }
 
@@ -132,21 +82,23 @@ function Log({ customer }: { customer: Customer }) {
     <section className="card">
       {customer.log.length === 0 ? <p className="hint">No log yet.</p> : null}
       {customer.log.map((line, index) => (
-        <div key={`${line.when}-${index}`} className="row">
-          <strong>{line.what}</strong>
-          <p className="hint">
-            {line.who} · {line.when}
-          </p>
+        <div key={`${line.when}-${index}`} className="person">
+          <div>
+            <strong>{line.what}</strong>
+            <p className="person-meta">
+              {line.who}
+              {line.targetEmail ? ` · ${line.targetEmail}` : ""}
+              {` · ${localTime(line.at || line.when)}`}
+            </p>
+          </div>
         </div>
       ))}
     </section>
   );
 }
 
-function statusWord(status: string) {
-  if (status === "invited") return "Invited";
-  if (status === "suspended") return "Suspended";
-  if (status === "revoked") return "Revoked";
-  if (status === "expired") return "Expired";
-  return "Active";
+function localTime(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleString();
 }

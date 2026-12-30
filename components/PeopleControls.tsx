@@ -63,38 +63,45 @@ export function PeopleControls({
       <section className="card people-board">
         {visible.length === 0 ? <p className="hint">{showRevoked ? "No revoked people." : "No people yet."}</p> : null}
         {visible.map((person) => (
-          <div key={person.email} className="person-card">
-            <strong>{person.name || person.email}</strong>
-            <p className="hint">
-              {person.email} · {statusLabel(person.status as PersonStatus)}
-              {person.heldBy === "vendor" ? " · CoopAI" : ""}
-            </p>
+          <div key={person.email} className="person-card person-row">
+            <div>
+              <strong>{person.name || person.email}</strong>
+              <p className="hint">
+                {person.email} · {person.role === "standard" ? "Standard user" : "Admin"} · {statusLabel(person.status as PersonStatus)}
+                {person.heldBy === "vendor" ? " · CoopAI" : ""}
+              </p>
+              {person.status === "active" ? (
+                <>
+                  <ActionForm label="Save role" action={changePersonRoleNow}>
+                    <input type="hidden" name="email" value={person.email} />
+                    <label className="entry">
+                      <span>Role</span>
+                      <select name="role" defaultValue={person.role}>
+                        <option value="admin">Admin</option>
+                        <option value="standard">Standard user</option>
+                      </select>
+                    </label>
+                  </ActionForm>
+                  {person.role === "standard" ? (
+                    <ActionForm label="Save projects" action={assignPersonProjectsNow}>
+                      <input type="hidden" name="email" value={person.email} />
+                      <fieldset className="entry">
+                        <legend>Projects</legend>
+                        {projects.map((project) => (
+                          <label key={project.id} className="entry check">
+                            <input type="checkbox" name="projectId" value={project.id} defaultChecked={person.projectIds.includes(project.id)} />
+                            <span>{project.name}</span>
+                          </label>
+                        ))}
+                      </fieldset>
+                    </ActionForm>
+                  ) : null}
+                </>
+              ) : null}
+            </div>
+            <div className="form-actions person-actions">
             {person.status === "active" ? (
               <>
-                <ActionForm label="Save role" action={changePersonRoleNow}>
-                  <input type="hidden" name="email" value={person.email} />
-                  <label className="entry">
-                    <span>Role</span>
-                    <select name="role" defaultValue={person.role}>
-                      <option value="admin">Admin</option>
-                      <option value="standard">Standard user</option>
-                    </select>
-                  </label>
-                </ActionForm>
-                {person.role === "standard" ? (
-                  <ActionForm label="Save projects" action={assignPersonProjectsNow}>
-                    <input type="hidden" name="email" value={person.email} />
-                    <fieldset className="entry">
-                      <legend>Projects</legend>
-                      {projects.map((project) => (
-                        <label key={project.id} className="entry check">
-                          <input type="checkbox" name="projectId" value={project.id} defaultChecked={person.projectIds.includes(project.id)} />
-                          <span>{project.name}</span>
-                        </label>
-                      ))}
-                    </fieldset>
-                  </ActionForm>
-                ) : null}
                 <ActionButton
                   label="Suspend"
                   confirmLabel="Suspend this person? They lose access until restored."
@@ -132,6 +139,7 @@ export function PeopleControls({
               </>
             ) : null}
             {person.status === "revoked" && person.heldBy === "vendor" ? <p className="hint">CoopAI revoked this person.</p> : null}
+            </div>
           </div>
         ))}
       </section>

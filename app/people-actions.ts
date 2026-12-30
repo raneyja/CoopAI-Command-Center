@@ -157,6 +157,6 @@ export async function revokePersonNow(formData: FormData): Promise<Ok | Fail> {
 
 async function requireViewer() {
   const viewer = await currentViewer();
-  if (!viewer) redirect("/?n=sign-in");
+  if (!viewer) redirect("/sign-in");
   return viewer;
 }

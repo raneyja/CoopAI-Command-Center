@@ -15,7 +15,6 @@ import {
   saveSubscriptionRecord,
 } from "@/lib/store";
 import type { Fail, Person } from "@/lib/types";
-import { customerOperatorOpen } from "@/lib/operator-page";
 import { currentViewer, type Viewer } from "@/lib/viewer";
 
 export async function createCustomer(formData: FormData) {
@@ -106,8 +105,10 @@ export async function removeOperator(formData: FormData) {
 }
 
 async function requireViewer(back: string) {
-  if (!customerOperatorOpen()) redirect("/");
-  const viewer = await currentViewer();
+  const { openOperator } = await import("@/lib/operator-page");
+  const opened = await openOperator();
+  if (!opened) redirect("/");
+  const viewer = opened.viewer;
   if (!viewer) redirect(`${back}?${failQuery({ ok: false, code: "sign-in" } satisfies Fail)}`);
   return viewer;
 }

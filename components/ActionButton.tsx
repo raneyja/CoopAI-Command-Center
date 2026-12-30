@@ -58,14 +58,6 @@ export function ActionButton({
     }
   }
 
-  if (done) {
-    return (
-      <p className="action-done" role="status">
-        ✓ {doneLabel || label}
-      </p>
-    );
-  }
-
   return (
     <form action={run} className="action-form">
       {Object.entries(fields).map(([name, value]) => (
@@ -79,7 +71,7 @@ export function ActionButton({
           </button>
         ) : null}
         <button className={className} type="submit">
-          {pendingConfirm ? "Confirm" : label}
+          {done ? `✓ ${doneLabel || label}` : pendingConfirm ? "Confirm" : label}
         </button>
       </div>
       {fail ? (
@@ -133,13 +125,8 @@ export function ActionForm({
       {children}
       <div className="form-actions">
         <button className={className} type="submit">
-          {label}
+          {done ? `✓ ${doneLabel || label}` : label}
         </button>
-        {done ? (
-          <span className="action-done" role="status">
-            ✓ {doneLabel || label}
-          </span>
-        ) : null}
       </div>
       {fail ? (
         <p className="action-fail" role="alert">

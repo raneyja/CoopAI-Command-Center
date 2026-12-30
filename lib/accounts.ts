@@ -48,6 +48,34 @@ export function accountPreflight(store: AccountStore) {
   };
 }
 
+export function resolveSafeAccountConflicts(store: AccountStore) {
+  return populateAccounts(store);
+}
+
+export function emailAccountBlocked(store: AccountStore, email: string) {
+  const key = emailKey(email);
+  if (!key) return true;
+  const ids = new Set<string>();
+  for (const person of listedPeople(store)) {
+    if (emailKey(person.email) !== key) continue;
+    if (person.sub.trim()) ids.add(person.sub.trim());
+  }
+  return ids.size > 1;
+}
+
+export function founderRecordProblem(store: AccountStore) {
+  if (!store.founder || !(store.founder.sub || emailKey(store.founder.email ?? ""))) {
+    return "The founder record is missing, so CoopAI sign-in cannot match it.";
+  }
+  if (!emailKey(store.founder.email ?? "")) {
+    return "The founder record has no email, so CoopAI sign-in cannot match it.";
+  }
+  if (emailAccountBlocked(store, store.founder.email ?? "")) {
+    return "The founder email is stored with two different ids, so CoopAI sign-in cannot match it.";
+  }
+  return "";
+}
+
 export function cutoverBlocked(store: AccountStore) {
   return !accountPreflight(store).ok;
 }
