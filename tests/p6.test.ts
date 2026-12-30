@@ -168,10 +168,10 @@ test("finish date and critical path come from the accepted schedule, and stay a 
   assert.equal((await store.acceptImport("production", ada, created.id)).ok, true);
   const loaded = await store.projectFor("production", created.id, ada);
   const finish = answerFromPlans([loaded!], "What is the finish date?", []);
-  assert.equal(finish.lead, "The project finishes Mar 2, 2027.");
+  assert.equal(finish.lead, "The project finishes Dec 20, 2026.");
   assert.equal(finish.sourceLine, "Primavera P6 · Dec 6, 2026");
   const when = answerFromPlans([loaded!], "When does the project finish?", []);
-  assert.equal(when.lead, "The project finishes Mar 2, 2027.");
+  assert.equal(when.lead, "The project finishes Dec 20, 2026.");
   const critical = answerFromPlans([loaded!], "What is the critical path?", []);
   assert.equal(critical.lead, "2 activities are on the critical path.");
   assert.deepEqual(
@@ -180,7 +180,7 @@ test("finish date and critical path come from the accepted schedule, and stay a 
   );
   assert.equal(critical.lead.includes("85"), false);
   const both = answerFromPlans([loaded!], "Which trade is furthest behind, and what is the finish date?", []);
-  assert.match(both.rest, /The project finishes Mar 2, 2027/);
+  assert.match(both.rest, /The project finishes Dec 20, 2026/);
   assert.equal(/schedule finish date is not loaded/i.test(`${both.lead} ${both.rest}`), false);
 });
 

@@ -43,7 +43,7 @@ test("computed slots answer finish, another trade, and punch places without dump
   assert.equal(electrical.slots?.measure, "progress");
 
   const finish = measureAnswer([project], "What is the finish date?", plan("What is the finish date?", { measure: "finish", source: "p6-schedule", trade: "Electrical", turn: "stay" }));
-  assert.equal(finish?.lead, "Electrical finishes Oct 29, 2026.");
+  assert.equal(finish?.lead, "Electrical finishes Jan 21, 2027.");
   assert.equal(finish?.slots?.trade, "Electrical");
 
   const projectFinish = measureAnswer([project], "What about the entire project?", plan("What about the entire project?", { measure: "finish", source: "p6-schedule", grain: "project", turn: "leave" }));
@@ -61,7 +61,7 @@ test("computed slots answer finish, another trade, and punch places without dump
   assert.notEqual(another?.slots?.trade, "Open · Procore RFIs");
 
   const namedFinish = await answerFor([project], "when does Electrical finish?");
-  assert.equal(namedFinish.lead, "Electrical finishes Oct 29, 2026.");
+  assert.equal(namedFinish.lead, "Electrical finishes Jan 21, 2027.");
   assert.equal(namedFinish.slots?.trade, "Electrical");
   assert.equal(namedFinish.slots?.measure, "finish");
 

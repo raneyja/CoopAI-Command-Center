@@ -108,6 +108,8 @@ export const COLUMN_USES = [
   "ahead",
   "start",
   "finish",
+  "plannedStart",
+  "plannedFinish",
   "actualFinish",
   "baselineFinish",
   "float",
@@ -184,6 +186,8 @@ export type ImportRecord = {
   rollup?: boolean;
   start?: string | null;
   finish?: string | null;
+  plannedStart?: string | null;
+  plannedFinish?: string | null;
   actualFinish?: string | null;
   baselineFinish?: string | null;
   percentComplete?: number | null;
@@ -191,6 +195,14 @@ export type ImportRecord = {
   critical?: boolean;
   dataDate?: string | null;
   scheduledFinish?: string | null;
+  startRaw?: string;
+  finishRaw?: string;
+  plannedStartRaw?: string;
+  plannedFinishRaw?: string;
+  actualFinishRaw?: string;
+  baselineFinishRaw?: string;
+  dataDateRaw?: string;
+  scheduledFinishRaw?: string;
 };
 
 export type ImportVersion = {
@@ -205,6 +217,8 @@ export type ImportVersion = {
   recordCount?: number;
   openCount?: number;
   needsReview?: boolean;
+  scheduleDates?: "current";
+  needsScheduleReimport?: boolean;
 };
 
 export type RejectedImport = {

@@ -1,3 +1,4 @@
+import { parseStoredDate } from "./import";
 import type { Table } from "./sheet";
 
 export const P6_HEADERS = [
@@ -16,7 +17,14 @@ export const P6_HEADERS = [
   "Critical",
   "Data date",
   "Scheduled finish",
+  "Planned start",
+  "Planned finish",
 ] as const;
+
+// Current date: actual when the work has happened, otherwise the current scheduled date, otherwise planned.
+export function currentActivityDate(actual: string, current: string, planned: string) {
+  return dateOnly(actual) || dateOnly(current) || dateOnly(planned);
+}
 
 type XerTable = { fields: string[]; rows: string[][] };
 
@@ -52,6 +60,8 @@ function fromXer(text: string): Table | { ok: false; code: string } {
   const rows = tasks.rows.map((row) => {
     const taskId = cell(row, fields, "task_id");
     const resourceId = cell(row, fields, "rsrc_id") || assigned.get(taskId) || "";
+    const plannedStart = dateOnly(cell(row, fields, "target_start_date"));
+    const plannedFinish = dateOnly(cell(row, fields, "target_end_date"));
     return [
       cell(row, fields, "task_code"),
       cell(row, fields, "task_name"),
@@ -59,8 +69,16 @@ function fromXer(text: string): Table | { ok: false; code: string } {
       wbs.get(cell(row, fields, "wbs_id")) ?? "",
       disciplines.get(taskId) ?? "",
       resources.get(resourceId) ?? "",
-      dateOnly(cell(row, fields, "target_start_date") || cell(row, fields, "early_start_date") || cell(row, fields, "act_start_date")),
-      dateOnly(cell(row, fields, "target_end_date") || cell(row, fields, "early_end_date")),
+      currentActivityDate(
+        cell(row, fields, "act_start_date"),
+        cell(row, fields, "early_start_date") || cell(row, fields, "restart_date"),
+        plannedStart,
+      ),
+      currentActivityDate(
+        cell(row, fields, "act_end_date"),
+        cell(row, fields, "early_end_date") || cell(row, fields, "reend_date"),
+        plannedFinish,
+      ),
       dateOnly(cell(row, fields, "act_end_date")),
       dateOnly(cell(row, fields, "baseline_end_date") || cell(row, fields, "bl_target_end_date")),
       cell(row, fields, "phys_complete_pct") || cell(row, fields, "complete_pct"),
@@ -68,6 +86,8 @@ function fromXer(text: string): Table | { ok: false; code: string } {
       yesNo(cell(row, fields, "driving_path_flag")),
       dataDate,
       scheduledFinish,
+      plannedStart,
+      plannedFinish,
     ];
   });
   if (rows.some((row) => !row[0] || !row[1] || !row[2])) return { ok: false, code: "bad-file" };
@@ -88,6 +108,8 @@ function fromXml(text: string): Table | { ok: false; code: string } {
     const status = statusName(tag(block, "Status"));
     if (!id || !name || !status) return null;
     const resourceId = tag(block, "PrimaryResourceObjectId");
+    const plannedStart = dateOnly(tag(block, "PlannedStartDate"));
+    const plannedFinish = dateOnly(tag(block, "PlannedFinishDate"));
     return [
       id,
       name,
@@ -95,8 +117,16 @@ function fromXml(text: string): Table | { ok: false; code: string } {
       wbs.get(tag(block, "WBSObjectId")) ?? "",
       tag(block, "Discipline") || xmlDiscipline(block),
       resources.get(resourceId) ?? tag(block, "PrimaryResourceName"),
-      dateOnly(tag(block, "StartDate") || tag(block, "PlannedStartDate")),
-      dateOnly(tag(block, "FinishDate") || tag(block, "PlannedFinishDate")),
+      currentActivityDate(
+        tag(block, "ActualStartDate"),
+        tag(block, "StartDate") || tag(block, "RemainingEarlyStartDate") || tag(block, "RemainingStartDate"),
+        plannedStart,
+      ),
+      currentActivityDate(
+        tag(block, "ActualFinishDate"),
+        tag(block, "FinishDate") || tag(block, "RemainingEarlyFinishDate") || tag(block, "RemainingFinishDate"),
+        plannedFinish,
+      ),
       dateOnly(tag(block, "ActualFinishDate")),
       dateOnly(tag(block, "BaselineFinishDate") || tag(block, "BLFinishDate")),
       tag(block, "PhysicalPercentComplete") || tag(block, "PercentComplete"),
@@ -104,6 +134,8 @@ function fromXml(text: string): Table | { ok: false; code: string } {
       yesNo(tag(block, "DrivingPathFlag") || tag(block, "IsCritical") || tag(block, "Critical")),
       dataDate,
       scheduledFinish,
+      plannedStart,
+      plannedFinish,
     ];
   });
   if (rows.some((row) => row === null)) return { ok: false, code: "bad-file" };
@@ -261,8 +293,7 @@ function yesNo(raw: string) {
 }
 
 function dateOnly(raw: string) {
-  const match = /^(\d{4}-\d{2}-\d{2})/.exec(raw.trim());
-  return match?.[1] ?? "";
+  return parseStoredDate(raw, "mdy") ?? "";
 }
 
 function indexOf(fields: string[]) {

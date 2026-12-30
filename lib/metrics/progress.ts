@@ -25,6 +25,7 @@ import {
   checkNameFilter,
   unknownFields,
 } from "./validate";
+import { applyGroupLimit, applyLimit } from "./limit";
 
 type CaptureRow = {
   project: Project;
@@ -92,19 +93,26 @@ export function queryProgress(projects: Project[], query: ProgressQuery = {}): M
   if (pace === "ahead") rows = rows.filter((row) => (row.days ?? 0) > 0);
   rows = sortProgress(rows, sort || (groupBy ? "behind" : ""));
   const total = rows.length;
-  const limited = limit ? rows.slice(0, limit) : rows;
+  const limitedRows = applyLimit(rows, limit ?? null);
+  const limitedGroups = groupBy
+    ? applyGroupLimit(rows, limit ?? null, () => 1)
+    : { shown: rows, groupsLeftOut: 0, rowsLeftOut: 0 };
+  const shown = groupBy ? limitedGroups.shown : limitedRows.shown;
   const used = acceptedSources(projects).filter((item) => item.preset === "doxel-progress" && nameAllowed(item.projectName, namedProjects));
 
   return {
     ok: true,
-    rows: limited,
+    rows: shown,
     total,
-    keys: limited.map((row) => row.key).filter(Boolean),
+    keys: shown.map((row) => row.key).filter(Boolean),
     sources: used,
-    asOf: asOfLine(limited.map((row) => row.reportDate).concat(scoped.map((row) => row.record.reportDate || ""))),
+    asOf: asOfLine(rows.map((row) => row.reportDate).concat(scoped.map((row) => row.record.reportDate || ""))),
     filters,
     single: pace ? total === 1 : single,
     missing,
+    leftOut: groupBy ? 0 : limitedRows.leftOut,
+    groupsLeftOut: limitedGroups.groupsLeftOut,
+    rowsInGroupsLeftOut: limitedGroups.rowsLeftOut,
   };
 }
 

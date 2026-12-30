@@ -49,7 +49,7 @@ export function historyRows(dataset: Dataset): HistoryRow[] {
     open: version.records.length > 0 ? version.records.filter((record) => record.meaning === "open").length : (version.openCount ?? 0),
     kind: version.current ? "current" : "history",
     reason: "",
-    note: version.label || "",
+    note: [version.label || "", version.needsScheduleReimport ? "Import this schedule again." : ""].filter(Boolean).join(" "),
     sort: `${version.exportDate}T${version.acceptedAt}`,
   }));
   const rejected = dataset.rejections.map((item) => ({

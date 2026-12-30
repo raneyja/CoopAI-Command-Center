@@ -3,7 +3,7 @@ import type { Meaning, PresetId } from "../types";
 export const RECORD_SOURCES = ["procore-rfi", "procore-punch", "acc-issues", "cxalloy-issues"] as const;
 export type RecordSource = (typeof RECORD_SOURCES)[number];
 
-export type MetricErrorCode = "unknown-name" | "missing-source" | "unsupported-filter" | "missing-filter" | "no-data";
+export type MetricErrorCode = "unknown-name" | "missing-source" | "unsupported-filter" | "missing-filter" | "no-data" | "needs-reimport";
 
 export type MetricError = {
   ok: false;
@@ -121,6 +121,9 @@ export type RecordResult = {
   missingCreated: number;
   ungrouped: number;
   missingKeys: string[];
+  leftOut: number;
+  groupsLeftOut: number;
+  rowsInGroupsLeftOut: number;
 };
 
 export type ProgressRow = {
@@ -162,6 +165,9 @@ export type ProgressResult = {
   filters: AppliedFilters;
   single: boolean;
   missing: string[];
+  leftOut: number;
+  groupsLeftOut: number;
+  rowsInGroupsLeftOut: number;
 };
 
 export type ActivityRow = {
@@ -178,6 +184,8 @@ export type ActivityRow = {
   meaning: Meaning;
   start: string;
   finish: string;
+  plannedStart: string;
+  plannedFinish: string;
   baselineFinish: string;
   totalFloat: number | null;
   critical: boolean;
@@ -189,6 +197,7 @@ export type ActivityRow = {
 
 export type FinishGroup = {
   label: string;
+  start: string;
   finish: string;
   count: number;
 };
@@ -208,6 +217,7 @@ export type ScheduleQuery = {
 export type ScheduleResult = {
   rows: ActivityRow[];
   groups: FinishGroup[];
+  start: string;
   finish: string;
   total: number;
   keys: string[];
@@ -216,6 +226,11 @@ export type ScheduleResult = {
   dataDate: string;
   filters: AppliedFilters;
   ungrouped: number;
+  leftOut: number;
+  groupsLeftOut: number;
+  rowsInGroupsLeftOut: number;
+  baselineChecked: boolean;
+  baselineNote: string;
 };
 
 export type KeyQuery = {

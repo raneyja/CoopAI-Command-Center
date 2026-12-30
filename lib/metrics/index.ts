@@ -1,7 +1,8 @@
 export { describeProjects } from "./describe";
 export { queryRecords, recordsByKeys } from "./records";
 export { queryProgress } from "./progress";
-export { querySchedule, activityAtRisk } from "./schedule";
+export { querySchedule, activityAtRisk, activitySpan } from "./schedule";
+export { applyGroupLimit, applyLimit } from "./limit";
 export type {
   ActivityRow,
   AppliedFilters,

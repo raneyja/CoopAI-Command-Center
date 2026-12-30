@@ -571,7 +571,12 @@ function withSource(answer: Answer, captures: CaptureRow[]): Answer {
 function finishAnswer(projects: Project[], question: string, keptTrade = "", excludeTrade = "", grain: "" | "one" | "others" = ""): Answer {
   const queried = oldChatSchedule(projects);
   if (!queried.ok) {
-    const card = progressCard(question, "The schedule is not in the files.", "", "");
+    const card = progressCard(
+      question,
+      queried.code === "needs-reimport" ? "Import the schedule again." : "The schedule is not in the files.",
+      "",
+      "",
+    );
     return card;
   }
   const asOf = queried.dataDate;
@@ -691,7 +696,7 @@ function riskAnswer(projects: Project[], question: string): Answer {
   const critical = oldChatSchedule(projects, { critical: true });
   if (!critical.ok) {
     const card = progressCard(question, "Critical path is not available.", "", "");
-    card.rest = "That comes from the schedule, and the schedule is not in the files.";
+    card.rest = critical.code === "needs-reimport" ? "Import the schedule again." : "That comes from the schedule, and the schedule is not in the files.";
     return card;
   }
   const risky = oldChatSchedule(projects, { critical: true, atRisk: true });
@@ -731,7 +736,7 @@ function criticalAnswer(projects: Project[], question: string): Answer {
   const queried = oldChatSchedule(projects, { critical: true });
   if (!queried.ok) {
     const card = progressCard(question, "Critical path is not available.", "", "");
-    card.rest = "That comes from the schedule, and the schedule is not in the files.";
+    card.rest = queried.code === "needs-reimport" ? "Import the schedule again." : "That comes from the schedule, and the schedule is not in the files.";
     return card;
   }
   const rows = queried.rows;

@@ -79,7 +79,7 @@ test("the demo metrics match the known counts, progress, and schedule dates", as
   const electricalFinish = querySchedule([project], { trades: ["Electrical"] });
   assert.equal(electricalFinish.ok, true);
   if (!electricalFinish.ok) return;
-  assert.equal(electricalFinish.finish, "2026-10-29");
+  assert.equal(electricalFinish.finish, "2027-01-21");
 
   const projectFinish = querySchedule([project]);
   assert.equal(projectFinish.ok, true);
@@ -163,7 +163,7 @@ test("progress and schedule honor exclude and status filters", async () => {
   const otherFinish = querySchedule([project], { trades: { exclude: ["Electrical"] } });
   assert.equal(otherFinish.ok, true);
   if (!otherFinish.ok) return;
-  assert.equal(otherFinish.finish === "2027-03-02", false);
+  assert.equal(otherFinish.finish, otherFinish.rows.map((row) => row.finish).filter(Boolean).sort().at(-1));
   assert.equal(otherFinish.rows.some((row) => row.trade === "Electrical"), false);
   assert.equal(otherFinish.total > 0, true);
   assert.deepEqual(otherFinish.filters.trades.exclude, ["Electrical"]);
@@ -171,7 +171,7 @@ test("progress and schedule honor exclude and status filters", async () => {
   const openFinish = querySchedule([project], { status: "open" });
   assert.equal(openFinish.ok, true);
   if (!openFinish.ok) return;
-  assert.equal(openFinish.finish === "2027-03-02", false);
+  assert.equal(openFinish.finish, openFinish.rows.map((row) => row.finish).filter(Boolean).sort().at(-1));
   assert.deepEqual(openFinish.filters.status.include, ["open"]);
 
   const notClosed = queryRecords([project], { sources: ["procore-punch"], status: { exclude: ["closed"] } });
