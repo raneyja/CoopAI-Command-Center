@@ -59,6 +59,7 @@ import {
   usesSeatLimit,
 } from "./operators";
 import { heldByVendor, inviteStatus, markActive, markHeld, personHasAccess, personStatus } from "./people-status";
+import { doorLogWhat } from "./door";
 import { coopaiSignInOn } from "./signin-config";
 import { asPreset, distinctTrades, scopeGate, scopeLabel } from "./presets";
 import { DEFAULT_TIME_ZONE, isTimeZone, structureById } from "./setup";
@@ -622,6 +623,117 @@ export async function customerLog(stage: DataStage, person: Person) {
   return {
     name: customer.name,
     lines: logLines(store, customer.id, false),
+  };
+}
+
+export async function doorStaffOnTeam(stage: DataStage, email: string) {
+  const store = await readShell(stage);
+  const key = emailKey(email);
+  if (!key) return false;
+  if (emailKey(store.founder?.email ?? "") === key) return true;
+  return (store.operators ?? []).some((item) => emailKey(item.email) === key);
+}
+
+export async function doorCustomers(stage: DataStage) {
+  const store = await readShell(stage);
+  return (store.customers ?? [])
+    .map((customer) => doorCustomerSummary(customer))
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+}
+
+export async function doorCustomer(stage: DataStage, customerId: string) {
+  const store = await readShell(stage);
+  const customer = (store.customers ?? []).find((item) => item.id === customerId);
+  if (!customer) return null;
+  keepCustomerAccount(customer);
+  const projects = store.projects
+    .filter((project) => project.customerId === customer.id)
+    .map((project) => ({ id: project.id, name: project.name }))
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+  const names = new Map(projects.map((project) => [project.id, project.name]));
+  return {
+    ...doorCustomerSummary(customer),
+    projects,
+    people: customer.people.map((item) => ({
+      name: item.name,
+      email: item.email,
+      role: item.role === "standard" ? "standard" : "admin",
+      status: personStatus(item),
+      heldBy: item.heldBy === "vendor" ? "vendor" : item.heldBy === "customer" ? "customer" : "",
+      projects: (item.projectIds ?? []).map((id) => names.get(id) ?? "").filter(Boolean),
+    })),
+    invites: (customer.invites ?? []).map((invite) => ({
+      id: invite.id,
+      name: invite.name,
+      email: invite.email,
+      role: invite.role === "standard" ? "standard" : "admin",
+      status: inviteStatus(invite),
+    })),
+    log: logLines(store, customer.id, false).map((line) => ({
+      who: line.who,
+      what: doorLogWhat(line.action, line.what),
+      when: line.when,
+      at: line.at,
+      action: line.action,
+      targetEmail: line.targetEmail,
+    })),
+  };
+}
+
+export async function doorSearch(stage: DataStage, query: string) {
+  const needle = query.replace(/\s+/g, " ").trim().toLowerCase();
+  if (!needle) return [];
+  const store = await readShell(stage);
+  const hits: { customerId: string; customerName: string; personName: string; email: string; status: string; role: string }[] = [];
+  for (const customer of store.customers ?? []) {
+    keepCustomerAccount(customer);
+    if (customer.name.toLowerCase().includes(needle)) {
+      hits.push({ customerId: customer.id, customerName: customer.name, personName: "", email: "", status: "", role: "" });
+    }
+    for (const person of customer.people) {
+      const role = person.role === "standard" ? "standard" : "admin";
+      const status = personStatus(person);
+      const hay = [person.name, person.email, status, role, role === "admin" ? "admin" : "standard user"].join(" ").toLowerCase();
+      if (!hay.includes(needle)) continue;
+      hits.push({
+        customerId: customer.id,
+        customerName: customer.name,
+        personName: person.name,
+        email: person.email,
+        status,
+        role,
+      });
+    }
+    for (const invite of customer.invites ?? []) {
+      const role = invite.role === "standard" ? "standard" : "admin";
+      const status = inviteStatus(invite);
+      const hay = [invite.name, invite.email, status, role, role === "admin" ? "admin" : "standard user"].join(" ").toLowerCase();
+      if (!hay.includes(needle)) continue;
+      hits.push({
+        customerId: customer.id,
+        customerName: customer.name,
+        personName: invite.name,
+        email: invite.email,
+        status,
+        role,
+      });
+    }
+  }
+  return hits;
+}
+
+function doorCustomerSummary(customer: Customer) {
+  const subscription = subscriptionOf(customer);
+  return {
+    id: customer.id,
+    name: customer.name,
+    subscription: {
+      startDate: subscription.startDate,
+      endDate: subscription.endDate,
+      seats: subscription.seats,
+      status: subscription.status,
+      seatsUsed: seatsUsed(customer),
+    },
   };
 }
 
