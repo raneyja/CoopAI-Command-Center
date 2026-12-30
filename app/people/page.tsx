@@ -1,9 +1,10 @@
 import { assignPersonProjects, cancelPersonInvite, changePersonRole, invitePerson, removeCustomerPerson, resendPersonInvite } from "@/app/people-actions";
+import { LockedWork } from "@/components/LockedWork";
 import { first, Notice } from "@/components/Notice";
 import { Shell } from "@/components/Shell";
 import { operatorRailHref } from "@/lib/operator-page";
 import { seatsUsedLine } from "@/lib/operators";
-import { customerPeople, customerSeat, listProjectShells } from "@/lib/store";
+import { customerPeople, customerSeat, listProjectShells, subscriptionLock } from "@/lib/store";
 import { currentViewer } from "@/lib/viewer";
 
 export default async function PeoplePage({
@@ -20,10 +21,12 @@ export default async function PeoplePage({
       </Shell>
     );
   }
+  const operatorHref = await operatorRailHref();
+  const lock = await subscriptionLock(viewer.stage, viewer);
+  if (lock) return <LockedWork viewerName={viewer.name} sentence={lock.sentence} operatorHref={operatorHref} />;
   const seat = await customerSeat(viewer.stage, viewer);
   const listed = await customerPeople(viewer.stage, viewer);
   const projects = await listProjectShells(viewer.stage, viewer);
-  const operatorHref = await operatorRailHref();
   if (!seat || seat.role !== "admin" || !listed) {
     return (
       <Shell viewerName={viewer.name} projects={projects.map((project) => ({ id: project.id, name: project.name }))} operatorHref={operatorHref}>

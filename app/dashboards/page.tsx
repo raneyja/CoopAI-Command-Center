@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { createBoard } from "@/app/dashboard-actions";
+import { LockedWork } from "@/components/LockedWork";
 import { first, Notice } from "@/components/Notice";
 import { Shell } from "@/components/Shell";
 import { findMember } from "@/lib/members";
 import { operatorRailHref } from "@/lib/operator-page";
-import { inviteOnly, listChats, portfolioDashboards } from "@/lib/store";
+import { inviteOnly, listChats, portfolioDashboards, subscriptionLock } from "@/lib/store";
 import { visibleProjects } from "@/lib/project-page";
 
 export default async function PortfolioDashboardsPage({
@@ -29,6 +30,8 @@ export default async function PortfolioDashboardsPage({
       </Shell>
     );
   }
+  const lock = await subscriptionLock(viewer.stage, viewer);
+  if (lock) return <LockedWork viewerName={viewer.name} sentence={lock.sentence} operatorHref={operatorHref} />;
   const boards = await portfolioDashboards(viewer.stage, viewer);
   const canSave = projects.some((project) => {
     const member = findMember(project.members, viewer);

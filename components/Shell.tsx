@@ -15,6 +15,7 @@ export function Shell({
   project,
   chats = [],
   hideSources = false,
+  hideWork = false,
   peopleHref,
   operatorHref,
   children,
@@ -25,6 +26,7 @@ export function Shell({
   project?: ProjectLink;
   chats?: RailChat[];
   hideSources?: boolean;
+  hideWork?: boolean;
   peopleHref?: string;
   operatorHref?: string;
   children: React.ReactNode;
@@ -59,7 +61,7 @@ export function Shell({
   }, []);
 
   const section = sectionName(path);
-  const crumb = project ? crumbFor(project.name, path, Boolean(peopleHref)) : "Projects";
+  const crumb = hideWork ? "" : project ? crumbFor(project.name, path, Boolean(peopleHref)) : "Projects";
 
   return (
     <div className="shell">
@@ -68,75 +70,85 @@ export function Shell({
           CoopAI
         </Link>
         <div className="side-scroll">
-          <Link className={path === "/" ? "nav-link active" : "nav-link"} href="/">
-            Portfolio
-          </Link>
-          {project ? null : (
-            <a className="nav-link" href="/">
-              New chat
-            </a>
-          )}
-          {project ? null : (
-            <Link className={path.startsWith("/dashboards") ? "nav-link active" : "nav-link"} href="/dashboards">
-              Dashboards
-            </Link>
-          )}
-          {project || !peopleHref ? null : (
-            <Link className={path.startsWith("/people") ? "nav-link active" : "nav-link"} href={peopleHref}>
-              People
-            </Link>
-          )}
-          {project || !operatorHref ? null : (
-            <Link className="nav-link" href={operatorHref}>
-              Operator
-            </Link>
-          )}
-          {project ? (
+          {hideWork ? (
+            operatorHref ? (
+              <Link className="nav-link" href={operatorHref}>
+                Operator
+              </Link>
+            ) : null
+          ) : (
             <>
-              <div className="nav-label">Project</div>
-              <Link className="project-card" href={`/projects/${project.id}/assistant`}>
-                {project.name}
+              <Link className={path === "/" ? "nav-link active" : "nav-link"} href="/">
+                Portfolio
               </Link>
-              <Link className={linkClass(section, "Assistant")} href={`/projects/${project.id}/assistant`}>
-                Assistant
-              </Link>
-              <a className="nav-link" href={`/projects/${project.id}/assistant`}>
-                New chat
-              </a>
-              <Link className={linkClass(section, "Dashboards")} href={`/projects/${project.id}/dashboards`}>
-                Dashboards
-              </Link>
-              {hideSources ? null : (
-                <>
-                  <Link className={linkClass(section, "Sources")} href={`/projects/${project.id}/sources`}>
-                    Sources
-                  </Link>
-                  <Link className={linkClass(section, "Settings")} href={`/projects/${project.id}/settings`}>
-                    Settings
-                  </Link>
-                </>
+              {project ? null : (
+                <a className="nav-link" href="/">
+                  New chat
+                </a>
               )}
-              {peopleHref ? (
+              {project ? null : (
+                <Link className={path.startsWith("/dashboards") ? "nav-link active" : "nav-link"} href="/dashboards">
+                  Dashboards
+                </Link>
+              )}
+              {project || !peopleHref ? null : (
                 <Link className={path.startsWith("/people") ? "nav-link active" : "nav-link"} href={peopleHref}>
                   People
                 </Link>
-              ) : null}
-              {operatorHref ? (
+              )}
+              {project || !operatorHref ? null : (
                 <Link className="nav-link" href={operatorHref}>
                   Operator
                 </Link>
-              ) : null}
-              {viewerName ? <RecentChats chats={chats} base={`/projects/${project.id}/assistant`} /> : null}
-            </>
-          ) : (
-            <>
-              <div className="nav-label">Projects</div>
-              {projects.map((item) => (
-                <Link className="project-link" key={item.id} href={`/projects/${item.id}/assistant`}>
-                  {item.name}
-                </Link>
-              ))}
-              {viewerName ? <RecentChats chats={chats} base="/" /> : null}
+              )}
+              {project ? (
+                <>
+                  <div className="nav-label">Project</div>
+                  <Link className="project-card" href={`/projects/${project.id}/assistant`}>
+                    {project.name}
+                  </Link>
+                  <Link className={linkClass(section, "Assistant")} href={`/projects/${project.id}/assistant`}>
+                    Assistant
+                  </Link>
+                  <a className="nav-link" href={`/projects/${project.id}/assistant`}>
+                    New chat
+                  </a>
+                  <Link className={linkClass(section, "Dashboards")} href={`/projects/${project.id}/dashboards`}>
+                    Dashboards
+                  </Link>
+                  {hideSources ? null : (
+                    <>
+                      <Link className={linkClass(section, "Sources")} href={`/projects/${project.id}/sources`}>
+                        Sources
+                      </Link>
+                      <Link className={linkClass(section, "Settings")} href={`/projects/${project.id}/settings`}>
+                        Settings
+                      </Link>
+                    </>
+                  )}
+                  {peopleHref ? (
+                    <Link className={path.startsWith("/people") ? "nav-link active" : "nav-link"} href={peopleHref}>
+                      People
+                    </Link>
+                  ) : null}
+                  {operatorHref ? (
+                    <Link className="nav-link" href={operatorHref}>
+                      Operator
+                    </Link>
+                  ) : null}
+                  {viewerName ? <RecentChats chats={chats} base={`/projects/${project.id}/assistant`} /> : null}
+                </>
+              ) : (
+                <>
+                  <div className="nav-label">Projects</div>
+                  {projects.map((item) => (
+                    <Link className="project-link" key={item.id} href={`/projects/${item.id}/assistant`}>
+                      {item.name}
+                    </Link>
+                  ))}
+                  {viewerName ? <RecentChats chats={chats} base="/" /> : null}
+                </>
+              )}
             </>
           )}
         </div>
@@ -167,10 +179,12 @@ export function Shell({
             )}
           </div>
           <div className="top-meta">
-            <details className="help">
-              <summary>Help</summary>
-              <p>Portfolio lists every project. Open one for its places, questions, and dashboards.</p>
-            </details>
+            {hideWork ? null : (
+              <details className="help">
+                <summary>Help</summary>
+                <p>Portfolio lists every project. Open one for its places, questions, and dashboards.</p>
+              </details>
+            )}
             {viewerName ? <span className="viewer-name">{viewerName}</span> : null}
           </div>
         </header>
