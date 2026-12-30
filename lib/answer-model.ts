@@ -1,6 +1,6 @@
-import { answerFromPlans, followUpAnswer, holdsEarlier, isListFollowUp, namesNewScope, plansFromQuestion, scopeNames, slotsFromPlan, usesLocalAnswer, withSlots, type Answer, type AnswerSlots, type Plan, type PlanAsk, type PlanGrain, type PlanMeasure, type PlanTurn } from "./answer";
+import { answerFromPlans, followUpAnswer, holdsEarlier, isListFollowUp, namesNewScope, ordinaryWord, plansFromQuestion, scopeNames, slotsFromPlan, usesLocalAnswer, withSlots, type Answer, type AnswerSlots, type Plan, type PlanAsk, type PlanGrain, type PlanMeasure, type PlanTurn } from "./answer";
 import { lastRealAnswer, lastRealSlots, namedPlaces, namedTrade, realCompany, realPlace, realProject, realTrade, recentChat, unmatchedPlace, type ChatTurn } from "./chat-context";
-import { asksProgress, clauseKind, measureAnswer, splitClauses } from "./progress-answer";
+import { asksFinish, asksProgress, clauseKind, measureAnswer, splitClauses } from "./progress-answer";
 import type { Meaning, Project } from "./types";
 import { PRESET_IDS } from "./types";
 
@@ -10,7 +10,7 @@ The last 8 turns of this chat are enough. A new chat starts clean. Use the recen
 
 Name the slots: measure, source, status, place, trade, company, project, grain, and whether the question stays, leaves, returns, or starts fresh. Fill a missing slot from the last real answer only when this question stays on that subject. When the question leaves, drop the slots it replaced and keep the measure unless the question names a new measure. When the question returns to an earlier trade, place, or source, use that earlier subject.
 
-"Another trade," "a different trade," and "other trades" mean a trade other than the one just answered. Put that earlier trade in excludeTrade. "Name another trade" uses grain one. "Other trades" uses grain others. "End date," "finish," "when do they finish," and "finish date" are the scheduled finish. Ordinary words are not a missing place, trade, or file name.
+"Another trade," "a different trade," and "other trades" mean a trade other than the one just answered. Put that earlier trade in excludeTrade. "Name another trade" uses grain one. "Other trades" uses grain others. "End date," "finish," "when do they finish," "when does a trade finish," and "finish date" are the scheduled finish. Ordinary words are conversation, not a missing place, trade, or file name. That includes trade, trades, another, other, end date, finish, finish date, should, these, those, that, and closed ones.
 
 A question keeps a place, trade, company, or project when the question names it. A two-part question gives each part only the filters that part asked for. A missing part does not narrow another part. A part sets meaning to open, closed, or draft only when that part asks about that status. Words that ask for what is still open ask for open. Leave meaning as any when the part does not ask about a status.
 
@@ -42,7 +42,7 @@ export async function answerFor(projects: Project[], question: string, earlier: 
   if (missingPlace) {
     return withoutRepeatedTitle(keepSubject(quiet(question), `${missingPlace} is not here.`, lastRealSlots(turns) ?? previous?.slots));
   }
-  if (ownComplete(question, projects, turns)) {
+  if (turns.length === 0 && firstComplete(question, projects)) {
     const local = computeOwn(projects, question);
     if (local.lead || local.gaps.length) return withoutRepeatedTitle(attachSlots(local, projects, question));
   }
@@ -76,30 +76,20 @@ export async function answerFor(projects: Project[], question: string, earlier: 
   return withoutRepeatedTitle(attachSlots(local, projects, question, checked[0]));
 }
 
-function ownComplete(question: string, projects: Project[], turns: ChatTurn[]) {
+function firstComplete(question: string, projects: Project[]) {
   const asked = question.replace(/\s+/g, " ").trim();
   if (!asked) return false;
   const clauses = splitClauses(asked);
-  if (clauses.length > 1) return clauses.every((clause) => clauseComplete(clause, projects, turns.length > 0));
-  return clauseComplete(asked, projects, turns.length > 0);
+  if (clauses.length > 1) return clauses.every((clause) => clauseNamesSourceAndMeasure(clause, projects));
+  return clauseNamesSourceAndMeasure(asked, projects);
 }
 
-function clauseComplete(clause: string, projects: Project[], inChat: boolean) {
-  if (inChat && dependsOnChat(clause)) return false;
+function clauseNamesSourceAndMeasure(clause: string, projects: Project[]) {
   if (plansFromQuestion(clause).length) return true;
   if (asksProgress(clause) && (namedTrade(clause, projects) || /\b(trades?|floors?|places?|areas?|categories|furthest|behind|ahead)\b/.test(folded(clause)))) return true;
   const kind = clauseKind(clause);
-  if (kind === "critical" || kind === "risk") return true;
-  if (kind === "finish") {
-    if (namedTrade(clause, projects) || /\bproject\b/.test(folded(clause))) return true;
-    return !inChat;
-  }
+  if (kind === "critical" || kind === "risk" || kind === "finish" || asksFinish(clause)) return true;
   return false;
-}
-
-function dependsOnChat(question: string) {
-  const text = folded(question);
-  return /\b(these|those|them|that|another|other trades|same for|what about|how about|end date)\b/.test(text);
 }
 
 function computeOwn(projects: Project[], question: string) {
@@ -146,20 +136,27 @@ function checkPlan(projects: Project[], plan: Plan, prior: AnswerSlots | null): 
     if (!next.measure && prior.measure) next.measure = prior.measure as PlanMeasure;
   }
   if (next.ask === "missing" && ordinaryWord(next.missing)) {
-    next.ask = next.measure === "records" || next.source ? "count" : next.ask;
     next.missing = "";
+    if (next.measure === "progress" || next.measure === "finish" || next.measure === "critical" || next.measure === "records" || next.source) {
+      next.ask = next.ask === "missing" ? "count" : next.ask;
+    }
   }
+  if (ordinaryWord(next.trade)) next.trade = "";
+  if (ordinaryWord(next.place)) next.place = "";
   return next;
 }
 
-function ordinaryWord(label: string) {
-  return /^(should|these|those|that|them|this|here|they|it|ones|there|closed|closed ones|open ones|another|other|end date|finish)$/i.test(label.trim());
-}
-
 function attachSlots(answer: Answer, projects: Project[], question: string, plan?: Plan): Answer {
-  if (answer.slots?.measure || answer.slots?.source || answer.slots?.trade) return answer;
-  if (plan) return withSlots(answer, slotsFromPlan(plan, answer));
-  const trade = namedTrade(question, projects) || answer.rank.find((row) => /trade/i.test(answer.cardTitle))?.label || "";
+  const current = answer.slots;
+  if (current && (current.measure || current.source || current.trade)) {
+    const trade = current.trade || answeredTrade(answer, projects, question, plan);
+    return trade && trade !== current.trade ? withSlots(answer, { ...current, trade }) : answer;
+  }
+  if (plan) {
+    const slots = slotsFromPlan(plan, answer);
+    return withSlots(answer, { ...slots, trade: slots.trade || answeredTrade(answer, projects, question, plan) });
+  }
+  const trade = answeredTrade(answer, projects, question, plan);
   const places = namedPlaces(question, projects);
   const rankedPlaces = /place|floor|location/i.test(answer.cardTitle) ? answer.rank.map((row) => row.label).filter(Boolean) : [];
   const kind = clauseKind(question);
@@ -170,9 +167,19 @@ function attachSlots(answer: Answer, projects: Project[], question: string, plan
     source,
     status: /\bclosed\b/i.test(question) && !/\bopen\b/i.test(question) ? "closed" : /\bopen\b/i.test(question) ? "open" : "",
     place: (places.length ? places : rankedPlaces).join(" · "),
-    trade: trade || (measure === "progress" || measure === "finish" ? answer.scopes.find((scope) => scope !== "finish") || "" : ""),
+    trade,
     records: [...answer.list, ...answer.evidence].map((row) => row.key).filter(Boolean),
   });
+}
+
+function answeredTrade(answer: Answer, projects: Project[], question: string, plan?: Plan) {
+  if (plan?.grain === "others" || plan?.grain === "project") return "";
+  return plan?.trade
+    || namedTrade(question, projects)
+    || answer.slots?.trade
+    || answer.scopes.find((scope) => scope && scope !== "finish")
+    || (/trade/i.test(answer.cardTitle) ? answer.rank[0]?.label ?? "" : "")
+    || "";
 }
 
 function planSource(question: string, answer: Answer) {

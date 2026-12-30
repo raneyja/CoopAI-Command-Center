@@ -166,6 +166,23 @@ test("computed slots answer finish, another trade, and punch places without dump
   assert.equal(/\bElectrical\b/.test(another?.lead ?? ""), false);
   assert.match(another?.lead ?? "", /finishes/);
   assert.equal((another?.lead ?? "").includes("isn't in the files"), false);
+  const answeredTrade = (another?.lead ?? "").match(/^(.+?) finishes /)?.[1] ?? "";
+  assert.ok(answeredTrade);
+  assert.equal(another?.slots?.trade, answeredTrade);
+
+  const namedFinish = await answerFor([project], "when does Electrical finish?");
+  assert.equal(namedFinish.lead, "Electrical finishes Oct 29, 2026.");
+  assert.equal(namedFinish.slots?.trade, "Electrical");
+  assert.equal(namedFinish.slots?.measure, "finish");
+
+  const missingTrade = answerFromPlans([project], "Name another trade.", [
+    plan("Name another trade.", { ask: "missing", missing: "trade", source: "", measure: "" }),
+  ]);
+  assert.equal(/trade isn't in the files/i.test(`${missingTrade.lead} ${missingTrade.rest} ${missingTrade.gaps.join(" ")}`), false);
+  const missingEnd = answerFromPlans([project], "Tell me another trade and its end date.", [
+    plan("Tell me another trade and its end date.", { ask: "missing", missing: "end date", source: "", measure: "" }),
+  ]);
+  assert.equal(/end date isn't in the files/i.test(`${missingEnd.lead} ${missingEnd.rest} ${missingEnd.gaps.join(" ")}`), false);
 
   const others = measureAnswer([project], "What are the finish dates for other trades?", plan("What are the finish dates for other trades?", { measure: "finish", source: "p6-schedule", grain: "others", excludeTrade: "Electrical", turn: "leave" }));
   assert.equal(/\bElectrical\b/.test(others?.lead ?? ""), false);
@@ -197,5 +214,8 @@ test("computed slots answer finish, another trade, and punch places without dump
     assert.equal(blocked.lead, "A model needs to be connected.");
     assert.equal(blocked.lead.includes("The project finishes"), false);
     assert.equal(blocked.lead.includes("items are in the current file"), false);
+    const completeFollowUp = await answerFor([project], "How many RFIs are open?", [electrical.question], electrical, [{ question: electrical.question, answer: electrical }]);
+    assert.equal(completeFollowUp.lead, "A model needs to be connected.");
+    assert.equal(/^1 RFI is open/.test(completeFollowUp.lead), false);
   }
 });

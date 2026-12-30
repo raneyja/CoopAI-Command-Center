@@ -70,13 +70,24 @@ function clauseBreak(separator: string, next: string) {
   return /^(how many|how much|what|which|who|whom|when|where|why|show|list|are there|is there|tell me|give me|count|open|every|all)\b/i.test(next.trim());
 }
 
+export function asksFinish(question: string) {
+  const text = folded(question);
+  return /\bfinish dates?\b/.test(text)
+    || /\bend dates?\b/.test(text)
+    || /\bscheduled finish\b/.test(text)
+    || /\bproject finish\b/.test(text)
+    || /\bwhen does the project finish\b/.test(text)
+    || /\bwhen do they finish\b/.test(text)
+    || /\bwhen (?:does|do|will)\b.+\bfinish\b/.test(text);
+}
+
 export function clauseKind(clause: string): "progress" | "critical" | "unavailable" | "punch" | "rfi" | "issues" | "finish" | "risk" | "other" {
   const text = folded(clause);
   if (/\bcritical path\b/.test(text) && /\b(at risk|being delayed|risk of delay|delayed)\b/.test(text)) return "risk";
   if (/\b(at risk of being delayed|at risk of delay)\b/.test(text) && /\bactivit/.test(text)) return "risk";
   if (/\bcritical path\b/.test(text)) return "critical";
   if (asksUnavailable(text)) return "unavailable";
-  if (/\bfinish dates?\b/.test(text) || /\bwhen does the project finish\b/.test(text) || /\bproject finish\b/.test(text) || /\bscheduled finish\b/.test(text)) return "finish";
+  if (asksFinish(text)) return "finish";
   if (asksProgress(clause)) return "progress";
   if (/\bpunch\b/.test(text)) return "punch";
   if (/\brfis?\b/.test(text)) return "rfi";
@@ -114,10 +125,19 @@ function withSlots(answer: Answer, plan: Plan): Answer {
       source: plan.source || (plan.measure === "progress" ? "doxel-progress" : plan.measure === "finish" || plan.measure === "critical" ? "p6-schedule" : ""),
       status: plan.meaning === "any" ? "" : plan.meaning,
       place: plan.places?.length ? plan.places.join(" · ") : plan.place,
-      trade: plan.trade,
+      trade: answeredTrade(answer, plan),
       records: [...answer.list, ...answer.evidence].map((row) => row.key).filter(Boolean),
     },
   };
+}
+
+function answeredTrade(answer: Answer, plan: Plan) {
+  if (plan.trade) return plan.trade;
+  if (plan.grain === "others" || plan.grain === "project") return "";
+  const scoped = answer.scopes.find((scope) => scope && scope !== "finish");
+  if (scoped) return scoped;
+  if (plan.grain === "one") return answer.rank[0]?.label ?? "";
+  return "";
 }
 
 function finishFromPlan(projects: Project[], question: string, plan: Plan): Answer {

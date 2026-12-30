@@ -416,7 +416,7 @@ export function usesLocalAnswer(question: string) {
 
 function keepAskedScope(projects: Project[], question: string, plan: Plan, plans: Plan[], spans: { start: number; end: number }[], index: number): Plan {
   const next = { ...plan, places: [...(plan.places ?? [])] };
-  if (next.ask === "missing" && ordinaryMissing(next.missing)) {
+  if (next.ask === "missing" && ordinaryWord(next.missing)) {
     next.ask = "count";
     next.missing = "";
   }
@@ -439,8 +439,8 @@ function keepAskedScope(projects: Project[], question: string, plan: Plan, plans
   return next;
 }
 
-function ordinaryMissing(label: string) {
-  return /^(should|these|those|that|them|this|here|they|it|ones|there|closed|closed ones|open ones)$/i.test(label.trim());
+export function ordinaryWord(label: string) {
+  return /^(should|these|those|that|them|this|here|they|it|ones|there|closed|closed ones|open ones|another|other|other trades|end date|end dates|finish|finish date|finish dates|trade|trades)$/i.test(label.trim());
 }
 
 function namedPlacesIn(text: string, projects: Project[]) {
@@ -631,7 +631,7 @@ export function slotsFromPlan(plan: Plan, answer: Answer): AnswerSlots {
     source: plan.source,
     status: plan.meaning === "any" ? "" : plan.meaning,
     place: plan.places?.length ? plan.places.join(" · ") : plan.place,
-    trade: plan.trade,
+    trade: plan.trade || (plan.grain === "one" ? answer.scopes.find((scope) => scope && scope !== "finish") || answer.rank[0]?.label || "" : ""),
     records: [...answer.list, ...answer.evidence].map((row) => row.key).filter(Boolean),
   };
 }
@@ -680,7 +680,7 @@ function compose(question: string, results: PartResult[]): Answer {
     }
   }
   for (const result of missing) {
-    const sentence = ordinaryMissing(result.plan.missing) || result.plan.missing === "source" ? "" : absentSentence(sourceFromLabel(result.plan.missing)) || `${result.plan.missing} isn't in the files.`;
+    const sentence = ordinaryWord(result.plan.missing) || result.plan.missing === "source" ? "" : absentSentence(sourceFromLabel(result.plan.missing)) || `${result.plan.missing} isn't in the files.`;
     if (sentenceOk(sentence, allowed)) {
       if (leads.length === 0 && gaps.length === 0 && rests.length === 0) leads.push(sentence);
       else gaps.push(sentence);
