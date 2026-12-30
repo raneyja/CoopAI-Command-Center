@@ -1,0 +1,26 @@
+export const PUBLISHED_APP_ORIGIN = "https://coopai-command-center-1-0.apps.grok.bot";
+
+export function publishedHost() {
+  return (process.env.CURSOR_APP_ID?.trim() ?? "") !== "";
+}
+
+export function appPublicOrigin() {
+  const named = cleanOrigin(process.env.COOPAI_APP_ORIGIN);
+  if (named) return named;
+  if (publishedHost()) return PUBLISHED_APP_ORIGIN;
+  const port = process.env.PORT?.trim() || "3000";
+  return `http://127.0.0.1:${port}`;
+}
+
+function cleanOrigin(value: string | undefined) {
+  const raw = value?.trim() ?? "";
+  if (!raw) return "";
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== "https:" && url.protocol !== "http:") return "";
+    if (url.username || url.password) return "";
+    return url.origin;
+  } catch {
+    return "";
+  }
+}

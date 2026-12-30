@@ -33,6 +33,7 @@ import { cleanEmail, displayName, emailKey, findMember, inviteMember, isRole, pe
 import { inviteEmailMatches, inviteExpired, inviteExpiry, newInviteToken } from "./invite";
 import { canCreateOn, customerRole, isCustomerRole, mayAdmin, mayImport, maySave, roleOnProject, usesLegacyRoles } from "./roles";
 import { sendInviteMail } from "./mail";
+import { appPublicOrigin, publishedHost } from "./origin";
 import {
   bindOperator,
   customerHasAdmin,
@@ -2144,7 +2145,7 @@ function isOperator(store: StoreFile, person: Person) {
 }
 
 function confirmLink(origin: string, token: string) {
-  const base = origin.replace(/\/$/, "");
+  const base = (publishedHost() ? appPublicOrigin() : origin.replace(/\/$/, "") || appPublicOrigin()).replace(/\/$/, "");
   return `${base}/invite/${token}`;
 }
 

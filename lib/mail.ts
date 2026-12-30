@@ -30,7 +30,7 @@ export async function sendInviteMail(input: InviteLetter): Promise<{ sent: boole
     text: inviteEmailBody(input),
     html: inviteEmailHtml(input),
   };
-  sent.push(mail);
+  if (keepSentMail()) sent.push(mail);
   if (!mailCredentialPresent()) return { sent: false };
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",
@@ -49,15 +49,11 @@ export async function sendInviteMail(input: InviteLetter): Promise<{ sent: boole
   return { sent: response.ok };
 }
 
-export function appOrigin(host: string | null, proto: string | null) {
-  const named = process.env.COOPAI_APP_ORIGIN?.trim();
-  if (named) return named.replace(/\/$/, "");
-  if (!host) return "";
-  const scheme = proto === "http" ? "http" : "https";
-  return `${scheme}://${host}`;
-}
-
 export function inviteNotice(sent: boolean, again: boolean) {
   if (!sent) return "invite-saved";
   return again ? "invite-resent" : "invite-sent";
+}
+
+function keepSentMail() {
+  return Boolean(process.env.NODE_TEST_CONTEXT) || process.env.NODE_ENV === "test";
 }

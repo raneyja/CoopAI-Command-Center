@@ -2,9 +2,9 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { headers } from "next/headers";
 import { failQuery } from "@/lib/notices";
-import { appOrigin, inviteNotice } from "@/lib/mail";
+import { inviteNotice } from "@/lib/mail";
+import { appPublicOrigin } from "@/lib/origin";
 import {
   addOperatorRecord,
   cancelCustomerInviteRecord,
@@ -52,7 +52,7 @@ export async function inviteCustomerAdmin(formData: FormData) {
       name: String(formData.get("name") ?? ""),
       email: String(formData.get("email") ?? ""),
     },
-    await requestOrigin(),
+    appPublicOrigin(),
   );
   revalidatePath(back);
   if (!result.ok) redirect(`${back}?${failQuery(result)}`);
@@ -68,7 +68,7 @@ export async function resendCustomerInvite(formData: FormData) {
     asPerson(viewer),
     id,
     String(formData.get("inviteId") ?? ""),
-    await requestOrigin(),
+    appPublicOrigin(),
   );
   revalidatePath(back);
   if (!result.ok) redirect(`${back}?${failQuery(result)}`);
@@ -112,9 +112,4 @@ async function requireViewer(back: string) {
 
 function asPerson(viewer: Viewer): Person {
   return { sub: viewer.sub, email: viewer.email, name: viewer.name };
-}
-
-async function requestOrigin() {
-  const header = await headers();
-  return appOrigin(header.get("x-forwarded-host") ?? header.get("host"), header.get("x-forwarded-proto"));
 }
