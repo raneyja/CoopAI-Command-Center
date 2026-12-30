@@ -29,6 +29,12 @@ export function addDays(iso: string, days: number) {
   return date.toISOString().slice(0, 10);
 }
 
+export function addMonths(from: Date, months: number) {
+  const date = new Date(from);
+  date.setUTCMonth(date.getUTCMonth() + months);
+  return date;
+}
+
 export function daysBetween(from: string, to: string) {
   const start = Date.parse(`${from}T00:00:00.000Z`);
   const end = Date.parse(`${to}T00:00:00.000Z`);

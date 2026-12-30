@@ -1,5 +1,6 @@
 import { headers } from "next/headers";
 import { getIdentity } from "../cursor/identity.js";
+import { noteSignIn } from "./store";
 import type { DataStage } from "./types";
 
 export type Viewer = {
@@ -17,5 +18,7 @@ export async function currentViewer(): Promise<Viewer | null> {
   const sub = typeof identity.sub === "string" ? identity.sub : "";
   if (!sub) return null;
   const stage: DataStage = identity.stage === "preview" ? "preview" : "production";
-  return { name, email, sub, stage };
+  const viewer = { name, email, sub, stage };
+  await noteSignIn(stage, viewer);
+  return viewer;
 }

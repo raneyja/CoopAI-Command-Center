@@ -60,6 +60,15 @@ export type CustomerInvite = {
   invitedBy?: string;
   sentAt?: string;
   expiresAt?: string;
+  expiredLogged?: boolean;
+};
+
+export type AuditLine = {
+  id: string;
+  customerId: string;
+  at: string;
+  who: string;
+  what: string;
 };
 
 export type Customer = {

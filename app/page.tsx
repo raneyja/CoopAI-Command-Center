@@ -67,6 +67,7 @@ export default async function ProjectsPage({
       projects={projects.map((project) => ({ id: project.id, name: project.name }))}
       chats={chats}
       peopleHref={seat?.role === "admin" ? "/people" : undefined}
+      logHref={seat?.role === "admin" ? "/log" : undefined}
       operatorHref={operatorHref}
     >
       {viewer ? (

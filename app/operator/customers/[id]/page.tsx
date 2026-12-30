@@ -1,10 +1,11 @@
 import { cancelCustomerInvite, resendCustomerInvite } from "@/app/operator-actions";
+import { CustomerLogCard } from "@/components/CustomerLogCard";
 import { InviteAdminForm } from "@/components/InviteAdminForm";
 import { first, Notice } from "@/components/Notice";
 import { SubscriptionCard } from "@/components/SubscriptionCard";
 import { openOperator } from "@/lib/operator-page";
 import { customerLine, subscriptionLine } from "@/lib/operators";
-import { operatorCustomer } from "@/lib/store";
+import { operatorCustomer, operatorCustomerLog } from "@/lib/store";
 
 const SUBSCRIPTION_FAILS = new Set(["bad-date", "bad-status", "bad-seats", "seats-cut"]);
 const INVITE_FAILS = new Set(["need-person-name", "need-email", "bad-email", "dup-invite", "has-admin", "seats-used"]);
@@ -22,6 +23,7 @@ export default async function OperatorCustomerPage({
   const query = await searchParams;
   const notice = first(query.n);
   const customer = await operatorCustomer(opened.viewer.stage, opened.viewer, id);
+  const log = customer ? await operatorCustomerLog(opened.viewer.stage, opened.viewer, id) : null;
   if (!customer) {
     return (
       <>
@@ -121,6 +123,8 @@ export default async function OperatorCustomerPage({
       ) : null}
 
       {customer.hasAdmin ? null : <InviteAdminForm customerId={customer.id} startOpen={Boolean(notice && INVITE_FAILS.has(notice))} />}
+
+      <CustomerLogCard lines={log?.lines ?? []} />
     </>
   );
 }
