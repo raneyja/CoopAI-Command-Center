@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
-type Line = { id: string; who: string; what: string; when: string };
+type Line = { id: string; who: string; what: string; when: string; at?: string; targetEmail?: string };
 
 export function CustomerLogCard({ lines, startOpen = false }: { lines: Line[]; startOpen?: boolean }) {
   const [open, setOpen] = useState(startOpen);
@@ -41,6 +41,7 @@ export function LogTable({ lines }: { lines: Line[] }) {
         <tr>
           <th>Who</th>
           <th>What</th>
+          <th>Email</th>
           <th>When</th>
         </tr>
       </thead>
@@ -49,10 +50,32 @@ export function LogTable({ lines }: { lines: Line[] }) {
           <tr key={line.id}>
             <td>{line.who}</td>
             <td>{line.what}</td>
-            <td>{line.when}</td>
+            <td>{line.targetEmail || ""}</td>
+            <td>
+              <LogWhen at={line.at} fallback={line.when} />
+            </td>
           </tr>
         ))}
       </tbody>
     </table>
   );
+}
+
+function LogWhen({ at, fallback }: { at?: string; fallback: string }) {
+  const [when, setWhen] = useState(fallback);
+  useEffect(() => {
+    if (!at) return;
+    const date = new Date(at);
+    if (Number.isNaN(date.getTime())) return;
+    setWhen(
+      date.toLocaleString(undefined, {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+        hour: "numeric",
+        minute: "2-digit",
+      }),
+    );
+  }, [at]);
+  return <time dateTime={at}>{when}</time>;
 }
