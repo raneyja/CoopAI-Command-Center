@@ -3,7 +3,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { answerFromPlans } from "../lib/answer";
+import { echo } from "./mock-model";
 import { columnsFor, latestReportDate, reviewImport } from "../lib/import";
 import { IMPORT_PRESETS } from "../lib/presets";
 import type { ImportDraft, Person } from "../lib/types";
@@ -100,72 +100,18 @@ test("Doxel keeps the latest capture and does not add a rollup to a detail row",
   assert.ok(project);
   assert.equal(project.datasets[0]?.versions[0]?.exportDate, "2026-12-06");
 
-  const overall = answerFromPlans([project], "What is overall progress?", []);
-  assert.equal(overall.lead, "Overall progress is 98.5% installed vs 100% planned, 4 days behind.");
-  assert.equal(overall.asOf, "Dec 6, 2026");
-
-  const electrical = answerFromPlans([project], "What is Electrical progress?", []);
-  assert.equal(electrical.lead, "Electrical progress is 86.5% installed vs 100% planned, 19 days behind.");
-  assert.equal(electrical.lead.includes("126.5"), false);
-  assert.equal(electrical.sourceLine, "Doxel progress · Dec 6, 2026 · Latest capture");
-
-  const floor = answerFromPlans([project], "What is Electrical progress on Floor 1?", []);
-  assert.equal(floor.lead, "This capture has no single progress total for Floor 1.");
-  assert.equal(floor.sourceLine, "Doxel progress · Dec 6, 2026 · Latest capture");
-  assert.deepEqual(floor.gaps, []);
-
-  const conduit = answerFromPlans([project], "What is Electrical Conduit progress on Floor 1?", []);
-  assert.equal(conduit.lead, "Electrical Conduit progress in Floor 1 is 80% installed vs 100% planned, 3 days behind.");
-
-  const critical = answerFromPlans([project], "What is on the critical path?", []);
-  assert.equal(critical.lead, "Critical path is not available.");
-
-  const furthest = answerFromPlans([project], "Which trade is furthest behind?", []);
-  assert.equal(furthest.lead, "Electrical is furthest behind, 19 days behind, with 86.5% installed.");
-  assert.equal(furthest.lead.includes("98.5"), false);
-  assert.equal(furthest.visual, "rank");
-  assert.equal(furthest.rank[0]?.label, "Electrical");
-  assert.equal(furthest.sourceLine, "Doxel progress · Dec 6, 2026 · Latest capture");
-
-  const byTrade = answerFromPlans([project], "progress by trade", []);
-  assert.equal(byTrade.lead, "Electrical is furthest behind, 19 days behind, with 86.5% installed.");
-  assert.equal(byTrade.rank.map((row) => row.label).includes("Mechanical"), true);
-
-  const vs = answerFromPlans([project], "electrical vs mechanical progress", []);
-  assert.match(vs.lead, /Electrical progress is 86.5% installed vs 100% planned, 19 days behind/);
-  assert.match(vs.rest, /Mechanical progress is 91.5% installed vs 100% planned, 8 days behind/);
-
-  const floorRank = answerFromPlans([project], "Which floor is furthest behind?", []);
-  assert.equal(floorRank.lead, "Floor 2 is furthest behind, 12 days behind, with 80% installed.");
-
-  const onFloor = answerFromPlans([project], "Which trade is furthest behind on Floor 2?", []);
-  assert.equal(onFloor.lead, "Electrical is furthest behind, 14 days behind, with 70% installed.");
-
-  const floorOne = answerFromPlans([project], "Which trade is furthest behind on Floor 1?", []);
-  assert.equal(floorOne.lead, "This capture has no single progress total for Floor 1.");
-
-  const behindList = answerFromPlans([project], "Which trades are behind?", []);
-  assert.equal(behindList.lead, "2 trades are behind.");
-
-  const behindCount = answerFromPlans([project], "How many trades are behind?", []);
-  assert.equal(behindCount.lead, "2 trades are behind.");
-
-  const days = answerFromPlans([project], "How many days behind are we?", []);
-  assert.equal(days.lead, "Overall progress is 98.5% installed vs 100% planned, 4 days behind.");
-
-  const schedule = answerFromPlans([project], "Are we on schedule?", []);
-  assert.equal(schedule.lead, "Overall progress is 98.5% installed vs 100% planned, 4 days behind.");
-
-  const electricalBehind = answerFromPlans([project], "Is electrical behind?", []);
-  assert.equal(electricalBehind.lead, "Electrical progress is 86.5% installed vs 100% planned, 19 days behind.");
-
-  const mixedFinish = answerFromPlans([project], "Which trade is furthest behind, and what is the finish date?", []);
-  assert.equal(mixedFinish.lead, "Electrical is furthest behind, 19 days behind, with 86.5% installed.");
-  assert.match([mixedFinish.rest, ...mixedFinish.gaps].join(" "), /schedule is not in the files/i);
-
-  const company = answerFromPlans([project], "Which company is furthest behind?", []);
-  assert.equal(company.lead, "That part is not available.");
-  assert.equal(company.lead.includes("98.5"), false);
+  const ask = async (args: Record<string, unknown> = {}) => (await echo([project], "query_progress", args)).result;
+  const overall = await echo([project], "query_progress");
+  assert.deepEqual([overall.result.rows[0].installedPct, overall.result.rows[0].plannedPct, overall.result.rows[0].daysAheadBehind], [98.5, 100, -4]);
+  assert.equal(overall.answer.asOf, "Dec 6, 2026");
+  assert.equal((await ask({ trades: ["Electrical"] })).rows[0].installedPct, 86.5);
+  assert.equal((await ask({ trades: ["Electrical"], places: ["Floor 1"] })).error, "no-data");
+  assert.equal((await ask({ trades: ["Electrical"], places: ["Floor 1"], categories: ["Conduit"] })).rows[0].installedPct, 80);
+  const ranked = await echo([project], "query_progress", { groupBy: "trade" });
+  assert.equal(ranked.answer.visual, "rank");
+  assert.deepEqual(ranked.answer.rank.map((row) => row.label), ["Electrical", "Mechanical"]);
+  assert.equal((await ask({ groupBy: "floor" })).rows[0].label, "Floor 2");
+  assert.equal((await ask({ groupBy: "trade", pace: "behind" })).total, 2);
 });
 
 test("progress ranking says when Doxel is not loaded, and a portfolio ranks projects", async () => {
@@ -176,8 +122,7 @@ test("progress ranking says when Doxel is not loaded, and a portfolio ranks proj
   if (!bare.ok) return;
   const empty = (await store.listProjects("production", ada)).find((item) => item.id === bare.id);
   assert.ok(empty);
-  const missing = answerFromPlans([empty], "Which trade is furthest behind?", []);
-  assert.equal(missing.lead, "Progress vs plan is not in the files.");
+  assert.equal((await echo([empty], "query_progress")).result.error, "missing-source");
 
   const first = await store.createProjectRecord("production", { name: "North Job", structureId: "hall", copyFromId: "", person: ada });
   const second = await store.createProjectRecord("production", { name: "South Job", structureId: "hall", copyFromId: "", person: ada });
@@ -196,9 +141,9 @@ test("progress ranking says when Doxel is not loaded, and a portfolio ranks proj
   assert.equal((await store.beginImport("production", ada, second.id, south)).ok, true);
   assert.equal((await store.acceptImport("production", ada, second.id)).ok, true);
   const visible = (await store.listProjects("production", ada)).filter((item) => item.name === "North Job" || item.name === "South Job");
-  const ranked = answerFromPlans(visible, "Which project is furthest behind?", []);
-  assert.equal(ranked.lead, "South Job is furthest behind, 11 days behind, with 70% installed.");
-  assert.equal(ranked.lead.includes("80"), false);
-  const portfolioTrade = answerFromPlans(visible, "Which trade is furthest behind?", []);
-  assert.match(portfolioTrade.lead, /Electrical · South Job is furthest behind, 15 days behind, with 60% installed/);
+  const ranked = await echo(visible, "query_progress", { groupBy: "project" });
+  assert.equal(ranked.result.rows[0].label, "South Job");
+  assert.equal(ranked.result.rows[0].installedPct, 70);
+  const byTrade = await echo(visible, "query_progress", { groupBy: "trade" });
+  assert.equal(byTrade.result.rows[0].label, "Electrical · South Job");
 });

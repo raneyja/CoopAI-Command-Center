@@ -1,7 +1,7 @@
 import { LockedWork } from "@/components/LockedWork";
 import { NewProjectForm } from "@/components/NewProjectForm";
 import { PortfolioStage } from "@/components/PortfolioStage";
-import { answerFor } from "@/lib/answer-model";
+import { answerChat } from "@/lib/chat/loop";
 import { first, Notice } from "@/components/Notice";
 import { Shell } from "@/components/Shell";
 import { openingGreeting } from "@/lib/greeting";
@@ -54,7 +54,7 @@ export default async function ProjectsPage({
     saved.length > 0
       ? saved
       : viewer && question && (await allowModelCall(viewer.sub))
-        ? [{ question, answer: await answerFor(projects, question) }]
+        ? [{ question, answer: await answerChat(projects, question) }]
         : [];
   const chats = viewer ? await listChats(viewer.stage, viewer, "") : [];
   const boards = viewer ? await portfolioDashboards(viewer.stage, viewer) : [];

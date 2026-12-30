@@ -4,9 +4,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { columnsFor, fillStoredDates, parseStoredDate, reviewImport } from "../lib/import";
-import { answerFromPlans, type Plan } from "../lib/answer";
+import { refreshChart } from "../lib/chat/charts";
 import { describeProjects, queryRecords, querySchedule } from "../lib/metrics";
-import { localAnswer } from "../lib/progress-answer";
 import { readP6 } from "../lib/p6";
 import { readTable } from "../lib/sheet";
 import type { ImportDraft, ImportRecord, Person, Project } from "../lib/types";
@@ -399,27 +398,7 @@ test("the same schedule file and export date can be imported again, and an older
   if (!refused.ok) assert.equal(refused.code, "needs-reimport");
 });
 
-function plan(text: string, over: Partial<Plan>): Plan {
-  return {
-    text,
-    ask: "count",
-    meaning: "any",
-    overdue: false,
-    olderThanDays: null,
-    limit: null,
-    sort: "count",
-    source: "",
-    place: "",
-    trade: "",
-    company: "",
-    project: "",
-    groupBy: "",
-    missing: "",
-    ...over,
-  };
-}
-
-test("a stale schedule is not answered as zero, and a current project is not blocked by another project's stale schedule", () => {
+test("a stale schedule is not answered as zero, and a current project is not blocked by another project's stale schedule", async () => {
   const current = job();
   current.id = "current-job";
   current.name = "Current job";
@@ -443,15 +422,7 @@ test("a stale schedule is not answered as zero, and a current project is not blo
   assert.equal(both.ok, false);
   if (!both.ok) assert.equal(both.code, "needs-reimport");
 
-  const counted = answerFromPlans([stale], "How many schedule activities are there?", [
-    plan("How many schedule activities are there?", { source: "p6-schedule", ask: "count" }),
-  ]);
-  assert.equal(counted.lead, "Import the schedule again.");
-  assert.equal(/\b0\b/.test(`${counted.lead} ${counted.rest}`), false);
-
-  const twoPart = localAnswer([stale], "What is the finish date, and what is on the critical path?");
-  assert.ok(twoPart);
-  const text = `${twoPart?.lead ?? ""} ${twoPart?.rest ?? ""} ${twoPart?.gaps.join(" ") ?? ""}`;
-  assert.match(text, /Import the schedule again/);
-  assert.equal(/schedule is not in the files/i.test(text), false);
+  const chart = await refreshChart([stale], { id: "c", title: "c", question: "q", calls: [{ name: "query_schedule", args: {} }] });
+  assert.match(chart.lead, /Import the schedule again/);
+  assert.equal(/\b0\b/.test(chart.lead), false);
 });

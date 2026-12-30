@@ -739,6 +739,7 @@ fieldset.entry legend { font-size: 13px; color: var(--muted); }
 .thread { display: grid; gap: 10px; margin-top: 8px; min-width: 0; }
 .answer-body, .turn { min-width: 0; max-width: 100%; }
 .bubble { justify-self: end; max-width: min(520px, 100%); margin: 0; padding: 10px 14px; border: 1px solid var(--line); border-radius: 14px 14px 4px 14px; background: #232323; }
+.lead, .answer-more { white-space: pre-line; }
 .lead { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
 .answer-head { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
 .answer-head h2 { margin: 0 0 12px; font-size: 16px; }

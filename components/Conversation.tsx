@@ -101,6 +101,7 @@ export function Conversation({
       canAttach={canAttach}
       attachProjects={attachProjects}
       question={turns.at(-1)?.question ?? ""}
+      calls={(turns.at(-1)?.answer.calls ?? []).filter((call) => call.result?.ok === true).map(({ name, args }) => ({ name, args }))}
       dashboards={dashboards}
       sending={sending}
       onSend={send}

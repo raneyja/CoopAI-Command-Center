@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { uploadFile } from "@/app/import-actions";
 import { SaveChart } from "@/components/SaveChart";
-import type { Dashboard } from "@/lib/types";
+import type { Dashboard, SavedCall } from "@/lib/types";
 
 type AttachProject = { id: string; name: string };
 
@@ -14,6 +14,7 @@ export function Composer({
   canAttach,
   attachProjects = [],
   question,
+  calls,
   dashboards,
   fit = false,
   sending = false,
@@ -25,6 +26,7 @@ export function Composer({
   canAttach: boolean;
   attachProjects?: AttachProject[];
   question: string;
+  calls?: SavedCall[];
   dashboards: Dashboard[];
   fit?: boolean;
   sending?: boolean;
@@ -100,7 +102,7 @@ export function Composer({
   return (
     <div className={fit ? "composer-fit" : "talk-dock"}>
       <div className="talk-column">
-        {open && canSave ? <SaveChart projectId={projectId} question={question} dashboards={dashboards} /> : null}
+        {open && canSave ? <SaveChart projectId={projectId} question={question} calls={calls} dashboards={dashboards} /> : null}
         <form className="composer" onSubmit={onSubmit}>
           {image ? (
             <div className="composer-preview">

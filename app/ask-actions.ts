@@ -1,7 +1,7 @@
 "use server";
 
-import type { Answer } from "@/lib/answer";
-import { answerFor } from "@/lib/answer-model";
+import type { Answer } from "@/lib/answer-types";
+import { answerChat } from "@/lib/chat/loop";
 import { allowModelCall } from "@/lib/model-limit";
 import { inviteOnly, listProjects, projectFor, readChat, rememberQuestion, subscriptionLock, writeTurn } from "@/lib/store";
 import { currentViewer } from "@/lib/viewer";
@@ -28,16 +28,14 @@ export async function continueChat(input: {
   const projects = input.projectId ? [await projectFor(viewer.stage, input.projectId, viewer)].filter((item) => item !== null) : await listProjects(viewer.stage, viewer);
   if (input.projectId && projects.length === 0) return { ok: false };
   const saved = input.chatId ? await readChat(viewer.stage, viewer, input.chatId) : null;
-  const history = saved && saved.projectId === input.projectId ? saved.turns : input.prior;
-  const recent = history.filter((turn) => turn.question && turn.answer).slice(-8);
-  const earlier = recent.map((turn) => turn.question);
-  const last = [...recent].reverse().find((turn) => turn.answer)?.answer;
-  const answer = question ? await answerFor(projects, question, earlier, last, recent) : unreadAnswer("");
+  const given = Array.isArray(input.prior) ? input.prior : [];
+  const history = saved && saved.projectId === input.projectId ? saved.turns : given;
+  const answer = question ? await answerChat(projects, question, history) : unreadAnswer("");
   if (image && question) {
     if (!answer.rest) answer.rest = UNREAD;
     else if (!answer.rest.includes(UNREAD)) answer.rest = `${answer.rest} ${UNREAD}`;
   }
-  const prior = input.chatId ? [] : input.prior.filter((turn) => (turn.question || turn.image) && turn.answer).slice(-40);
+  const prior = input.chatId ? [] : given.filter((turn) => (turn.question || turn.image) && turn.answer).slice(-40);
   const chatId = await writeTurn(viewer.stage, viewer, { chatId: input.chatId, projectId: input.projectId, question, answer, image, prior });
   if (question) await rememberQuestion(viewer.stage, viewer, input.projectId, question);
   return { ok: true, chatId, answer, image };

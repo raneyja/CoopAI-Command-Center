@@ -225,6 +225,18 @@ function checkProject(projects: Project[], names: Names) {
   assert.equal(limited.total, open.total);
   assert.equal(limited.rows.length + limited.leftOut, limited.total);
 
+  const dueRange = queryRecords(projects, { sources: [names.recordSource], due: { to: "2026-12-01" }, created: { from: "2026-01-01" } });
+  assert.equal(dueRange.ok, true);
+  if (!dueRange.ok) return;
+  coveredRecords.add("due");
+  coveredRecords.add("created");
+  assert.equal(dueRange.rows.every((row) => row.due <= "2026-12-01" && row.created >= "2026-01-01"), true);
+
+  const holder = describeProjects(projects).ball[0];
+  const held = queryRecords(projects, { sources: [names.recordSource], ball: [holder ?? "Nobody"] });
+  coveredRecords.add("ball");
+  if (held.ok) assert.equal(held.rows.every((row) => row.ball.trim() === holder), true);
+
   const trend = queryRecords(projects, { sources: [names.recordSource], status: "open", trend: true });
   assert.equal(trend.ok, true);
   if (!trend.ok) return;
@@ -442,6 +454,14 @@ function checkProject(projects: Project[], names: Names) {
   coveredSchedule.add("sort");
   const finishes = byFinish.rows.map((row) => row.finish || "");
   assert.deepEqual(finishes, [...finishes].sort((a, b) => b.localeCompare(a)));
+
+  const firstKey = byFinish.rows[0]!.key;
+  const byKey = querySchedule(projects, { keys: [firstKey], startsIn: { from: "2000-01-01" }, finishesIn: { to: "2099-12-31" } });
+  assert.equal(byKey.ok, true);
+  if (!byKey.ok) return;
+  for (const field of ["keys", "startsIn", "finishesIn"]) coveredSchedule.add(field);
+  assert.equal(byKey.total, 1);
+  assert.equal(byKey.plannedFinish, byFinish.rows[0]!.plannedFinish);
 
   const limitedSchedule = querySchedule(projects, { limit: 1 });
   assert.equal(limitedSchedule.ok, true);

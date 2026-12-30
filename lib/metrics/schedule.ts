@@ -6,6 +6,7 @@ import {
   emptyFilters,
   error,
   folded,
+  levelLabels,
   nameAllowed,
   placeFilterMatch,
   placeLabelMap,
@@ -17,14 +18,18 @@ import {
 import { applyGroupLimit, applyLimit } from "./limit";
 import type { ActivityRow, FinishGroup, MetricError, MetricResult, NameFilter, ScheduleQuery, ScheduleResult } from "./types";
 import {
+  PLACE_LEVELS,
   SCHEDULE_GROUPINGS,
   SCHEDULE_QUERY_FIELDS,
   SCHEDULE_SORTS,
   checkBoolean,
   checkChoice,
+  checkKeys,
   checkLimit,
   checkNameFilter,
+  checkRange,
   checkStatus,
+  inRange,
   unknownFields,
 } from "./validate";
 
@@ -61,7 +66,17 @@ export function querySchedule(projects: Project[], query: ScheduleQuery = {}): M
   const limit = checkLimit(query.limit);
   if (limit && typeof limit === "object") return limit;
 
+  const startsIn = checkRange(query.startsIn, "startsIn");
+  if (startsIn && "ok" in startsIn) return startsIn;
+  const finishesIn = checkRange(query.finishesIn, "finishesIn");
+  if (finishesIn && "ok" in finishesIn) return finishesIn;
+  const keys = query.keys === undefined || query.keys === null ? null : checkKeys(query.keys);
+  if (keys && !Array.isArray(keys)) return keys;
+  const wanted = keys ? new Set(keys.map((key) => folded(key))) : null;
+
   const filters = emptyFilters();
+  if (keys) filters.keys = keys;
+  if (startsIn || finishesIn) filters.ranges = { ...(startsIn ? { startsIn } : {}), ...(finishesIn ? { finishesIn } : {}) };
   filters.sources = ["p6-schedule"];
   filters.trades = trades;
   filters.places = places;
@@ -81,7 +96,15 @@ export function querySchedule(projects: Project[], query: ScheduleQuery = {}): M
     return error("needs-reimport", "sources", "p6-schedule", ["Import the schedule again"]);
   }
   const dataDate = scheduleDate(selected[0]!.version);
-  const rows = selected.flatMap((item) => activityRows(item, dataDate)).filter((row) => {
+  const all = selected.flatMap((item) => activityRows(item, scheduleDate(item.version)));
+  if (keys) {
+    const present = new Set(all.map((row) => folded(row.key)));
+    const absent = keys.find((key) => !present.has(folded(key)));
+    if (absent) return error("unknown-name", "keys", absent, []);
+  }
+  const rows = all.filter((row) => {
+    if (wanted && !wanted.has(folded(row.key))) return false;
+    if (!inRange(row.start, startsIn) || !inRange(row.finish, finishesIn)) return false;
     if (!nameAllowed(row.trade, trades)) return false;
     if (!placeFilterMatch(projects, row, places)) return false;
     if (resolvedStatus.include?.length && !resolvedStatus.include.includes(row.meaning)) return false;
@@ -94,7 +117,7 @@ export function querySchedule(projects: Project[], query: ScheduleQuery = {}): M
   });
 
   const sorted = sortActivities(rows, sort);
-  const grouped = groupBy ? finishGroups(sorted, groupBy, sort) : { groups: [] as FinishGroup[], ungrouped: 0 };
+  const grouped = groupBy ? finishGroups(sorted, labeler(projects, groupBy), sort) : { groups: [] as FinishGroup[], ungrouped: 0 };
   const span = activitySpan(sorted, sorted.length > 0 ? projectFinish(selected) : "");
   const baselineChecked = sorted.some((row) => row.baselineFinish);
   const limitedRows = applyLimit(sorted, limit ?? null);
@@ -108,6 +131,7 @@ export function querySchedule(projects: Project[], query: ScheduleQuery = {}): M
     groups: limitedGroups.shown,
     start: span.start,
     finish: span.finish,
+    ...otherDates(sorted),
     total: sorted.length,
     keys: sorted.map((row) => row.key),
     sources: acceptedSources(projects).filter((item) => item.preset === "p6-schedule" && nameAllowed(item.projectName, namedProjects)),
@@ -186,11 +210,24 @@ function activityRows(item: ScheduleFile, dataDate: string): ActivityRow[] {
   }));
 }
 
-function finishGroups(rows: ActivityRow[], groupBy: string, sort: string): { groups: FinishGroup[]; ungrouped: number } {
+function otherDates(rows: ActivityRow[]) {
+  const planned = activitySpan(rows.map((row) => ({ start: row.plannedStart, finish: row.plannedFinish })));
+  const baseline = activitySpan(rows.map((row) => ({ finish: row.baselineFinish })));
+  return { plannedStart: planned.start, plannedFinish: planned.finish, baselineFinish: baseline.finish };
+}
+
+function labeler(projects: Project[], groupBy: string): (row: ActivityRow) => string {
+  if ((PLACE_LEVELS as readonly string[]).includes(groupBy)) return levelLabels(projects, groupBy);
+  if (groupBy === "project") return (row) => row.projectName;
+  if (groupBy === "trade") return (row) => row.trade;
+  return (row) => row.place;
+}
+
+function finishGroups(rows: ActivityRow[], labelOf: (row: ActivityRow) => string, sort: string): { groups: FinishGroup[]; ungrouped: number } {
   const grouped = new Map<string, ActivityRow[]>();
   let ungrouped = 0;
   for (const row of rows) {
-    const label = groupBy === "trade" ? row.trade : row.place;
+    const label = labelOf(row);
     if (!label || folded(label) === "overall") {
       ungrouped += 1;
       continue;
@@ -202,10 +239,12 @@ function finishGroups(rows: ActivityRow[], groupBy: string, sort: string): { gro
   const groups = [...grouped.entries()]
     .map(([label, items]) => {
       const span = activitySpan(items);
-      return { label, start: span.start, finish: span.finish, count: items.length };
+      return { label, start: span.start, finish: span.finish, ...otherDates(items), count: items.length };
     })
     .sort((a, b) => {
       if (sort === "name") return a.label.localeCompare(b.label);
+      if (sort === "finishSoonest") return (a.finish || "9999").localeCompare(b.finish || "9999") || a.label.localeCompare(b.label);
+      if (sort === "start") return (a.start || "9999").localeCompare(b.start || "9999") || a.label.localeCompare(b.label);
       return b.finish.localeCompare(a.finish) || a.label.localeCompare(b.label);
     });
   return { groups, ungrouped };
@@ -227,6 +266,8 @@ function scheduleDate(version: ImportVersion) {
 function sortActivities(rows: ActivityRow[], sort: string) {
   const copy = [...rows];
   if (sort === "name") copy.sort((a, b) => a.title.localeCompare(b.title) || a.key.localeCompare(b.key));
+  else if (sort === "finishSoonest") copy.sort((a, b) => (a.finish || "9999").localeCompare(b.finish || "9999") || a.key.localeCompare(b.key));
+  else if (sort === "start") copy.sort((a, b) => (a.start || "9999").localeCompare(b.start || "9999") || a.key.localeCompare(b.key));
   else if (sort === "finish") copy.sort((a, b) => (b.finish || "").localeCompare(a.finish || "") || a.key.localeCompare(b.key));
   return copy;
 }

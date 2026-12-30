@@ -22,7 +22,16 @@ export type NameFilter = {
   exclude?: string[];
 };
 
+/** Inclusive ISO date bounds. Either side may be left out. */
+export type DateRange = {
+  from?: string;
+  to?: string;
+};
+
 export type AppliedFilters = {
+  ball?: NameFilter;
+  ranges?: Record<string, DateRange>;
+  keys?: string[];
   sources: string[];
   status: NameFilter;
   places: NameFilter;
@@ -57,6 +66,9 @@ export type ProjectDescription = {
   trades: string[];
   companies: string[];
   categories: string[];
+  progressPlaces: string[];
+  ball: string[];
+  placeLevels: string[];
 };
 
 export type RecordRow = {
@@ -99,11 +111,14 @@ export type RecordQuery = {
   places?: NameFilter | string[];
   trades?: NameFilter | string[];
   companies?: NameFilter | string[];
+  ball?: NameFilter | string[];
   projects?: NameFilter | string[];
   overdue?: boolean;
   daysOpenGreaterThan?: number | null;
-  groupBy?: "place" | "trade" | "company" | "project" | "source" | "";
-  sort?: "count" | "oldest" | "overdue" | "daysOpen" | "";
+  due?: DateRange;
+  created?: DateRange;
+  groupBy?: "place" | "building" | "hall" | "level" | "zone" | "trade" | "company" | "project" | "source" | "status" | "ball" | "";
+  sort?: "count" | "oldest" | "overdue" | "daysOpen" | "due" | "";
   limit?: number | null;
   trend?: boolean;
 };
@@ -113,6 +128,7 @@ export type RecordResult = {
   groups: GroupRow[];
   trend: { date: string; count: number }[];
   total: number;
+  overdue: number;
   keys: string[];
   sources: SourceInfo[];
   asOf: string;
@@ -150,9 +166,9 @@ export type ProgressQuery = {
   places?: NameFilter | string[];
   categories?: NameFilter | string[];
   projects?: NameFilter | string[];
-  groupBy?: "trade" | "place" | "floor" | "zone" | "category" | "project" | "";
+  groupBy?: "trade" | "place" | "floor" | "zone" | "category" | "project" | "detail" | "";
   pace?: "behind" | "ahead" | "";
-  sort?: "behind" | "ahead" | "close" | "percent" | "label" | "";
+  sort?: "behind" | "ahead" | "close" | "percent" | "percentHigh" | "label" | "";
   limit?: number | null;
 };
 
@@ -199,6 +215,9 @@ export type FinishGroup = {
   label: string;
   start: string;
   finish: string;
+  plannedStart: string;
+  plannedFinish: string;
+  baselineFinish: string;
   count: number;
 };
 
@@ -209,8 +228,11 @@ export type ScheduleQuery = {
   status?: Meaning | "any" | NameFilter;
   critical?: boolean;
   atRisk?: boolean;
-  groupBy?: "trade" | "place" | "";
-  sort?: "finish" | "name" | "";
+  keys?: string[];
+  startsIn?: DateRange;
+  finishesIn?: DateRange;
+  groupBy?: "trade" | "place" | "building" | "hall" | "level" | "zone" | "project" | "";
+  sort?: "finish" | "finishSoonest" | "start" | "name" | "";
   limit?: number | null;
 };
 
@@ -219,6 +241,9 @@ export type ScheduleResult = {
   groups: FinishGroup[];
   start: string;
   finish: string;
+  plannedStart: string;
+  plannedFinish: string;
+  baselineFinish: string;
   total: number;
   keys: string[];
   sources: SourceInfo[];
