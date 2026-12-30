@@ -4,7 +4,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { columnsFor, fillStoredDates, parseStoredDate, reviewImport } from "../lib/import";
+import { answerFromPlans, type Plan } from "../lib/answer";
 import { describeProjects, queryRecords, querySchedule } from "../lib/metrics";
+import { localAnswer } from "../lib/progress-answer";
 import { readP6 } from "../lib/p6";
 import { readTable } from "../lib/sheet";
 import type { ImportDraft, ImportRecord, Person, Project } from "../lib/types";
@@ -395,4 +397,61 @@ test("the same schedule file and export date can be imported again, and an older
   const refused = querySchedule(stale ? [stale] : []);
   assert.equal(refused.ok, false);
   if (!refused.ok) assert.equal(refused.code, "needs-reimport");
+});
+
+function plan(text: string, over: Partial<Plan>): Plan {
+  return {
+    text,
+    ask: "count",
+    meaning: "any",
+    overdue: false,
+    olderThanDays: null,
+    limit: null,
+    sort: "count",
+    source: "",
+    place: "",
+    trade: "",
+    company: "",
+    project: "",
+    groupBy: "",
+    missing: "",
+    ...over,
+  };
+}
+
+test("a stale schedule is not answered as zero, and a current project is not blocked by another project's stale schedule", () => {
+  const current = job();
+  current.id = "current-job";
+  current.name = "Current job";
+  acceptSchedule(current, draftFromBytes("made-up.xer", Buffer.from(madeUpXer)));
+  const stale = job();
+  stale.id = "stale-job";
+  stale.name = "Stale job";
+  acceptSchedule(stale, draftFromBytes("made-up.xer", Buffer.from(madeUpXer)));
+  const version = stale.datasets[0]?.versions[0];
+  if (version) {
+    version.scheduleDates = undefined;
+    version.needsScheduleReimport = true;
+  }
+
+  const named = querySchedule([current, stale], { projects: ["Current job"] });
+  assert.equal(named.ok, true);
+  if (!named.ok) return;
+  assert.equal(named.finish, "2027-03-10");
+
+  const both = querySchedule([current, stale]);
+  assert.equal(both.ok, false);
+  if (!both.ok) assert.equal(both.code, "needs-reimport");
+
+  const counted = answerFromPlans([stale], "How many schedule activities are there?", [
+    plan("How many schedule activities are there?", { source: "p6-schedule", ask: "count" }),
+  ]);
+  assert.equal(counted.lead, "Import the schedule again.");
+  assert.equal(/\b0\b/.test(`${counted.lead} ${counted.rest}`), false);
+
+  const twoPart = localAnswer([stale], "What is the finish date, and what is on the critical path?");
+  assert.ok(twoPart);
+  const text = `${twoPart?.lead ?? ""} ${twoPart?.rest ?? ""} ${twoPart?.gaps.join(" ") ?? ""}`;
+  assert.match(text, /Import the schedule again/);
+  assert.equal(/schedule is not in the files/i.test(text), false);
 });

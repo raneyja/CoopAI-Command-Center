@@ -174,6 +174,7 @@ These stay as the current result. They are listed so the switch does not hide th
 - Punch open on Floor 1 and Floor 3 is 5, while open punch on the whole job is 9. Some punch rows are not on those floors.
 - At-risk uses baseline finish when the activity row has one. A separate baseline file is not imported. When the file has no baseline, the metrics result says the baseline part couldn't be checked. The old chat still answers from the current finish and the data date.
 - A schedule imported before current dates were stored must be imported again. Until then, schedule questions say to import the schedule again. Dates already imported from kept raw text, such as a two-digit due date, are filled in when the records are read.
+- A schedule that must be imported again says so. It is not answered as zero activities, and it does not add that the schedule is missing.
 - The old chat still turns a metrics error into an empty old answer, so a customer sees the old sentence. The new chat should show the typed error instead of widening the result.
 - Asking for ACC and CxAlloy together is an error when CxAlloy is not accepted. The old chat still answers from ACC alone, because that is the current result.
 - Company ranking, progress change, PPC, commissioning, and baseline slip are still not in the files.
@@ -201,3 +202,4 @@ These are smaller than a blocker. They stay for a later change.
 - Dates compared in one answer are the same kind. That rule is written down. At-risk still compares the current finish with the baseline finish when the activity row has a baseline, because that is the kept at-risk rule.
 - When a stored record has a blank report date, filling dates from the raw text can copy the created date into the report date. Progress is the only calculation that reads the report date.
 - The shared demo project still needs its schedule imported again before live finish answers match the current dates. Tests import the demo fresh.
+- If a finish or risk clause falls through to the old gap card, that card still says the schedule is not in the files. The finish, critical, risk, and count paths already say to import the schedule again.

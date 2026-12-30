@@ -531,8 +531,8 @@ function mergeAnswers(question: string, parts: Answer[]): Answer {
   const files = parts.map((part) => part.sourceLine).filter(Boolean);
   const card = progressCard(question, ranked?.lead || leads[0] || gaps[0] || "", "", "");
   const restBits = parts.flatMap((part) => [part.lead === card.lead ? "" : part.lead, part.rest, ...part.gaps.filter((gap) => gap !== card.lead)].filter(Boolean));
-  const finishAnswered = parts.some((part) => /\bfinishes\b/i.test(part.lead) || /finish date/i.test(`${part.lead} ${part.rest}`) || /schedule is not in the files/i.test(`${part.lead} ${part.rest}`));
-  if (/\bfinish dates?\b/i.test(question) && !finishAnswered && !restBits.some((bit) => /finish dates?|schedule is not in the files/i.test(bit))) {
+  const finishAnswered = parts.some((part) => /\bfinishes\b/i.test(part.lead) || /finish date/i.test(`${part.lead} ${part.rest}`) || /schedule is not in the files/i.test(`${part.lead} ${part.rest}`) || /import the schedule again/i.test(`${part.lead} ${part.rest}`));
+  if (/\bfinish dates?\b/i.test(question) && !finishAnswered && !restBits.some((bit) => /finish dates?|schedule is not in the files|import the schedule again/i.test(bit))) {
     restBits.push("The schedule is not in the files.");
   }
   card.rest = restBits.join(" ");
@@ -585,6 +585,9 @@ function finishAnswer(projects: Project[], question: string, keptTrade = "", exc
   const trade = keptTrade || namedScheduleTrade(question, projects);
   if (trade) {
     const traded = oldChatSchedule(projects, { trades: [trade] });
+    if (!traded.ok && traded.code === "needs-reimport") {
+      return progressCard(question, "Import the schedule again.", "", "");
+    }
     const latest = traded.ok ? traded.finish : "";
     if (!latest) {
       const card = progressCard(question, `${trade} finish date is not in the schedule.`, asOf, "Primavera P6");
@@ -622,6 +625,9 @@ function otherTradeFinishAnswer(
     trades: skip ? { exclude: [skip] } : undefined,
     groupBy: "trade",
   });
+  if (!queried.ok && queried.code === "needs-reimport") {
+    return progressCard(question, "Import the schedule again.", "", "");
+  }
   const rows = (queried.ok ? queried.groups : [])
     .filter((row) => row.finish)
     .map((row) => ({
@@ -700,6 +706,11 @@ function riskAnswer(projects: Project[], question: string): Answer {
     return card;
   }
   const risky = oldChatSchedule(projects, { critical: true, atRisk: true });
+  if (!risky.ok && risky.code === "needs-reimport") {
+    const card = progressCard(question, "Critical path is not available.", "", "");
+    card.rest = "Import the schedule again.";
+    return card;
+  }
   const shown = critical.rows;
   const atRisk = risky.ok ? risky.rows : [];
   const asOf = critical.dataDate;

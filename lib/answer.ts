@@ -615,7 +615,7 @@ function compose(question: string, results: PartResult[]): Answer {
     if (sentence && sentenceOk(sentence, allowed)) leads.push(sentence);
     const extra = countRest(result);
     if (extra && sentenceOk(extra, allowed)) rests.push(extra);
-    if (result.aside && sentenceOk(result.aside, allowed)) gaps.push(result.aside);
+    if (result.aside && result.aside !== sentence && sentenceOk(result.aside, allowed)) gaps.push(result.aside);
     if (result.plan.ask === "trend" && result.points.length < 3) {
       const note = "There is no trend yet.";
       if (sentenceOk(note, allowed)) rests.push(note);
@@ -690,6 +690,7 @@ function visualAsk(visual: Answer["visual"]): PlanAsk {
 
 function finding(result: PartResult) {
   const { plan, facts } = result;
+  if (result.aside === "Import the schedule again.") return result.aside;
   if (plan.ask === "group") {
     const rows = result.rank;
     if (rows.length === 0) return `0 ${noun(plan.source, 0)} ${state(plan)}.`;
@@ -838,7 +839,16 @@ function runSchedule(projects: Project[], plan: Plan): PartResult {
     places,
     projects: plan.project && knownName(plan.project, projects.map((project) => project.name)) ? [plan.project] : undefined,
   });
-  if (!queried.ok) return { plan, facts: [], files, aside: "", points: [], rank: [] };
+  if (!queried.ok) {
+    return {
+      plan,
+      facts: [],
+      files,
+      aside: queried.code === "needs-reimport" ? "Import the schedule again." : "",
+      points: [],
+      rank: [],
+    };
+  }
   const facts = queried.rows.map((row) => ({
     projectId: row.projectId,
     projectName: row.projectName,

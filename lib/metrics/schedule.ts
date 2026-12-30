@@ -38,9 +38,6 @@ export function querySchedule(projects: Project[], query: ScheduleQuery = {}): M
   if (schedules.length === 0) {
     return error("missing-source", "sources", "p6-schedule", acceptedSources(projects).map((item) => item.preset));
   }
-  if (schedules.some((item) => item.version.needsScheduleReimport)) {
-    return error("needs-reimport", "sources", "p6-schedule", ["Import the schedule again"]);
-  }
 
   const trades = named(checkNameFilter(query.trades, "trades"), tradeNames(projects), "trades");
   if ("ok" in trades) return trades;
@@ -79,6 +76,9 @@ export function querySchedule(projects: Project[], query: ScheduleQuery = {}): M
   const selected = schedules.filter((item) => nameAllowed(item.project.name, namedProjects));
   if (selected.length === 0) {
     return error("missing-source", "sources", "p6-schedule", acceptedSources(projects).map((item) => item.preset));
+  }
+  if (selected.some((item) => item.version.needsScheduleReimport)) {
+    return error("needs-reimport", "sources", "p6-schedule", ["Import the schedule again"]);
   }
   const dataDate = scheduleDate(selected[0]!.version);
   const rows = selected.flatMap((item) => activityRows(item, dataDate)).filter((row) => {
