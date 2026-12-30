@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import path from "node:path";
 import type { Answer } from "./answer";
+import { accountPreflight, persistAccounts, populateAccounts } from "./accounts";
 import { keepAudit, logLines, personWho, settleInvites, writeAudit } from "./audit";
 import { clockNow, clockToday } from "./clock";
 import { sql, transaction } from "./db";
@@ -34,6 +35,7 @@ import { inviteEmailMatches, inviteExpired, inviteExpiry, newInviteToken } from 
 import { canCreateOn, customerRole, isCustomerRole, mayAdmin, mayImport, maySave, roleOnProject, usesLegacyRoles } from "./roles";
 import { sendInviteMail } from "./mail";
 import { appPublicOrigin, publishedHost } from "./origin";
+import type { AccountRow } from "./accounts";
 import {
   bindOperator,
   customerHasAdmin,
@@ -85,6 +87,7 @@ type StoreFile = {
   founder?: Person;
   operators?: Person[];
   audit?: AuditLine[];
+  accounts?: AccountRow[];
 };
 
 export type RailChat = { id: string; title: string };
@@ -162,11 +165,31 @@ export async function addCustomerRecord(
   });
 }
 
+export async function customerAccountPreflight(stage: DataStage) {
+  if (process.env.COOPAI_STORE) {
+    const store = readFileShell();
+    settleStore(store);
+    return accountPreflight(store);
+  }
+  const rows = await sql<{ document: unknown }>("select document from app_store where stage = $1", [stage]);
+  const store = normalize(rows[0]?.document);
+  settleStore(store);
+  return accountPreflight(store);
+}
+
+export async function prepareCustomerAccounts(stage: DataStage) {
+  return update(stage, (store) => {
+    populateAccounts(store);
+    return { ok: true };
+  });
+}
+
 export async function ensureFounder(stage: DataStage, person: Person) {
   return update(stage, (store) => {
     keepOperators(store);
     bindSignedIn(store, person);
     if (hasFounder(store)) return { ok: true };
+    if (publishedHost()) return { ok: true };
     if (!canBecomeFounder(store, person)) return { ok: true };
     store.founder = { sub: person.sub, email: person.email, name: person.name };
     store.operators = [{ sub: person.sub, email: person.email, name: person.name }];
@@ -1091,8 +1114,10 @@ async function update<T extends { ok: boolean }>(stage: DataStage, fn: (store: S
   if (process.env.COOPAI_STORE) {
     const draft = structuredClone(rows ? readFullFileStore() : readFileShell());
     const before = settleStore(draft);
+    populateAccounts(draft);
     const result = fn(draft);
     const after = settleStore(draft);
+    populateAccounts(draft);
     const versionIds = [...before.versionIds, ...after.versionIds];
     if (result.ok || before.changed || after.changed) {
       writeSplitStore(draft, rows);
@@ -1113,13 +1138,16 @@ async function update<T extends { ok: boolean }>(stage: DataStage, fn: (store: S
     if (inlineRecords(draft)) await saveSplit(query, stage, draft, true);
     if (rows) putRecords(draft, await readRecordRows(query, stage));
     const before = settleStore(draft);
+    populateAccounts(draft);
     const result = fn(draft);
     const after = settleStore(draft);
+    populateAccounts(draft);
     const versionIds = [...before.versionIds, ...after.versionIds];
     if (result.ok || before.changed || after.changed) await saveSplit(query, stage, draft, rows || versionIds.length > 0);
     if (versionIds.length > 0) {
       await query("delete from app_records where stage = $1 and version_id = any($2::text[])", [stage, versionIds]);
     }
+    await persistAccounts(draft.accounts ?? []);
     return result;
   });
 }
@@ -1926,7 +1954,8 @@ async function readShell(stage: DataStage): Promise<StoreFile> {
   if (process.env.COOPAI_STORE) {
     const store = readFileShell();
     const sweep = settleStore(store);
-    if (sweep.changed) {
+    const accountsChanged = populateAccounts(store);
+    if (sweep.changed || accountsChanged) {
       writeFileStore(store);
       dropRecordIds(sweep.versionIds);
     }
@@ -1937,7 +1966,7 @@ async function readShell(stage: DataStage): Promise<StoreFile> {
   );
   const rows = await sql<{ document: unknown }>("select document from app_store where stage = $1", [stage]);
   const store = normalize(rows[0]?.document);
-  if (inlineRecords(store) || settleStore(structuredClone(store)).changed) {
+  if (inlineRecords(store) || settleStore(structuredClone(store)).changed || populateAccounts(structuredClone(store))) {
     return transaction(async (query) => {
       await query(
         "insert into app_store (stage, document) values ($1, '{\"projects\":[]}'::jsonb) on conflict (stage) do nothing",
@@ -1947,16 +1976,19 @@ async function readShell(stage: DataStage): Promise<StoreFile> {
       const draft = normalize(locked[0]?.document);
       if (inlineRecords(draft)) await saveSplit(query, stage, draft, true);
       const sweep = settleStore(draft);
-      if (sweep.changed) {
+      const accountsChanged = populateAccounts(draft);
+      if (sweep.changed || accountsChanged) {
         await saveSplit(query, stage, draft, sweep.versionIds.length > 0);
         if (sweep.versionIds.length > 0) {
           await query("delete from app_records where stage = $1 and version_id = any($2::text[])", [stage, sweep.versionIds]);
         }
       }
+      await persistAccounts(draft.accounts ?? []);
       stripRecords(draft);
       return draft;
     });
   }
+  await persistAccounts(store.accounts ?? []);
   return store;
 }
 
