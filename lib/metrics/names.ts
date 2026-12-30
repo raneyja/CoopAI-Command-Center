@@ -24,7 +24,7 @@ export function asFilter(value: NameFilter | string[] | undefined): NameFilter {
 export function emptyFilters(): AppliedFilters {
   return {
     sources: [],
-    status: [],
+    status: {},
     places: {},
     trades: {},
     companies: {},

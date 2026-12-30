@@ -126,6 +126,68 @@ test("metrics group, exclude, and keep several places without widening the resul
   assert.equal(otherProgress.rows.every((row) => row.label !== "Electrical"), true);
 });
 
+test("progress and schedule honor exclude and status filters", async () => {
+  const project = await loadDemo();
+
+  const withoutElectrical = queryProgress([project], { trades: { exclude: ["Electrical"] } });
+  assert.equal(withoutElectrical.ok, true);
+  if (!withoutElectrical.ok) return;
+  assert.equal(withoutElectrical.rows.some((row) => row.installedPct === 98.5), false);
+  assert.equal(withoutElectrical.rows.length, 0);
+  assert.deepEqual(withoutElectrical.filters.trades.exclude, ["Electrical"]);
+
+  const withoutFloor = queryProgress([project], { places: { exclude: ["Floor 1"] } });
+  assert.equal(withoutFloor.ok, true);
+  if (!withoutFloor.ok) return;
+  assert.equal(withoutFloor.rows.some((row) => row.installedPct === 98.5), false);
+
+  const electricalWithoutFloor = queryProgress([project], { trades: ["Electrical"], places: { exclude: ["Floor 1"] } });
+  assert.equal(electricalWithoutFloor.ok, true);
+  if (!electricalWithoutFloor.ok) return;
+  assert.equal(electricalWithoutFloor.rows.some((row) => row.installedPct === 86.5), false);
+
+  const projectGroup = queryProgress([project], { trades: ["Electrical"], groupBy: "project" });
+  assert.equal(projectGroup.ok, true);
+  if (!projectGroup.ok) return;
+  assert.equal(projectGroup.rows.some((row) => row.installedPct === 98.5), false);
+
+  const tradeGroup = queryProgress([project], { places: { exclude: ["Floor 1"] }, groupBy: "trade" });
+  assert.equal(tradeGroup.ok, true);
+  if (!tradeGroup.ok) return;
+  assert.equal(tradeGroup.rows.some((row) => row.installedPct === 86.5), false);
+
+  const severalTrades = queryProgress([project], { trades: ["Electrical", "Stair"], groupBy: "trade" });
+  assert.equal(severalTrades.ok, true);
+  if (!severalTrades.ok) return;
+  assert.deepEqual(severalTrades.rows.map((row) => row.label).sort(), ["Electrical", "Stair"]);
+
+  const otherFinish = querySchedule([project], { trades: { exclude: ["Electrical"] } });
+  assert.equal(otherFinish.ok, true);
+  if (!otherFinish.ok) return;
+  assert.equal(otherFinish.finish === "2027-03-02", false);
+  assert.equal(otherFinish.rows.some((row) => row.trade === "Electrical"), false);
+  assert.equal(otherFinish.total > 0, true);
+  assert.deepEqual(otherFinish.filters.trades.exclude, ["Electrical"]);
+
+  const openFinish = querySchedule([project], { status: "open" });
+  assert.equal(openFinish.ok, true);
+  if (!openFinish.ok) return;
+  assert.equal(openFinish.finish === "2027-03-02", false);
+  assert.deepEqual(openFinish.filters.status.include, ["open"]);
+
+  const notClosed = queryRecords([project], { sources: ["procore-punch"], status: { exclude: ["closed"] } });
+  assert.equal(notClosed.ok, true);
+  if (!notClosed.ok) return;
+  assert.deepEqual(notClosed.filters.status.exclude, ["closed"]);
+  assert.equal(notClosed.rows.every((row) => row.meaning !== "closed"), true);
+
+  const notCritical = querySchedule([project], { critical: false });
+  assert.equal(notCritical.ok, true);
+  if (!notCritical.ok) return;
+  assert.equal(notCritical.filters.critical, false);
+  assert.equal(notCritical.rows.every((row) => row.critical === false), true);
+});
+
 test("metrics return typed errors for an unknown name and a missing source", async () => {
   const project = await loadDemo();
 

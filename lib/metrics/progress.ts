@@ -58,7 +58,7 @@ export function queryProgress(projects: Project[], query: ProgressQuery = {}): M
   filters.limit = query.limit ?? null;
   filters.pace = query.pace ?? "";
 
-  const scoped = captures.filter((row) => nameAllowed(row.project.name, namedProjects));
+  const scoped = captures.filter((row) => nameAllowed(row.project.name, namedProjects) && rowFits(row, trades, places, categories));
   let rows: ProgressRow[];
   let single = false;
   if (query.groupBy) {
@@ -130,23 +130,29 @@ function scopeRows(
   }
 
   if (place) {
-    const placed = captures.filter((row) => placeRows(row.record, place, trade, category) && excludedOut(row, trades, places, categories));
-    if (placed.length !== 1 || mixedUnits(placed.map((row) => row.record))) return { rows: [], single: false };
-    return { rows: [toProgress(placed[0], place)], single: true };
+    const placed = captures.filter((row) => placeRows(row.record, place, trade, category));
+    if (placed.length === 1 && !mixedUnits(placed.map((row) => row.record))) {
+      return { rows: [toProgress(placed[0], place)], single: true };
+    }
+    if (!hasExclude(trades) && !hasExclude(places) && !hasExclude(categories)) return { rows: [], single: false };
+    return oneTotal(captures, trades, places, categories);
   }
 
   if (!trade && !category) {
-    const overalls = projectOveralls(captures.filter((row) => excludedOut(row, trades, places, categories)));
-    return { rows: overalls.map((row) => toProgress(row, row.project.name)), single: overalls.length === 1 };
+    if (!hasNameFilter(trades) && !hasNameFilter(places) && !hasNameFilter(categories)) {
+      const overalls = projectOveralls(captures);
+      return { rows: overalls.map((row) => toProgress(row, row.project.name)), single: overalls.length === 1 };
+    }
+    return oneTotal(captures, trades, places, categories);
   }
 
   const grain = captures.filter((row) => {
-    if (!excludedOut(row, trades, places, categories)) return false;
     if (category) return categoryGrainRow(row.record, trade, category);
     return sameGrain(row.record, trade, "");
   });
-  if (grain.length !== 1) return { rows: [], single: false };
-  return { rows: [toProgress(grain[0], trade || category)], single: true };
+  if (grain.length === 1) return { rows: [toProgress(grain[0], trade || category)], single: true };
+  if (!hasExclude(trades) && !hasExclude(places) && !hasExclude(categories)) return { rows: [], single: false };
+  return oneTotal(captures, trades, places, categories);
 }
 
 function groupedRows(
@@ -157,17 +163,27 @@ function groupedRows(
   categories: { include?: string[]; exclude?: string[] },
 ) {
   if (groupBy === "project") {
-    return projectOveralls(captures.filter((row) => excludedOut(row, trades, places, categories))).map((row) => toProgress(row, row.project.name));
+    if (!hasNameFilter(trades) && !hasNameFilter(places) && !hasNameFilter(categories)) {
+      return projectOveralls(captures).map((row) => toProgress(row, row.project.name));
+    }
+    const byProject = new Map<string, CaptureRow[]>();
+    for (const row of captures) {
+      const list = byProject.get(row.project.id) ?? [];
+      list.push(row);
+      byProject.set(row.project.id, list);
+    }
+    return [...byProject.values()].flatMap((rows) => oneTotal(rows, trades, places, categories).rows.map((row) => ({ ...row, label: row.projectName })));
   }
   const place = places.include?.length === 1 ? places.include[0] ?? "" : "";
   const trade = trades.include?.length === 1 ? trades.include[0] ?? "" : "";
   const category = categories.include?.length === 1 ? categories.include[0] ?? "" : "";
   const scoped = captures.filter((row) => {
-    if (!excludedOut(row, trades, places, categories)) return false;
     if (trade && tradeName(row.record).toLowerCase() !== trade.toLowerCase()) return false;
     if (category && (row.record.category || "").toLowerCase() !== category.toLowerCase()) return false;
     if (place && !placeHit(row.record, place)) return false;
     if (places.include && places.include.length > 1 && !places.include.some((name) => placeHit(row.record, name))) return false;
+    if (trades.include && trades.include.length > 1 && !trades.include.some((name) => folded(tradeName(row.record)) === folded(name))) return false;
+    if (categories.include && categories.include.length > 1 && !categories.include.some((name) => folded(row.record.category || "") === folded(name))) return false;
     return true;
   });
   const multi = new Set(scoped.map((row) => row.project.id)).size > 1;
@@ -178,16 +194,94 @@ function groupedRows(
   return uniqueProgress(scoped.filter((row) => placeRollup(row.record, trade, category, kind)), (row) => label(placeLabel(row.record, kind), row));
 }
 
-function excludedOut(
+function hasNameFilter(filter: { include?: string[]; exclude?: string[] }) {
+  return Boolean(filter.include?.length || filter.exclude?.length);
+}
+
+function hasExclude(filter: { include?: string[]; exclude?: string[] }) {
+  return Boolean(filter.exclude?.length);
+}
+
+function tradeAll(record: ImportRecord) {
+  const trade = tradeName(record);
+  return !trade || trade.toLowerCase() === "overall";
+}
+
+function categoryAll(record: ImportRecord) {
+  const category = (record.category || "").trim();
+  return !category || category.toLowerCase() === "all";
+}
+
+function placeAll(record: ImportRecord) {
+  return rollupPlace(record.floorRaw || "") && rollupPlace(record.zoneRaw || "");
+}
+
+function rowFits(
   row: CaptureRow,
   trades: { include?: string[]; exclude?: string[] },
   places: { include?: string[]; exclude?: string[] },
   categories: { include?: string[]; exclude?: string[] },
 ) {
-  if (trades.exclude?.some((name) => folded(tradeName(row.record)) === folded(name))) return false;
-  if (places.exclude?.some((name) => placeHit(row.record, name))) return false;
-  if (categories.exclude?.some((name) => folded(row.record.category || "") === folded(name))) return false;
+  const record = row.record;
+  if (trades.exclude?.length && (tradeAll(record) || trades.exclude.some((name) => folded(tradeName(record)) === folded(name)))) return false;
+  if (trades.include?.length && (tradeAll(record) || !trades.include.some((name) => folded(tradeName(record)) === folded(name)))) return false;
+  if (categories.exclude?.length && (categoryAll(record) || categories.exclude.some((name) => folded(record.category || "") === folded(name)))) return false;
+  if (categories.include?.length && (categoryAll(record) || !categories.include.some((name) => folded(record.category || "") === folded(name)))) return false;
+  if (places.exclude?.some((name) => placeAll(record) || placeHit(record, name) || floorContains(record, name))) return false;
+  if (places.include?.length && (placeAll(record) || !places.include.some((name) => placeHit(record, name)))) return false;
   return true;
+}
+
+function floorContains(record: ImportRecord, place: string) {
+  const floor = (record.floorRaw || "").trim();
+  const zone = (record.zoneRaw || "").trim();
+  return floor.toLowerCase() === place.toLowerCase() && !rollupPlace(zone);
+}
+
+function oneTotal(
+  captures: CaptureRow[],
+  trades: { include?: string[]; exclude?: string[] },
+  places: { include?: string[]; exclude?: string[] },
+  categories: { include?: string[]; exclude?: string[] },
+): { rows: ProgressRow[]; single: boolean } {
+  const totals = captures.filter((row) => scopeTotal(row.record, trades, places, categories));
+  if (totals.length !== 1 || mixedUnits(totals.map((row) => row.record))) return { rows: [], single: false };
+  const row = totals[0]!;
+  const label = places.include?.length === 1
+    ? places.include[0]!
+    : trades.include?.length === 1
+      ? trades.include[0]!
+      : categories.include?.length === 1
+        ? categories.include[0]!
+        : tradeAll(row.record)
+          ? row.project.name
+          : tradeName(row.record);
+  return { rows: [toProgress(row, label)], single: true };
+}
+
+function scopeTotal(
+  record: ImportRecord,
+  trades: { include?: string[]; exclude?: string[] },
+  places: { include?: string[]; exclude?: string[] },
+  categories: { include?: string[]; exclude?: string[] },
+) {
+  if (categories.include?.length === 1) {
+    if ((record.category || "").toLowerCase() !== categories.include[0]!.toLowerCase()) return false;
+  } else if (!categoryAll(record)) return false;
+
+  if (trades.include?.length === 1) {
+    if (tradeName(record).toLowerCase() !== trades.include[0]!.toLowerCase()) return false;
+  } else if (trades.include?.length || trades.exclude?.length) {
+    if (tradeAll(record)) return false;
+  } else if (!tradeAll(record)) return false;
+
+  if (places.include?.length === 1) return placeRows(record, places.include[0]!, trades.include?.length === 1 ? trades.include[0]! : "", categories.include?.length === 1 ? categories.include[0]! : "");
+  if (places.include?.length || places.exclude?.length) {
+    const floor = (record.floorRaw || "").trim();
+    const zone = (record.zoneRaw || "").trim();
+    return !rollupPlace(floor) && rollupPlace(zone);
+  }
+  return placeAll(record);
 }
 
 function uniqueProgress(rows: CaptureRow[], labelOf: (row: CaptureRow) => string) {

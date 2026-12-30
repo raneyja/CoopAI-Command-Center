@@ -133,11 +133,11 @@ These follow `docs/product-brief.md` section 13 and the current code.
 | Trend | Count of the same filtered records at each accepted export date. Fewer than 3 dates is not a trend. |
 | Place | Mapped place, including places under it. Unconfirmed location text does not match. |
 | Progress % | Installed quantity divided by total quantity for one trade and category, latest capture. Shown to one decimal. |
-| Progress grain | Trade rollup: that trade, category All unless a category is named, floor and zone All. Place rollup: Overall trade unless a trade is named, category All, floor set and zone All for a floor. Project overall: Overall, All, floor and zone All. |
+| Progress grain | Trade rollup: that trade, category All unless a category is named, floor and zone All. Place rollup: Overall trade unless a trade is named, category All, floor set and zone All for a floor. Project overall: Overall, All, floor and zone All. A rollup that still contains an excluded trade, place, or category is not returned. If the remaining capture has one matching total, that total is returned. If it does not, no progress row is returned. Percents are not averaged. |
 | Planned % | Planned percent on that same capture row. |
 | Days ahead or behind | The ahead/behind days on that same capture row. Negative is behind. |
 | Progress change | Not calculated. One capture means no trend. |
-| Project finish | The scheduled finish on the accepted P6 file. If the files disagree, there is no single date. |
+| Project finish | The scheduled finish on the accepted P6 file, and only when the query has no trade, place, status, critical-path, or at-risk filter. If the files disagree, there is no single date. Any of those filters, including an exclude, uses the latest finish among the activities that remain. |
 | Trade finish | The latest scheduled finish among that trade’s activities. |
 | Place finish | The latest scheduled finish among activities in that place. |
 | Other trades finish | Each remaining trade’s latest finish, latest finish first. |

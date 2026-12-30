@@ -45,7 +45,7 @@ export function querySchedule(projects: Project[], query: ScheduleQuery = {}): M
   filters.trades = trades;
   filters.places = places;
   filters.projects = namedProjects;
-  filters.status = resolvedStatus.include ?? [];
+  filters.status = resolvedStatus;
   filters.critical = query.critical === true ? true : query.critical === false ? false : null;
   filters.atRisk = query.atRisk === true ? true : query.atRisk === false ? false : null;
   filters.groupBy = query.groupBy ?? "";
@@ -69,9 +69,17 @@ export function querySchedule(projects: Project[], query: ScheduleQuery = {}): M
   const sorted = sortActivities(rows, query.sort);
   const limited = query.limit ? sorted.slice(0, query.limit) : sorted;
   const groups = query.groupBy ? finishGroups(sorted, query.groupBy) : [];
+  const filtered = Boolean(
+    trades.include?.length || trades.exclude?.length
+    || places.include?.length || places.exclude?.length
+    || namedProjects.include?.length || namedProjects.exclude?.length
+    || resolvedStatus.include?.length || resolvedStatus.exclude?.length
+    || query.critical === true || query.critical === false
+    || query.atRisk === true || query.atRisk === false,
+  );
   const finish = query.groupBy
     ? ""
-    : trades.include?.length || places.include?.length || query.critical || query.atRisk
+    : filtered
       ? latestFinish(sorted)
       : projectFinish(schedules);
 

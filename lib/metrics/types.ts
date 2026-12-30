@@ -24,7 +24,7 @@ export type NameFilter = {
 
 export type AppliedFilters = {
   sources: string[];
-  status: string[];
+  status: NameFilter;
   places: NameFilter;
   trades: NameFilter;
   companies: NameFilter;

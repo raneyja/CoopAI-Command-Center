@@ -60,7 +60,7 @@ export function queryRecords(projects: Project[], query: RecordQuery): MetricRes
 
   const filters = emptyFilters();
   filters.sources = sources;
-  filters.status = resolvedStatus.include ?? [];
+  filters.status = resolvedStatus;
   filters.places = places;
   filters.trades = trades;
   filters.companies = companies;
