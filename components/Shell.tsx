@@ -17,6 +17,7 @@ export function Shell({
   hideSources = false,
   hideWork = false,
   peopleHref,
+  logHref,
   operatorHref,
   children,
 }: {
@@ -28,6 +29,7 @@ export function Shell({
   hideSources?: boolean;
   hideWork?: boolean;
   peopleHref?: string;
+  logHref?: string;
   operatorHref?: string;
   children: React.ReactNode;
 }) {
@@ -96,6 +98,11 @@ export function Shell({
                   People
                 </Link>
               )}
+              {project || !logHref ? null : (
+                <Link className={path.startsWith("/log") ? "nav-link active" : "nav-link"} href={logHref}>
+                  Log
+                </Link>
+              )}
               {project || !operatorHref ? null : (
                 <Link className="nav-link" href={operatorHref}>
                   Operator
@@ -129,6 +136,11 @@ export function Shell({
                   {peopleHref ? (
                     <Link className={path.startsWith("/people") ? "nav-link active" : "nav-link"} href={peopleHref}>
                       People
+                    </Link>
+                  ) : null}
+                  {logHref ? (
+                    <Link className={path.startsWith("/log") ? "nav-link active" : "nav-link"} href={logHref}>
+                      Log
                     </Link>
                   ) : null}
                   {operatorHref ? (

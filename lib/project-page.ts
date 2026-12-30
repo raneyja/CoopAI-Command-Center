@@ -1,6 +1,6 @@
 import { cache } from "react";
 import { notFound } from "next/navigation";
-import { listProjectShells, listProjects, projectFor, projectShell, roleForProject } from "@/lib/store";
+import { listProjectShells, listProjects, noteAccessDenied, projectFor, projectShell, roleForProject } from "@/lib/store";
 import type { SeatRole } from "@/lib/roles";
 import type { Project } from "@/lib/types";
 import { currentViewer, type Viewer } from "@/lib/viewer";
@@ -15,9 +15,15 @@ export const openProject = cache(async (id: string): Promise<{ project: Project;
   const viewer = await currentViewer();
   if (!viewer) return null;
   const project = await projectShell(viewer.stage, id, viewer);
-  if (!project) notFound();
+  if (!project) {
+    await noteAccessDenied(viewer.stage, viewer);
+    notFound();
+  }
   const role = await roleForProject(viewer.stage, viewer, id);
-  if (!role) notFound();
+  if (!role) {
+    await noteAccessDenied(viewer.stage, viewer);
+    notFound();
+  }
   return { project, role, viewer };
 });
 

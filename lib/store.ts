@@ -1,7 +1,8 @@
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import path from "node:path";
 import type { Answer } from "./answer";
-import { clockToday } from "./clock";
+import { keepAudit, logLines, personWho, settleInvites, writeAudit } from "./audit";
+import { clockNow, clockToday } from "./clock";
 import { sql, transaction } from "./db";
 import { doxelPlaceKey, matchDoxelPlace, missingDoxelPlaces } from "./doxel-places";
 import { applyMissingValues, matchAddedValues, type ConfirmedValue } from "./missing-values";
@@ -48,12 +49,14 @@ import {
   seatsFull,
   seatsUsed,
   skipsSubscriptionLock,
+  statusLabel,
   subscriptionOf,
   usesSeatLimit,
 } from "./operators";
 import { asPreset, distinctTrades, scopeGate, scopeLabel } from "./presets";
 import { DEFAULT_TIME_ZONE, isTimeZone, structureById } from "./setup";
 import type {
+  AuditLine,
   ColumnChoice,
   Added,
   Created,
@@ -80,6 +83,7 @@ type StoreFile = {
   portfolio?: { customerId: string; questions: string[] }[];
   founder?: Person;
   operators?: Person[];
+  audit?: AuditLine[];
 };
 
 export type RailChat = { id: string; title: string };
@@ -227,6 +231,7 @@ export async function createCustomerAccount(stage: DataStage, person: Person, na
       legacyRoles: false,
       subscription: { startDate: "", endDate: "", seats: 0, status: "active" },
     });
+    writeAudit(store, id, personWho(person), `Created ${company}`);
     return { ok: true, id };
   });
 }
@@ -253,7 +258,12 @@ export async function saveSubscriptionRecord(
     if (!customer) return { ok: false, code: "missing-customer" };
     keepCustomerAccount(customer);
     if (usesSeatLimit(customer) && seats < seatsUsed(customer)) return { ok: false, code: "seats-cut" };
+    const previous = subscriptionOf(customer);
     customer.subscription = { startDate, endDate, seats, status };
+    if (previous.seats !== seats) writeAudit(store, customer.id, personWho(person), `Changed seats to ${seats}`);
+    if (previous.startDate !== startDate || previous.endDate !== endDate || previous.status !== status) {
+      writeAudit(store, customer.id, personWho(person), `Changed the subscription to ${statusLabel(status)}`);
+    }
     return { ok: true };
   });
 }
@@ -289,6 +299,7 @@ export async function inviteCustomerAdminRecord(
     if (seatsFull(customer)) return { ok: false, code: "seats-used" };
     customer.invites = customer.invites ?? [];
     customer.invites.push({ id: crypto.randomUUID(), name, email, role: "admin", token, invitedBy, sentAt, expiresAt });
+    writeAudit(store, customer.id, personWho(person), `Sent an invite to ${email}`);
     return { ok: true, company: customer.name };
   });
   if (!stored.ok) return stored;
@@ -327,6 +338,8 @@ export async function resendCustomerInviteRecord(
     invite.invitedBy = invitedBy;
     invite.sentAt = sentAt;
     invite.expiresAt = expiresAt;
+    invite.expiredLogged = false;
+    writeAudit(store, customer.id, personWho(person), `Sent an invite to ${invite.email}`);
     return { ok: true, company: customer.name, email: invite.email, name: invite.name };
   });
   if (!stored.ok) return stored;
@@ -392,6 +405,8 @@ export async function confirmInviteRecord(stage: DataStage, person: Person, toke
       if (found.invite.name) placed.name = found.invite.name;
     }
     found.customer.invites = (found.customer.invites ?? []).filter((item) => item.id !== found.invite.id);
+    writeAudit(store, found.customer.id, personWho(person), "Accepted the invite");
+    writeAudit(store, found.customer.id, personWho(person), "Signed in");
     return { ok: true };
   });
 }
@@ -436,6 +451,7 @@ export async function inviteCustomerPersonRecord(
     if (seatsFull(customer)) return { ok: false, code: "seats-used" };
     customer.invites = customer.invites ?? [];
     customer.invites.push({ id: crypto.randomUUID(), name, email, role, token, invitedBy, sentAt, expiresAt });
+    writeAudit(store, customer.id, personWho(person), `Sent an invite to ${email}`);
     return { ok: true, company: customer.name };
   });
   if (!stored.ok) return stored;
@@ -472,6 +488,8 @@ export async function resendCustomerPersonInviteRecord(
     invite.invitedBy = invitedBy;
     invite.sentAt = sentAt;
     invite.expiresAt = expiresAt;
+    invite.expiredLogged = false;
+    writeAudit(store, customer.id, personWho(person), `Sent an invite to ${invite.email}`);
     return { ok: true, company: customer.name, email: invite.email, name: invite.name };
   });
   if (!stored.ok) return stored;
@@ -529,6 +547,60 @@ export async function customerPeople(stage: DataStage, person: Person) {
   };
 }
 
+export async function customerLog(stage: DataStage, person: Person) {
+  const store = await readShell(stage);
+  const customer = customerFor(store.customers ?? [], person);
+  if (!customer || lockOn(store, person) || usesLegacyRoles(customer) || customerRole(customer, person) !== "admin") {
+    if (customer && !lockOn(store, person)) await noteAccessDenied(stage, person, customer.id);
+    return null;
+  }
+  return {
+    name: customer.name,
+    lines: logLines(store, customer.id, false),
+  };
+}
+
+export async function operatorCustomerLog(stage: DataStage, person: Person, customerId: string) {
+  const access = await operatorAccess(stage, person);
+  if (!access.operator) {
+    await noteAccessDenied(stage, person);
+    return null;
+  }
+  const store = await readShell(stage);
+  const customer = (store.customers ?? []).find((item) => item.id === customerId);
+  if (!customer) return null;
+  return {
+    name: customer.name,
+    lines: logLines(store, customer.id, true),
+  };
+}
+
+export async function noteSignIn(stage: DataStage, person: Person) {
+  return update(stage, (store) => {
+    const customer = customerFor(store.customers ?? [], person);
+    const customerId = customer?.id ?? (isOperator(store, person) ? "" : "");
+    if (!customer && !isOperator(store, person)) return { ok: true };
+    const who = personWho(person);
+    const today = clockToday();
+    const already = (store.audit ?? []).some(
+      (line) => line.customerId === customerId && line.who === who && line.what === "Signed in" && line.at.slice(0, 10) === today,
+    );
+    if (!already) writeAudit(store, customerId, who, "Signed in");
+    return { ok: true };
+  });
+}
+
+export async function noteAccessDenied(stage: DataStage, person: Person, customerId = "") {
+  return update(stage, (store) => {
+    const customer = customerId
+      ? (store.customers ?? []).find((item) => item.id === customerId)
+      : customerFor(store.customers ?? [], person);
+    const id = customer?.id ?? "";
+    writeAudit(store, id, personWho(person), "Access denied");
+    return { ok: true };
+  });
+}
+
 export async function setCustomerRoleRecord(stage: DataStage, person: Person, email: string, role: string): Promise<Ok | Fail> {
   if (!isCustomerRole(role)) return { ok: false, code: "bad-role" };
   return update(stage, (store) => {
@@ -540,9 +612,25 @@ export async function setCustomerRoleRecord(stage: DataStage, person: Person, em
     const seat = customer.people.find((item) => emailKey(item.email) === emailKey(email));
     if (!seat) return { ok: false, code: "missing-person" };
     if (role === "standard" && lastAdminBlocked(customer, seat)) return { ok: false, code: "need-customer-admin" };
+    const previous = seat.role === "standard" ? "standard" : "admin";
+    const held = [...(seat.projectIds ?? [])];
     seat.role = role;
     seat.admin = role === "admin";
     if (role === "admin") seat.projectIds = [];
+    if (previous !== role) {
+      writeAudit(
+        store,
+        customer.id,
+        personWho(person),
+        `Changed ${seat.name || seat.email} to ${role === "standard" ? "Standard user" : "Admin"}`,
+      );
+    }
+    if (role === "admin") {
+      const names = new Map(store.projects.filter((project) => project.customerId === customer.id).map((project) => [project.id, project.name]));
+      for (const id of held) {
+        writeAudit(store, customer.id, personWho(person), `Removed ${names.get(id) ?? "a project"} from ${seat.name || seat.email}`);
+      }
+    }
     return { ok: true };
   });
 }
@@ -557,7 +645,16 @@ export async function assignProjectsRecord(stage: DataStage, person: Person, ema
     const seat = customer.people.find((item) => emailKey(item.email) === emailKey(email));
     if (!seat || seat.role !== "standard") return { ok: false, code: "missing-person" };
     const allowed = new Set(store.projects.filter((project) => project.customerId === customer.id).map((project) => project.id));
-    seat.projectIds = [...new Set(projectIds.filter((id) => allowed.has(id)))];
+    const previous = new Set(seat.projectIds ?? []);
+    const next = [...new Set(projectIds.filter((id) => allowed.has(id)))];
+    seat.projectIds = next;
+    const names = new Map(store.projects.filter((project) => project.customerId === customer.id).map((project) => [project.id, project.name]));
+    for (const id of next) {
+      if (!previous.has(id)) writeAudit(store, customer.id, personWho(person), `Assigned ${names.get(id) ?? "a project"} to ${seat.name || seat.email}`);
+    }
+    for (const id of previous) {
+      if (!next.includes(id)) writeAudit(store, customer.id, personWho(person), `Removed ${names.get(id) ?? "a project"} from ${seat.name || seat.email}`);
+    }
     return { ok: true };
   });
 }
@@ -577,6 +674,7 @@ export async function removeCustomerPersonRecord(stage: DataStage, person: Perso
       if (project.customerId !== customer.id) continue;
       project.members = project.members.filter((member) => emailKey(member.email) !== emailKey(email) && (!seat.sub || member.sub !== seat.sub));
     }
+    writeAudit(store, customer.id, personWho(person), `Removed ${seat.name || seat.email}`);
     return { ok: true };
   });
 }
@@ -625,6 +723,7 @@ export async function addOperatorRecord(
     if (findOperator(store.operators ?? [], { sub: "", email, name })) return { ok: false, code: "dup-operator" };
     store.operators = store.operators ?? [];
     store.operators.push({ sub: "", email, name });
+    writeAudit(store, "", personWho(person), `Added operator ${name}`);
     return { ok: true };
   });
 }
@@ -641,6 +740,7 @@ export async function removeOperatorRecord(stage: DataStage, person: Person, ema
       return { ok: false, code: "keep-founder" };
     }
     store.operators = (store.operators ?? []).filter((item) => item !== target);
+    writeAudit(store, "", personWho(person), `Removed operator ${target.name || target.email}`);
     return { ok: true };
   });
 }
@@ -1200,6 +1300,8 @@ export async function saveColumns(
       project.draft.statuses = [];
       project.draft.trades = [];
       project.draft.companies = [];
+      const customer = customerFor(store.customers ?? [], person);
+      if (customer) writeAudit(store, customer.id, personWho(person), `Changed the mapping on ${project.draft.datasetName}`);
     }
     return { ok: true };
   });
@@ -1231,6 +1333,8 @@ export async function saveValues(
     project.draft.trades = savedChoices(trades, input.trades).filter((choice) => tradeNames.has(choice.to));
     project.draft.companies = savedChoices(companies, input.companies).filter((choice) => companyNames.has(choice.to));
     project.draft.valuesConfirmed = true;
+    const customer = customerFor(store.customers ?? [], person);
+    if (customer) writeAudit(store, customer.id, personWho(person), `Changed the mapping on ${project.draft.datasetName}`);
     return { ok: true };
   });
 }
@@ -1389,6 +1493,8 @@ export async function saveMatchRecord(
     const at = choices.findIndex((choice) => choice.raw === raw);
     if (at < 0) choices.push({ raw, to });
     else choices[at] = { raw, to };
+    const customer = customerFor(store.customers ?? [], person);
+    if (customer && project.draft) writeAudit(store, customer.id, personWho(person), `Changed the mapping on ${project.draft.datasetName}`);
     return { ok: true };
   });
 }
@@ -1461,7 +1567,11 @@ export async function acceptImport(
       });
     }
     for (const item of dataset.versions) item.current = item.exportDate === project.draft?.exportDate;
+    const fileName = project.draft.fileName;
+    const datasetName = project.draft.datasetName;
     project.draft = null;
+    const customer = customerFor(store.customers ?? [], person);
+    if (customer) writeAudit(store, customer.id, personWho(person), `Imported ${fileName || datasetName}`);
     return { ok: true };
   }, true);
 }
@@ -1588,6 +1698,8 @@ export async function matchCurrentPlaces(
         record.placeId = pair.to && ids.has(pair.to) ? pair.to : null;
       }
     }
+    const customer = customerFor(store.customers ?? [], person);
+    if (customer) writeAudit(store, customer.id, personWho(person), `Changed the mapping on ${dataset.name}`);
     return { ok: true };
   }, true);
 }
@@ -1974,6 +2086,7 @@ function normalize(value: unknown): StoreFile {
   }
   if (!Array.isArray(parsed.customers)) parsed.customers = [];
   if (!Array.isArray(parsed.portfolio)) parsed.portfolio = [];
+  if (!Array.isArray(parsed.audit)) parsed.audit = [];
   keepCustomers(parsed);
   keepOperators(parsed);
   return parsed;
@@ -2085,11 +2198,14 @@ function settleStore(store: StoreFile) {
   const today = clockToday();
   let changed = false;
   const versionIds: string[] = [];
+  if (keepAudit(store)) changed = true;
+  if (settleInvites(store, clockNow())) changed = true;
   for (const customer of store.customers ?? []) {
     const settled = settleCustomer(store, customer, today);
     if (settled.changed) changed = true;
     versionIds.push(...settled.versionIds);
   }
+  if (keepAudit(store)) changed = true;
   return { changed, versionIds };
 }
 
@@ -2108,6 +2224,7 @@ function settleCustomer(store: StoreFile, customer: Customer, today: string) {
     if (filesDueForDelete(customer, today)) {
       versionIds.push(...deleteCustomerFiles(store, customer.id));
       customer.filesDeleted = true;
+      writeAudit(store, customer.id, "CoopAI", "Deleted files after 90 days");
       changed = true;
     }
   } else {

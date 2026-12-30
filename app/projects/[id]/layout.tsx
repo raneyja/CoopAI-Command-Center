@@ -43,6 +43,7 @@ export default async function ProjectLayout({
       chats={chats}
       hideSources={opened.role === "standard"}
       peopleHref={seat?.role === "admin" ? "/people" : undefined}
+      logHref={seat?.role === "admin" ? "/log" : undefined}
       operatorHref={operatorHref}
     >
       {children}

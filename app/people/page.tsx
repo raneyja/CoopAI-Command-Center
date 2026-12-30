@@ -4,7 +4,7 @@ import { first, Notice } from "@/components/Notice";
 import { Shell } from "@/components/Shell";
 import { operatorRailHref } from "@/lib/operator-page";
 import { seatsUsedLine } from "@/lib/operators";
-import { customerPeople, customerSeat, listProjectShells, subscriptionLock } from "@/lib/store";
+import { customerPeople, customerSeat, listProjectShells, noteAccessDenied, subscriptionLock } from "@/lib/store";
 import { currentViewer } from "@/lib/viewer";
 
 export default async function PeoplePage({
@@ -28,6 +28,7 @@ export default async function PeoplePage({
   const listed = await customerPeople(viewer.stage, viewer);
   const projects = await listProjectShells(viewer.stage, viewer);
   if (!seat || seat.role !== "admin" || !listed) {
+    await noteAccessDenied(viewer.stage, viewer);
     return (
       <Shell viewerName={viewer.name} projects={projects.map((project) => ({ id: project.id, name: project.name }))} operatorHref={operatorHref}>
         <h1>This page is not here.</h1>
@@ -41,6 +42,7 @@ export default async function PeoplePage({
       viewerRole="Admin"
       projects={projects.map((project) => ({ id: project.id, name: project.name }))}
       peopleHref="/people"
+      logHref="/log"
       operatorHref={operatorHref}
     >
       <Notice n={first(query.n)} name={first(query.name)} />
