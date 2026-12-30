@@ -57,6 +57,12 @@ export function noticeText(input: {
       return "The seats already used cannot be cut.";
     case "need-customer-admin":
       return "This customer needs an admin.";
+    case "person-suspended":
+      return "That person is suspended.";
+    case "vendor-held":
+      return "CoopAI made that change.";
+    case "need-confirm":
+      return "Confirm that change.";
     case "has-admin":
       return "This customer already has an admin.";
     case "dup-invite":

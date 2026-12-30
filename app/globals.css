@@ -537,6 +537,9 @@ tr:hover .source-delete,
 
 .foot-role { color: var(--muted); font-size: 12px; margin-top: 2px; }
 .person-email { color: var(--muted); font-size: 13px; }
+.action-done { color: var(--soft); margin: 8px 0 0; }
+.action-fail { color: #e7b4b4; margin: 8px 0 0; }
+.action-form { margin-top: 8px; }
 .name-block { display: flex; flex-direction: column; min-width: 0; }
 .role-pill {
   display: inline-block;
