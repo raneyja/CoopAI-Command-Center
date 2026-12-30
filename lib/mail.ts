@@ -1,4 +1,5 @@
 import { INVITE_FROM, inviteEmailBody, inviteEmailHtml, inviteEmailSubject, type InviteLetter } from "./invite";
+import { publishedHost } from "./origin";
 
 export type InviteMail = {
   from: string;
@@ -31,6 +32,10 @@ export async function sendInviteMail(input: InviteLetter): Promise<{ sent: boole
     html: inviteEmailHtml(input),
   };
   if (keepSentMail()) sent.push(mail);
+  if (!publishedHost() && process.env.COOPAI_E2E_INVITE) {
+    const { writeFileSync } = await import("node:fs");
+    writeFileSync(process.env.COOPAI_E2E_INVITE, input.link);
+  }
   if (!mailCredentialPresent()) return { sent: false };
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",

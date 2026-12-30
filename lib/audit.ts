@@ -114,6 +114,9 @@ function actionFromWhat(what: string) {
   if (what.startsWith("Assigned ")) return "project-assign";
   if (what.startsWith("Removed ") && what.includes(" from ")) return "project-remove";
   if (what.startsWith("Removed ")) return "person-remove";
+  if (what.startsWith("Suspended ") || what.startsWith("CoopAI suspended ")) return "person-suspend";
+  if (what.startsWith("Restored ") || what.startsWith("CoopAI restored ")) return "person-restore";
+  if (what.startsWith("Revoked ") || what.startsWith("CoopAI revoked ")) return "person-revoke";
   if (what.startsWith("Added operator")) return "operator-add";
   if (what.startsWith("Removed operator")) return "operator-remove";
   if (what.startsWith("Imported ")) return "file-import";

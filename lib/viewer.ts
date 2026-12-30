@@ -1,8 +1,11 @@
 import { headers } from "next/headers";
 import { getIdentity } from "../cursor/identity.js";
-import { noteSignIn } from "./store";
+import { founderMatchProblem } from "./signin-access";
+import { emailKey } from "./members";
+import { noteSignIn, staffRecord } from "./store";
 import { currentCoopaiSession } from "./session";
-import { coopaiSignInOn, ignoreHostIdentity, viewerStage } from "./signin-config";
+import { coopaiSignInOn, dataStage, ignoreHostIdentity, viewerStage } from "./signin-config";
+import { publishedHost } from "./origin";
 import type { DataStage } from "./types";
 
 export type Viewer = {
@@ -10,6 +13,7 @@ export type Viewer = {
   email: string;
   sub: string;
   stage: DataStage;
+  founderNote?: string;
 };
 
 export async function currentViewer(): Promise<Viewer | null> {
@@ -21,6 +25,8 @@ export async function currentViewer(): Promise<Viewer | null> {
       await noteSignIn(stage, viewer);
       return viewer;
     }
+    const fallback = await founderHostFallback();
+    if (fallback) return fallback;
     if (ignoreHostIdentity()) return null;
   }
   const identity = await getIdentity(await headers());
@@ -31,6 +37,29 @@ export async function currentViewer(): Promise<Viewer | null> {
   if (!sub) return null;
   const stage = viewerStage(identity.stage);
   const viewer = { name, email, sub, stage };
+  await noteSignIn(stage, viewer);
+  return viewer;
+}
+
+async function founderHostFallback(): Promise<Viewer | null> {
+  const problem = await founderMatchProblem();
+  if (!problem) return null;
+  const identity = await getIdentity(await headers());
+  if (!identity.verified || identity.kind === "key") return null;
+  const email = typeof identity.email === "string" ? identity.email : "";
+  const sub = typeof identity.sub === "string" ? identity.sub : "";
+  if (!email || !sub) return null;
+  const founder = await staffRecord(dataStage(), email);
+  const stage = viewerStage(identity.stage);
+  const viewer = {
+    name: founder?.name || (typeof identity.name === "string" ? identity.name : "") || email,
+    email: founder?.email || email,
+    sub: founder?.sub || sub,
+    stage,
+    founderNote: publishedHost()
+      ? `${problem} You can still open the app with the host sign-in while it is private.`
+      : problem,
+  };
   await noteSignIn(stage, viewer);
   return viewer;
 }

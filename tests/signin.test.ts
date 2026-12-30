@@ -12,11 +12,25 @@ process.env.COOPAI_APP_ORIGIN = "https://coopai.example";
 
 const jonathan: Person = { sub: "user:jonathan", email: "jonathan@example.com", name: "Jonathan" };
 
-test("the sign-in switch stays off by default, and the data stage is production", async () => {
+test("the sign-in switch stays off locally by default, and the data stage is production", async () => {
   delete process.env.COOPAI_SIGNIN;
+  delete process.env.CURSOR_APP_ID;
   const config = await import("../lib/signin-config");
   assert.equal(config.coopaiSignInOn(), false);
   assert.equal(config.dataStage(), "production");
+});
+
+test("published sign-in is on unless the emergency override is off", async () => {
+  const previous = process.env.CURSOR_APP_ID;
+  process.env.CURSOR_APP_ID = "app_test_published";
+  delete process.env.COOPAI_SIGNIN;
+  const config = await import("../lib/signin-config");
+  assert.equal(config.coopaiSignInOn(), true);
+  process.env.COOPAI_SIGNIN = "off";
+  assert.equal(config.coopaiSignInOn(), false);
+  if (previous) process.env.CURSOR_APP_ID = previous;
+  else delete process.env.CURSOR_APP_ID;
+  delete process.env.COOPAI_SIGNIN;
 });
 
 test("an invited email may sign in, and a stranger may not", async () => {
@@ -92,5 +106,33 @@ test("a one-time link is stored hashed, and a second use is refused", async () =
       headers: new Headers(),
     }),
   );
+  delete process.env.COOPAI_SIGNIN;
+});
+
+test("a restored person can ask for another sign-in link", async () => {
+  process.env.COOPAI_SIGNIN = "on";
+  writeFileSync(
+    process.env.COOPAI_STORE!,
+    JSON.stringify({
+      founder: jonathan,
+      operators: [jonathan],
+      customers: [{ id: "north", name: "North Co", people: [{ ...jonathan, role: "admin", status: "active" }] }],
+      projects: [],
+    }),
+  );
+  const mail = await import("../lib/signin-mail");
+  const route = await import("../app/api/email-link/route");
+  mail.clearSentSignInMail();
+  for (let i = 0; i < 2; i += 1) {
+    const response = await route.POST(
+      new Request("https://coopai.example/api/email-link", {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded", "sec-fetch-site": "same-origin" },
+        body: `email=${encodeURIComponent(jonathan.email)}`,
+      }),
+    );
+    assert.equal(response.status, 303);
+  }
+  assert.equal(mail.sentSignInMail().length, 2);
   delete process.env.COOPAI_SIGNIN;
 });

@@ -1,7 +1,9 @@
-import { appPublicOrigin } from "./origin";
+import { appPublicOrigin, publishedHost } from "./origin";
 import type { DataStage } from "./types";
 
 export function coopaiSignInOn() {
+  if (process.env.COOPAI_SIGNIN?.trim().toLowerCase() === "off") return false;
+  if (publishedHost()) return true;
   return process.env.COOPAI_SIGNIN?.trim().toLowerCase() === "on";
 }
 

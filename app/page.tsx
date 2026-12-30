@@ -29,6 +29,7 @@ export default async function ProjectsPage({
   if (!viewer && coopaiSignInOn()) redirect("/sign-in");
   if (viewer) await ensureFounder(viewer.stage, viewer);
   const operatorHref = viewer ? await operatorRailHref() : undefined;
+  const founderNote = viewer?.founderNote;
   if (viewer && (await inviteOnly(viewer.stage, viewer))) {
     return (
       <Shell viewerName={viewer.name} projects={[]} operatorHref={operatorHref}>
@@ -79,6 +80,7 @@ export default async function ProjectsPage({
       logHref={seat?.role === "admin" ? "/log" : undefined}
       operatorHref={operatorHref}
     >
+      {founderNote ? <p className="hint">{founderNote}</p> : null}
       {viewer ? (
         <PortfolioStage
           key={saved.length > 0 ? chatId : question || "new"}

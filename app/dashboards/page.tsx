@@ -6,6 +6,8 @@ import { Shell } from "@/components/Shell";
 import { operatorRailHref } from "@/lib/operator-page";
 import { customerSeat, inviteOnly, listChats, portfolioDashboards, subscriptionLock } from "@/lib/store";
 import { visibleProjects } from "@/lib/project-page";
+import { redirect } from "next/navigation";
+import { coopaiSignInOn } from "@/lib/signin-config";
 
 export default async function PortfolioDashboardsPage({
   searchParams,
@@ -15,6 +17,7 @@ export default async function PortfolioDashboardsPage({
   const query = await searchParams;
   const { viewer, projects } = await visibleProjects();
   if (!viewer) {
+    if (coopaiSignInOn()) redirect("/sign-in");
     return (
       <Shell viewerName="" projects={[]}>
         <h1>Sign in to open dashboards.</h1>

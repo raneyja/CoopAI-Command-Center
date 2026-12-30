@@ -5,6 +5,8 @@ import { operatorRailHref } from "@/lib/operator-page";
 import { roleLabelFor } from "@/lib/roles";
 import { openProject, visibleProjects } from "@/lib/project-page";
 import { customerSeat, listChats, subscriptionLock } from "@/lib/store";
+import { redirect } from "next/navigation";
+import { coopaiSignInOn } from "@/lib/signin-config";
 import { currentViewer } from "@/lib/viewer";
 
 export default async function ProjectLayout({
@@ -23,6 +25,7 @@ export default async function ProjectLayout({
   if (!opened) {
     const visible = await visibleProjects();
     if (!visible.viewer) {
+      if (coopaiSignInOn()) redirect("/sign-in");
       return (
         <Shell viewerName="" projects={[]}>
           <h1>Sign in to open a project.</h1>

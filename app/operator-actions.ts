@@ -105,7 +105,10 @@ export async function removeOperator(formData: FormData) {
 }
 
 async function requireViewer(back: string) {
-  const viewer = await currentViewer();
+  const { openOperator } = await import("@/lib/operator-page");
+  const opened = await openOperator();
+  if (!opened) redirect("/");
+  const viewer = opened.viewer;
   if (!viewer) redirect(`${back}?${failQuery({ ok: false, code: "sign-in" } satisfies Fail)}`);
   return viewer;
 }
