@@ -1,0 +1,220 @@
+import type { Meaning, PresetId } from "../types";
+
+export const RECORD_SOURCES = ["procore-rfi", "procore-punch", "acc-issues", "cxalloy-issues"] as const;
+export type RecordSource = (typeof RECORD_SOURCES)[number];
+
+export type MetricErrorCode = "unknown-name" | "missing-source" | "unsupported-filter" | "missing-filter";
+
+export type MetricError = {
+  ok: false;
+  code: MetricErrorCode;
+  filter: string;
+  name: string;
+  choices: string[];
+};
+
+export type MetricOk<T> = { ok: true } & T;
+
+export type MetricResult<T> = MetricOk<T> | MetricError;
+
+export type NameFilter = {
+  include?: string[];
+  exclude?: string[];
+};
+
+export type AppliedFilters = {
+  sources: string[];
+  status: string[];
+  places: NameFilter;
+  trades: NameFilter;
+  companies: NameFilter;
+  categories: NameFilter;
+  projects: NameFilter;
+  overdue: boolean | null;
+  daysOpenGreaterThan: number | null;
+  groupBy: string;
+  sort: string;
+  limit: number | null;
+  critical: boolean | null;
+  atRisk: boolean | null;
+  pace: string;
+};
+
+export type SourceInfo = {
+  projectId: string;
+  projectName: string;
+  datasetId: string;
+  preset: PresetId;
+  name: string;
+  asOf: string;
+  calculations: string[];
+};
+
+export type ProjectDescription = {
+  projects: { id: string; name: string }[];
+  sources: SourceInfo[];
+  places: string[];
+  trades: string[];
+  companies: string[];
+  categories: string[];
+};
+
+export type RecordRow = {
+  projectId: string;
+  projectName: string;
+  datasetId: string;
+  preset: RecordSource | "";
+  source: string;
+  color: string;
+  asOf: string;
+  key: string;
+  title: string;
+  meaning: Meaning;
+  place: string;
+  placeId: string;
+  locationRaw: string;
+  trade: string;
+  company: string;
+  ball: string;
+  due: string;
+  created: string;
+  statusRaw: string;
+  overdueDays: number | null;
+  daysOpen: number | null;
+};
+
+export type GroupRow = {
+  label: string;
+  count: number;
+  total: number;
+  overdue: number;
+  asOf: string;
+  source: string;
+  color: string;
+};
+
+export type RecordQuery = {
+  sources?: string[];
+  status?: Meaning | "any" | NameFilter;
+  places?: NameFilter | string[];
+  trades?: NameFilter | string[];
+  companies?: NameFilter | string[];
+  projects?: NameFilter | string[];
+  overdue?: boolean;
+  daysOpenGreaterThan?: number | null;
+  groupBy?: "place" | "trade" | "company" | "project" | "source" | "";
+  sort?: "count" | "oldest" | "overdue" | "daysOpen" | "";
+  limit?: number | null;
+  trend?: boolean;
+};
+
+export type RecordResult = {
+  rows: RecordRow[];
+  groups: GroupRow[];
+  trend: { date: string; count: number }[];
+  total: number;
+  keys: string[];
+  sources: SourceInfo[];
+  asOf: string;
+  filters: AppliedFilters;
+  missingDue: number;
+  missingCreated: number;
+};
+
+export type ProgressRow = {
+  projectId: string;
+  projectName: string;
+  datasetId: string;
+  key: string;
+  label: string;
+  trade: string;
+  place: string;
+  category: string;
+  installed: number | null;
+  total: number | null;
+  unit: string;
+  installedPct: number | null;
+  plannedPct: number | null;
+  days: number | null;
+  reportDate: string;
+  source: string;
+};
+
+export type ProgressQuery = {
+  trades?: NameFilter | string[];
+  places?: NameFilter | string[];
+  categories?: NameFilter | string[];
+  projects?: NameFilter | string[];
+  groupBy?: "trade" | "place" | "floor" | "zone" | "category" | "project" | "";
+  pace?: "behind" | "ahead" | "";
+  sort?: "behind" | "ahead" | "close" | "percent" | "label" | "";
+  limit?: number | null;
+};
+
+export type ProgressResult = {
+  rows: ProgressRow[];
+  total: number;
+  keys: string[];
+  sources: SourceInfo[];
+  asOf: string;
+  filters: AppliedFilters;
+  single: boolean;
+};
+
+export type ActivityRow = {
+  projectId: string;
+  projectName: string;
+  datasetId: string;
+  key: string;
+  title: string;
+  trade: string;
+  place: string;
+  placeId: string;
+  locationRaw: string;
+  statusRaw: string;
+  meaning: Meaning;
+  start: string;
+  finish: string;
+  baselineFinish: string;
+  totalFloat: number | null;
+  critical: boolean;
+  atRisk: boolean;
+  companyRaw: string;
+  asOf: string;
+  source: string;
+};
+
+export type FinishGroup = {
+  label: string;
+  finish: string;
+  count: number;
+};
+
+export type ScheduleQuery = {
+  trades?: NameFilter | string[];
+  places?: NameFilter | string[];
+  projects?: NameFilter | string[];
+  status?: Meaning | "any" | NameFilter;
+  critical?: boolean;
+  atRisk?: boolean;
+  groupBy?: "trade" | "place" | "";
+  sort?: "finish" | "name" | "";
+  limit?: number | null;
+};
+
+export type ScheduleResult = {
+  rows: ActivityRow[];
+  groups: FinishGroup[];
+  finish: string;
+  total: number;
+  keys: string[];
+  sources: SourceInfo[];
+  asOf: string;
+  dataDate: string;
+  filters: AppliedFilters;
+};
+
+export type KeyQuery = {
+  keys: string[];
+  sources?: string[];
+};

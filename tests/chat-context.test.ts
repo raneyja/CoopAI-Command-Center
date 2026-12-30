@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -8,21 +7,13 @@ import { answerFromPlans, followUpAnswer, planFromQuestion, type Answer, type Pl
 import { answerFor } from "../lib/answer-model";
 import { lastRealSlots, type ChatTurn } from "../lib/chat-context";
 import { splitClauses } from "../lib/progress-answer";
-import { columnsFor } from "../lib/import";
-import { readTable } from "../lib/sheet";
-import type { ImportDraft, LocationNode, Person, Project } from "../lib/types";
-import { onCustomer } from "./on-customer";
+import type { Project } from "../lib/types";
+import { loadDemo } from "./load-demo";
 
 const chatTest = process.env.OPENAI_API_KEY ? test : test.skip;
 
 const dir = mkdtempSync(path.join(tmpdir(), "coopai-chat-"));
 process.env.COOPAI_STORE = path.join(dir, "store.json");
-
-const ada: Person = { sub: "user:ada", email: "ada@example.com", name: "Ada" };
-const fixtures = path.join(process.cwd(), "tests/fixtures");
-const doxelFile = "/cursor/stores/bc-82df29ec-8c4f-4126-a3a5-efef9e087ac4/uploads/historical-progress.csv";
-const punchFile = "/cursor/stores/bc-82df29ec-8c4f-4126-a3a5-efef9e087ac4/uploads/punch_list (3).csv";
-const rfiFile = "/cursor/stores/bc-82df29ec-8c4f-4126-a3a5-efef9e087ac4/uploads/rfi_list (2).csv";
 
 function plan(text: string, over: Partial<Plan>): Plan {
   return {
@@ -42,128 +33,6 @@ function plan(text: string, over: Partial<Plan>): Plan {
     missing: "",
     ...over,
   };
-}
-
-function draftFromTable(preset: ImportDraft["preset"], name: string, fileName: string, table: { sheetName: string; headers: string[]; rows: string[][]; exportDate?: string }, exportDate: string): ImportDraft {
-  return {
-    datasetName: name,
-    preset,
-    fileName,
-    sheetName: table.sheetName,
-    exportDate: table.exportDate || exportDate,
-    dateOrder: "mdy",
-    headers: table.headers,
-    rows: table.rows,
-    columns: columnsFor(table.headers, null, preset),
-    valuesConfirmed: false,
-    places: [],
-    statuses: [],
-    trades: [],
-    companies: [],
-  };
-}
-
-function demoTree(): { name: string; rank: LocationNode["rank"]; parent: string }[] {
-  return [
-    { name: "Data Center Demo 2025", rank: "Building", parent: "" },
-    { name: "Hall A", rank: "Hall", parent: "Data Center Demo 2025" },
-    { name: "Hall B", rank: "Hall", parent: "Data Center Demo 2025" },
-    { name: "CUP", rank: "Hall", parent: "Data Center Demo 2025" },
-    { name: "Floor 1", rank: "Level", parent: "Hall A" },
-    { name: "Floor 2", rank: "Level", parent: "Hall A" },
-    { name: "Floor 1", rank: "Level", parent: "Hall B" },
-    { name: "Floor 2", rank: "Level", parent: "Hall B" },
-    { name: "Floor 3", rank: "Level", parent: "Hall B" },
-    { name: "Roof", rank: "Level", parent: "Hall B" },
-    { name: "Underground", rank: "Level", parent: "Hall B" },
-    { name: "LVL 1 NE MECH RM", rank: "Zone", parent: "Hall A/Floor 1" },
-    { name: "LVL 1 NW MECH RM", rank: "Zone", parent: "Hall A/Floor 1" },
-    { name: "DRY COOLER WEST", rank: "Zone", parent: "Hall A/Floor 1" },
-    { name: "LVL 2 NE MECH RM", rank: "Zone", parent: "Hall A/Floor 2" },
-    { name: "LVL 3 DATA HALL EAST", rank: "Zone", parent: "Hall B/Floor 3" },
-    { name: "HIGH ROOF", rank: "Zone", parent: "Hall B/Roof" },
-    { name: "UNDERGROUND SITE", rank: "Zone", parent: "Hall B/Underground" },
-    { name: "HA-L1-N", rank: "Zone", parent: "Hall A/Floor 1" },
-    { name: "Zone A2", rank: "Zone", parent: "Hall A/Floor 1" },
-    { name: "Panel Room", rank: "Zone", parent: "Hall A/Floor 1" },
-    { name: "HA-L1-S", rank: "Zone", parent: "Hall A/Floor 1" },
-    { name: "HA-L2-N", rank: "Zone", parent: "Hall A/Floor 2" },
-    { name: "HA-L2-S", rank: "Zone", parent: "Hall A/Floor 2" },
-    { name: "HB-L1-N", rank: "Zone", parent: "Hall B/Floor 1" },
-    { name: "HB-L1-S", rank: "Zone", parent: "Hall B/Floor 1" },
-    { name: "HB-L2-N", rank: "Zone", parent: "Hall B/Floor 2" },
-    { name: "HB-L2-S", rank: "Zone", parent: "Hall B/Floor 2" },
-  ];
-}
-
-let demoReady: Promise<Project> | null = null;
-
-async function loadDemo(): Promise<Project> {
-  demoReady ??= buildDemo();
-  return demoReady;
-}
-
-async function buildDemo(): Promise<Project> {
-  const store = await import("../lib/store");
-  await onCustomer(ada);
-  const created = await store.createProjectRecord("production", {
-    name: "Data Center - Demo Project 1",
-    structureId: "building-hall-level-zone",
-    copyFromId: "",
-    person: ada,
-  });
-  assert.equal(created.ok, true);
-  if (!created.ok) throw new Error("create");
-  const ids = new Map<string, string>();
-  for (const place of demoTree()) {
-    const parentId = !place.parent
-      ? ""
-      : place.parent.includes("/")
-        ? ids.get(place.parent) ?? ""
-        : ids.get(place.parent) ?? "";
-    assert.equal((await store.addPlaceRecord("production", ada, created.id, { name: place.name, rank: place.rank, parentId })).ok, true);
-    const saved = (await store.projectFor("production", created.id, ada))?.locations.find(
-      (item) => item.name === place.name && item.parentId === (parentId || null),
-    );
-    assert.ok(saved, place.name);
-    const key = place.parent.includes("/") ? `${place.parent.split("/").at(-1)}/${place.name}` : place.parent ? `${place.parent}/${place.name}` : place.name;
-    ids.set(place.name, saved.id);
-    ids.set(key, saved.id);
-    if (place.parent) ids.set(`${place.parent}/${place.name}`, saved.id);
-  }
-  for (const trade of ["Electrical", "Stair", "Device", "Lighting"]) {
-    assert.equal((await store.addProjectName("production", ada, created.id, "trades", trade)).ok, true);
-  }
-
-  const punchTable = readTable("punch_list.csv", readFileSync(punchFile), "mdy");
-  const rfiTable = readTable("rfi_list.csv", readFileSync(rfiFile), "mdy");
-  const accTable = readTable("issue-summary.xlsx", readFileSync(path.join(fixtures, "issue-summary.xlsx")), "mdy", "Issues");
-  const p6Table = readTable("DataCenterDemo2025_P6_Schedule.xer", readFileSync(path.join(fixtures, "DataCenterDemo2025_P6_Schedule.xer")), "mdy");
-  const doxelTable = readTable("historical-progress.csv", readFileSync(doxelFile), "mdy");
-  assert.equal("code" in punchTable, false);
-  assert.equal("code" in rfiTable, false);
-  assert.equal("code" in accTable, false);
-  assert.equal("code" in p6Table, false);
-  assert.equal("code" in doxelTable, false);
-  if ("code" in punchTable || "code" in rfiTable || "code" in accTable || "code" in p6Table || "code" in doxelTable) throw new Error("table");
-
-  const files: ImportDraft[] = [
-    draftFromTable("procore-punch", "Procore punch", "punch_list.csv", punchTable, "2026-11-30"),
-    draftFromTable("procore-rfi", "Procore RFIs", "rfi_list.csv", rfiTable, "2026-11-30"),
-    draftFromTable("acc-issues", "ACC issues", "issue-summary.xlsx", accTable, "2026-11-30"),
-    draftFromTable("doxel-progress", "Doxel progress", "historical-progress.csv", doxelTable, "2026-12-06"),
-    draftFromTable("p6-schedule", "Primavera P6", "DataCenterDemo2025_P6_Schedule.xer", p6Table, "2026-12-06"),
-  ];
-  for (const file of files) {
-    assert.equal((await store.beginImport("production", ada, created.id, file)).ok, true, file.fileName);
-    const accepted = file.preset === "acc-issues"
-      ? await store.acceptImport("production", ada, created.id, { scope: "full" })
-      : await store.acceptImport("production", ada, created.id);
-    assert.equal(accepted.ok, true, file.fileName);
-  }
-  const project = await store.projectFor("production", created.id, ada);
-  assert.ok(project);
-  return project;
 }
 
 async function ask(project: Project, question: string, turns: ChatTurn[]): Promise<Answer> {

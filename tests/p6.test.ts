@@ -185,13 +185,7 @@ test("finish date and critical path come from the accepted schedule, and stay a 
 });
 
 test("the saved demo schedule reads 2697 activities when that file is present", () => {
-  const saved = "/cursor/stores/bc-82df29ec-8c4f-4126-a3a5-efef9e087ac4/docs/DataCenterDemo2025_P6_Schedule.xer";
-  let bytes: Buffer;
-  try {
-    bytes = readFileSync(saved);
-  } catch {
-    return;
-  }
+  const bytes = readFileSync(path.join(fixtures, "DataCenterDemo2025_P6_Schedule.xer"));
   const table = readTable("DataCenterDemo2025_P6_Schedule.xer", bytes, "mdy");
   assert.equal("code" in table, false);
   if ("code" in table) return;
