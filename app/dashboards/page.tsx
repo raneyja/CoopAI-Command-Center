@@ -3,9 +3,8 @@ import { createBoard } from "@/app/dashboard-actions";
 import { LockedWork } from "@/components/LockedWork";
 import { first, Notice } from "@/components/Notice";
 import { Shell } from "@/components/Shell";
-import { findMember } from "@/lib/members";
 import { operatorRailHref } from "@/lib/operator-page";
-import { inviteOnly, listChats, portfolioDashboards, subscriptionLock } from "@/lib/store";
+import { customerSeat, inviteOnly, listChats, portfolioDashboards, subscriptionLock } from "@/lib/store";
 import { visibleProjects } from "@/lib/project-page";
 
 export default async function PortfolioDashboardsPage({
@@ -33,10 +32,8 @@ export default async function PortfolioDashboardsPage({
   const lock = await subscriptionLock(viewer.stage, viewer);
   if (lock) return <LockedWork viewerName={viewer.name} sentence={lock.sentence} operatorHref={operatorHref} />;
   const boards = await portfolioDashboards(viewer.stage, viewer);
-  const canSave = projects.some((project) => {
-    const member = findMember(project.members, viewer);
-    return member && member.role !== "viewer";
-  });
+  const seat = await customerSeat(viewer.stage, viewer);
+  const canSave = seat?.role === "admin" || (seat?.role === "standard" && projects.length > 0);
   const chats = await listChats(viewer.stage, viewer, "");
   return (
     <Shell viewerName={viewer.name} projects={projects.map((project) => ({ id: project.id, name: project.name }))} chats={chats} operatorHref={operatorHref}>
@@ -67,7 +64,7 @@ export default async function PortfolioDashboardsPage({
           </button>
         </form>
       ) : (
-        <p className="hint">A viewer reads dashboards. An admin or a member saves one.</p>
+        <p className="hint">Ask your admin to save a dashboard.</p>
       )}
     </Shell>
   );

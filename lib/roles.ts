@@ -1,11 +1,11 @@
-import { TEST_CUSTOMER_ID, findCustomerPerson } from "./customers";
+import { findCustomerPerson } from "./customers";
 import { findMember } from "./members";
 import type { Customer, CustomerRole, Fail, Ok, Person, Project, Role } from "./types";
 
 export type SeatRole = Role | "standard";
 
 export function usesLegacyRoles(customer: Customer) {
-  return customer.legacyRoles !== false || customer.id === TEST_CUSTOMER_ID;
+  return customer.legacyRoles !== false;
 }
 
 export function isCustomerRole(value: string): value is CustomerRole {

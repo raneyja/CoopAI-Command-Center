@@ -7,7 +7,7 @@ import { valueRows } from "../lib/import";
 import { missingPlaces, missingValues, placeGap } from "../lib/missing-values";
 import type { ConfirmedValue } from "../lib/missing-values";
 import type { ImportDraft, LocationNode, Person, Project } from "../lib/types";
-import { onCustomer } from "./on-customer";
+import { addStandard, onCustomer } from "./on-customer";
 
 const dir = mkdtempSync(path.join(tmpdir(), "coopai-missing-values-"));
 process.env.COOPAI_STORE = path.join(dir, "store.json");
@@ -132,7 +132,7 @@ test("a one-part name is offered under the one building, not as a room", () => {
   assert.equal(yard.parentId, "b");
 });
 
-test("a member who can import cannot add a missing value", async () => {
+test("a standard user cannot import or add a missing value", async () => {
   const store = await import("../lib/store");
   await onCustomer(ada);
   const created = await store.createProjectRecord("production", {
@@ -143,8 +143,9 @@ test("a member who can import cannot add a missing value", async () => {
   });
   assert.equal(created.ok, true);
   if (!created.ok) return;
-  assert.equal((await store.inviteMemberRecord("production", ada, created.id, { name: "Mia", email: mia.email, role: "member" })).ok, true);
-  assert.equal((await store.beginImport("production", mia, created.id, punch(["Open", "Yard", "Pipe", "North Co"]))).ok, true);
+  await addStandard(ada, mia, created.id);
+  assert.equal((await store.beginImport("production", mia, created.id, punch(["Open", "Yard", "Pipe", "North Co"]))).ok, false);
+  assert.equal((await store.beginImport("production", ada, created.id, punch(["Open", "Yard", "Pipe", "North Co"]))).ok, true);
   const blocked = await store.addMissingValues("production", mia, created.id, [
     { kind: "trade", name: "Pipe" },
     { kind: "company", name: "North Co" },

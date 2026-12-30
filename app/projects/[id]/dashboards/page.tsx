@@ -2,6 +2,7 @@ import Link from "next/link";
 import { createBoard } from "@/app/dashboard-actions";
 import { first, Notice } from "@/components/Notice";
 import { openProject } from "@/lib/project-page";
+import { projectDashboards } from "@/lib/store";
 
 export default async function DashboardsPage({
   params,
@@ -14,16 +15,17 @@ export default async function DashboardsPage({
   const query = await searchParams;
   const opened = await openProject(id);
   if (!opened) return null;
-  const { project, role } = opened;
+  const { project, role, viewer } = opened;
+  const boards = await projectDashboards(viewer.stage, viewer, project.id);
   const canSave = role === "admin" || role === "member" || role === "standard";
   return (
     <>
       <h1>Dashboards</h1>
       <p className="sub">{project.name}</p>
       <Notice n={first(query.n)} name={first(query.name)} child={first(query.child)} parent={first(query.parent)} structure={first(query.structure)} />
-      {project.dashboards.length === 0 ? <p>No dashboards on this project.</p> : null}
+      {boards.length === 0 ? <p>No dashboards on this project.</p> : null}
       <div className="preset-grid">
-        {project.dashboards.map((dashboard) => (
+        {boards.map((dashboard) => (
           <Link key={dashboard.id} className="card preset" href={`/projects/${project.id}/dashboards/${dashboard.id}`}>
             <strong>{dashboard.name}</strong>
             <span>
@@ -45,7 +47,7 @@ export default async function DashboardsPage({
           </button>
         </form>
       ) : (
-        <p className="hint">A viewer reads dashboards. An admin or a member saves one.</p>
+        <p className="hint">Ask your admin to save a dashboard.</p>
       )}
     </>
   );

@@ -8,6 +8,7 @@ import { longDate, placeOptions } from "@/lib/import";
 import { missingPlacesFor, placeGap } from "@/lib/missing-values";
 import { openProjectRows } from "@/lib/project-page";
 import { qualityReport } from "@/lib/quality";
+import { savedBy } from "@/lib/store";
 
 export default async function QualityPage({
   params,
@@ -20,7 +21,8 @@ export default async function QualityPage({
   const query = await searchParams;
   const opened = await openProjectRows(id);
   if (!opened) return null;
-  const { project, role } = opened;
+  const { project, role, viewer } = opened;
+  const ownBoards = project.dashboards.filter((dashboard) => savedBy(dashboard, viewer));
   const dataset = project.datasets.find((item) => item.id === datasetId);
   const current = dataset?.versions.find((version) => version.current);
   if (!dataset || !current) notFound();
@@ -96,13 +98,13 @@ export default async function QualityPage({
             ))}
           </ul>
         ) : null}
-        {placed && project.dashboards.every((dashboard) => dashboard.charts.length === 0) ? (
+        {placed && ownBoards.every((dashboard) => dashboard.charts.length === 0) ? (
           <p>The current import uses this match. No charts use it yet.</p>
         ) : null}
-        {placed && project.dashboards.some((dashboard) => dashboard.charts.length > 0) ? (
+        {placed && ownBoards.some((dashboard) => dashboard.charts.length > 0) ? (
           <p>
             The current import uses this match. This updates{" "}
-            {project.dashboards
+            {ownBoards
               .filter((dashboard) => dashboard.charts.length > 0)
               .map((dashboard) => dashboard.name)
               .join(", ")}

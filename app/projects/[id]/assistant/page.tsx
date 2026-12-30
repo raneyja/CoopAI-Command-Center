@@ -3,7 +3,7 @@ import { first } from "@/components/Notice";
 import { answerFor } from "@/lib/answer-model";
 import { openingGreeting } from "@/lib/greeting";
 import { openProject, openProjectRows } from "@/lib/project-page";
-import { readChat } from "@/lib/store";
+import { projectDashboards, readChat } from "@/lib/store";
 
 export default async function AssistantPage({
   params,
@@ -17,12 +17,13 @@ export default async function AssistantPage({
   const question = first(query.q) ?? "";
   const opened = question ? await openProjectRows(id) : await openProject(id);
   if (!opened) return null;
-  const { project, role } = opened;
+  const { project, role, viewer } = opened;
   const chatId = first(query.chat) ?? "";
   const savedChat = await readChat(opened.viewer.stage, opened.viewer, chatId);
   const saved = savedChat && savedChat.projectId === project.id ? savedChat.turns : [];
   const turns = saved.length > 0 ? saved : question ? [{ question, answer: await answerFor([project], question) }] : [];
   const canSave = role === "admin" || role === "member" || role === "standard";
+  const boards = await projectDashboards(viewer.stage, viewer, project.id);
 
   return (
     <Conversation
@@ -31,7 +32,7 @@ export default async function AssistantPage({
       placeholder="Ask anything..."
       canSave={canSave}
       canAttach={canSave}
-      dashboards={project.dashboards}
+      dashboards={boards}
       turns={turns}
       chatId={saved.length > 0 ? chatId : ""}
       base={`/projects/${project.id}/assistant`}

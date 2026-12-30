@@ -38,7 +38,7 @@ export default async function InviteConfirmPage({
         <>
           <h1>You are invited to {invite.company}</h1>
           <p className="sub">{invite.invitedBy ? `${invite.invitedBy} invited you` : ""}</p>
-          <section className="card">
+          <section className="card confirm-card">
             <p>Confirm with this email address:</p>
             <p>{invite.email}</p>
             <p className="hint">This invite lasts 7 days.</p>

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import type { ImportDraft, Person } from "../lib/types";
-import { onCustomer } from "./on-customer";
+import { addStandard, onCustomer } from "./on-customer";
 
 const dir = mkdtempSync(path.join(tmpdir(), "coopai-delete-source-"));
 process.env.COOPAI_STORE = path.join(dir, "store.json");
@@ -45,7 +45,7 @@ test("deleting a source removes its imports and leaves the other source", async 
   });
   assert.equal(created.ok, true);
   if (!created.ok) return;
-  assert.equal((await store.inviteMemberRecord("production", ada, created.id, { name: "Sam", email: sam.email, role: "viewer" })).ok, true);
+  await addStandard(ada, sam, created.id);
   assert.equal((await store.beginImport("production", ada, created.id, rfi("Procore RFIs", "2026-12-15"))).ok, true);
   assert.equal((await store.acceptImport("production", ada, created.id)).ok, true);
   assert.equal((await store.beginImport("production", ada, created.id, rfi("Procore RFIs west", "2026-12-16"))).ok, true);

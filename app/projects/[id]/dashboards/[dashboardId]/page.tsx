@@ -3,6 +3,7 @@ import { DashboardBoard } from "@/components/DashboardBoard";
 import { first, Notice } from "@/components/Notice";
 import { answerFor } from "@/lib/answer-model";
 import { openProjectRows } from "@/lib/project-page";
+import { savedBy } from "@/lib/store";
 
 export default async function DashboardPage({
   params,
@@ -15,9 +16,9 @@ export default async function DashboardPage({
   const query = await searchParams;
   const opened = await openProjectRows(id);
   if (!opened) return null;
-  const { project, role } = opened;
+  const { project, role, viewer } = opened;
   const dashboard = project.dashboards.find((item) => item.id === dashboardId);
-  if (!dashboard) notFound();
+  if (!dashboard || !savedBy(dashboard, viewer)) notFound();
   const charts = await Promise.all(
     dashboard.charts.map(async (chart) => ({
       id: chart.id,
@@ -32,7 +33,7 @@ export default async function DashboardPage({
         projectId={project.id}
         dashboard={dashboard}
         charts={charts}
-        canSave={role === "admin" || role === "member"}
+        canSave={role === "admin" || role === "member" || role === "standard"}
         base={`/projects/${project.id}/assistant`}
         library={`/projects/${project.id}/dashboards`}
       />

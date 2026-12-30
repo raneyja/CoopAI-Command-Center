@@ -6,7 +6,7 @@ import test from "node:test";
 import { answerFromPlans, type Plan } from "../lib/answer";
 import { columnsFor } from "../lib/import";
 import type { ImportDraft, Person } from "../lib/types";
-import { onCustomer } from "./on-customer";
+import { addStandard, onCustomer, onOwnCustomer } from "./on-customer";
 
 const dir = mkdtempSync(path.join(tmpdir(), "coopai-dash-"));
 process.env.COOPAI_STORE = path.join(dir, "store.json");
@@ -34,13 +34,13 @@ function punch(rows: string[][], date: string): ImportDraft {
   };
 }
 
-test("a saved chart uses the current file, and a viewer cannot save one", async () => {
+test("a saved chart uses the current file, and another person cannot save onto it", async () => {
   const store = await import("../lib/store");
-  await onCustomer(ada, sam);
+  await onCustomer(ada);
   const created = (await store.createProjectRecord("production", { name: "East Job", structureId: "hall", copyFromId: "", person: ada }));
   assert.equal(created.ok, true);
   if (!created.ok) return;
-  (await store.inviteMemberRecord("production", ada, created.id, { name: "Sam", email: sam.email, role: "viewer" }));
+  await addStandard(ada, sam, created.id);
   const first = punch([["1", "Door", "Work Required"], ["2", "Paint", "Closed"]], "2026-12-01");
   assert.equal((await store.beginImport("production", ada, created.id, first)).ok, true);
   assert.equal((await store.acceptImport("production", ada, created.id)).ok, true);
@@ -50,6 +50,13 @@ test("a saved chart uses the current file, and a viewer cannot save one", async 
   const question = "how many punch items are still open?";
   assert.equal((await store.saveChart("production", ada, created.id, board.id, { title: "Open punch", question })).ok, true);
   assert.equal((await store.saveChart("production", sam, created.id, board.id, { title: "Open punch", question })).ok, false);
+  const samBoard = await store.createDashboard("production", sam, created.id, "Sam weekly");
+  assert.equal(samBoard.ok, true);
+  if (samBoard.ok) {
+    assert.equal((await store.saveChart("production", sam, created.id, samBoard.id, { title: "Open punch", question })).ok, true);
+  }
+  assert.equal((await store.projectDashboards("production", sam, created.id)).some((item) => item.id === board.id), false);
+  assert.equal((await store.projectDashboards("production", ada, created.id)).some((item) => item.id === board.id), true);
 
   const before = (await store.projectFor("production", created.id, ada));
   assert.match(answerFromPlans(before ? [before] : [], question, [openPunch(question)]).lead, /^1 punch item is open/);
@@ -66,14 +73,16 @@ test("a saved chart uses the current file, and a viewer cannot save one", async 
 
 test("a portfolio chart ranks only the projects this person can open", async () => {
   const store = await import("../lib/store");
-  await onCustomer(ada, sam);
+  await onCustomer(ada);
+  const other: Person = { sub: "user:hidden", email: "hidden@example.com", name: "Hidden" };
+  await onOwnCustomer(other);
   const adaProjects = (await store.listProjects("production", ada));
-  const hidden = (await store.createProjectRecord("production", { name: "Hidden Job", structureId: "hall", copyFromId: "", person: sam }));
+  const hidden = (await store.createProjectRecord("production", { name: "Hidden Job", structureId: "hall", copyFromId: "", person: other }));
   assert.equal(hidden.ok, true);
   if (!hidden.ok) return;
   const file = punch([["9", "Secret", "Work Required"]], "2026-12-15");
-  assert.equal((await store.beginImport("production", sam, hidden.id, file)).ok, true);
-  assert.equal((await store.acceptImport("production", sam, hidden.id)).ok, true);
+  assert.equal((await store.beginImport("production", other, hidden.id, file)).ok, true);
+  assert.equal((await store.acceptImport("production", other, hidden.id)).ok, true);
   const board = (await store.createDashboard("production", ada, "", "Portfolio"));
   assert.equal(board.ok, true);
   if (!board.ok) return;
@@ -90,7 +99,11 @@ test("a portfolio chart ranks only the projects this person can open", async () 
 
 test("only the person who saved a portfolio dashboard can remove it or its charts", async () => {
   const store = await import("../lib/store");
-  await onCustomer(ada, sam);
+  await onCustomer(ada);
+  const job = await store.createProjectRecord("production", { name: "Share job", structureId: "hall", copyFromId: "", person: ada });
+  assert.equal(job.ok, true);
+  if (!job.ok) return;
+  if ((await store.customerSeat("production", sam))?.role !== "standard") await addStandard(ada, sam, job.id);
   const board = (await store.createDashboard("production", ada, "", "Ada board"));
   assert.equal(board.ok, true);
   if (!board.ok) return;
@@ -98,6 +111,7 @@ test("only the person who saved a portfolio dashboard can remove it or its chart
   const saved = (await store.portfolioDashboards("production", ada)).find((item) => item.id === board.id);
   assert.ok(saved);
   const chartId = saved?.charts[0]?.id ?? "";
+  assert.equal((await store.portfolioDashboards("production", sam)).some((item) => item.id === board.id), false);
   assert.equal((await store.removeChart("production", sam, "", board.id, chartId)).ok, false);
   assert.equal((await store.removeDashboard("production", sam, "", board.id)).ok, false);
   assert.equal((await store.portfolioDashboards("production", ada)).find((item) => item.id === board.id)?.charts.length, 1);

@@ -53,7 +53,7 @@ export default async function ProjectsPage({
   const attachProjects = viewer
     ? projects.flatMap((project) => {
         const member = findMember(project.members, viewer);
-        if (seat?.role === "standard") return [{ id: project.id, name: project.name }];
+        if (seat?.role === "standard" || seat?.role === "admin") return [{ id: project.id, name: project.name }];
         return member && member.role !== "viewer" ? [{ id: project.id, name: project.name }] : [];
       })
     : [];
