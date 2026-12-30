@@ -1,0 +1,8 @@
+node_modules
+.pglite
+.next
+*.log
+tsconfig.tsbuildinfo
+.local-mail.json
+.env
+.env.*

@@ -1,0 +1,24 @@
+{
+  "name": "account-door",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build && node scripts/migrate.mjs",
+    "start": "next start"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.3.14",
+    "better-auth": "^1.7.32",
+    "next": "15.5.31",
+    "pg": "^8.16.3",
+    "react": "^19.2.1",
+    "react-dom": "^19.2.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "@types/pg": "^8.15.5",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "typescript": "^5.9.2"
+  }
+}
