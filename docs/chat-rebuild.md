@@ -192,3 +192,12 @@ These are the other date and number fields the importers read, checked for a wro
 - Excel date cells were already stored as a full date.
 - Punch Date Notified and Date Resolved, ACC Start date and Updated on, and Doxel start time and end time are not read as dates today. They stay unused until a later source rule needs them.
 - A schedule imported before this change stored planned dates as the activity dates and did not keep the original P6 date fields, so that schedule has to be imported again.
+
+## Follow-up from the date and limit review
+
+These are smaller than a blocker. They stay for a later change.
+
+- The old chat does not yet say how many rows or groups a limit left out. The metrics results already carry those counts.
+- Dates compared in one answer are the same kind. That rule is written down. At-risk still compares the current finish with the baseline finish when the activity row has a baseline, because that is the kept at-risk rule.
+- When a stored record has a blank report date, filling dates from the raw text can copy the created date into the report date. Progress is the only calculation that reads the report date.
+- The shared demo project still needs its schedule imported again before live finish answers match the current dates. Tests import the demo fresh.
