@@ -2,12 +2,12 @@ import Link from "next/link";
 import { DeleteImport } from "@/components/DeleteImport";
 import { SourceGroups } from "@/components/SourceGroups";
 import { importResumePath, longDate } from "@/lib/import";
-import { openProject } from "@/lib/project-page";
+import { openManagedProject } from "@/lib/project-page";
 import { isoToday, sourceState } from "@/lib/quality";
 import { groupSources } from "@/lib/sources";
 
 export default async function SourcesPage({ params }: { params: Promise<{ id: string }> }) {
-  const opened = await openProject((await params).id);
+  const opened = await openManagedProject((await params).id);
   if (!opened) return null;
   const { project, role } = opened;
   const canImport = role === "admin" || role === "member";

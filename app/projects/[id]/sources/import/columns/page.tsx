@@ -5,7 +5,7 @@ import { first, Notice } from "@/components/Notice";
 import { noticeText } from "@/lib/notices";
 import { RememberStep } from "@/components/RememberStep";
 import { columnCounts, useLabel } from "@/lib/import";
-import { openProject } from "@/lib/project-page";
+import { openManagedProject } from "@/lib/project-page";
 import { presetUse } from "@/lib/presets";
 import { COLUMN_USES } from "@/lib/types";
 
@@ -18,7 +18,7 @@ export default async function ColumnsPage({
 }) {
   const { id } = await params;
   const query = await searchParams;
-  const opened = await openProject(id);
+  const opened = await openManagedProject(id);
   if (!opened) return null;
   const { project, role } = opened;
   const draft = project.draft;

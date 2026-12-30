@@ -4,7 +4,7 @@ import { EditScope, NameEdit } from "@/components/NameEdit";
 import { first, Notice } from "@/components/Notice";
 import { SettingsFrame } from "@/components/SettingsFrame";
 import { findMember, roleLabel } from "@/lib/members";
-import { openProject } from "@/lib/project-page";
+import { openManagedProject } from "@/lib/project-page";
 import { customerSeat } from "@/lib/store";
 import { ROLES } from "@/lib/types";
 
@@ -17,7 +17,7 @@ export default async function MembersPage({
 }) {
   const { id } = await params;
   const query = await searchParams;
-  const opened = await openProject(id);
+  const opened = await openManagedProject(id);
   if (!opened) return null;
   const { project, role, viewer } = opened;
   const seat = await customerSeat(viewer.stage, viewer);

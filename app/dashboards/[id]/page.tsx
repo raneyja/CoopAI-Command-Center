@@ -4,6 +4,7 @@ import { LockedWork } from "@/components/LockedWork";
 import { first, Notice } from "@/components/Notice";
 import { Shell } from "@/components/Shell";
 import { answerFor } from "@/lib/answer-model";
+import { allowModelCall, heldAnswer } from "@/lib/model-limit";
 import { operatorRailHref } from "@/lib/operator-page";
 import { customerSeat, listChats, portfolioDashboards, savedBy, subscriptionLock } from "@/lib/store";
 import { visibleProjectsWithRows } from "@/lib/project-page";
@@ -34,7 +35,9 @@ export default async function PortfolioDashboardPage({
     dashboard.charts.map(async (chart) => ({
       id: chart.id,
       title: chart.title,
-      answer: await answerFor(projects, chart.question),
+      answer: (await allowModelCall(viewer.sub))
+        ? await answerFor(projects, chart.question)
+        : heldAnswer(chart.question),
     })),
   );
   const seat = await customerSeat(viewer.stage, viewer);

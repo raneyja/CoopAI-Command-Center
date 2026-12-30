@@ -11,6 +11,24 @@ export async function requireProject(id: string): Promise<Project | null> {
   return opened.project;
 }
 
+export async function openManagedProject(id: string) {
+  const opened = await openProject(id);
+  if (!opened) return null;
+  if (opened.role === "standard") {
+    await noteAccessDenied(opened.viewer.stage, opened.viewer);
+    notFound();
+  }
+  return opened;
+}
+
+export async function openManagedProjectRows(id: string) {
+  const opened = await openManagedProject(id);
+  if (!opened) return null;
+  const full = await projectFor(opened.viewer.stage, id, opened.viewer);
+  if (!full) notFound();
+  return { ...opened, project: full };
+}
+
 export const openProject = cache(async (id: string): Promise<{ project: Project; role: SeatRole; viewer: Viewer } | null> => {
   const viewer = await currentViewer();
   if (!viewer) return null;

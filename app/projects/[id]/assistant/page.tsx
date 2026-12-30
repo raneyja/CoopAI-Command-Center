@@ -2,6 +2,7 @@ import { Conversation } from "@/components/Conversation";
 import { first } from "@/components/Notice";
 import { answerFor } from "@/lib/answer-model";
 import { openingGreeting } from "@/lib/greeting";
+import { allowModelCall } from "@/lib/model-limit";
 import { openProject, openProjectRows } from "@/lib/project-page";
 import { projectDashboards, readChat } from "@/lib/store";
 
@@ -21,7 +22,12 @@ export default async function AssistantPage({
   const chatId = first(query.chat) ?? "";
   const savedChat = await readChat(opened.viewer.stage, opened.viewer, chatId);
   const saved = savedChat && savedChat.projectId === project.id ? savedChat.turns : [];
-  const turns = saved.length > 0 ? saved : question ? [{ question, answer: await answerFor([project], question) }] : [];
+  const turns =
+    saved.length > 0
+      ? saved
+      : question && (await allowModelCall(viewer.sub))
+        ? [{ question, answer: await answerFor([project], question) }]
+        : [];
   const canSave = role === "admin" || role === "member" || role === "standard";
   const boards = await projectDashboards(viewer.stage, viewer, project.id);
 

@@ -14,6 +14,7 @@ import {
   projectFor,
   rememberImportStep,
   removeDataset,
+  roleForProject,
   saveColumns,
   saveImportSetup,
   addMissingQualityPlaces,
@@ -21,6 +22,7 @@ import {
   saveMatchRecord,
   saveValues,
 } from "@/lib/store";
+import { mayImport } from "@/lib/roles";
 import type { ConfirmedValue } from "@/lib/missing-values";
 import type { ColumnChoice, Fail, ImportDraft } from "@/lib/types";
 import { currentViewer } from "@/lib/viewer";
@@ -32,6 +34,8 @@ export async function uploadFile(formData: FormData) {
   const file = formData.get("file");
   const presetHint = asPreset(String(formData.get("preset") ?? ""));
   const again = `${back}?kind=${presetHint || "other"}`;
+  const gate = mayImport(await roleForProject(viewer.stage, viewer, id));
+  if (!gate.ok) redirect(`${again}&${failQuery(gate)}`);
   if (!(file instanceof File)) redirect(`${again}&${failQuery({ ok: false, code: "bad-file" })}`);
   const order = String(formData.get("dateOrder") ?? "");
   if (!isDateOrder(order)) redirect(`${again}&${failQuery({ ok: false, code: "bad-order" })}`);
