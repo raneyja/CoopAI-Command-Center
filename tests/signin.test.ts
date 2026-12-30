@@ -77,8 +77,8 @@ test("a one-time link is stored hashed, and a second use is refused", async () =
     headers: new Headers(),
   });
   const letter = mail.sentSignInMail()[0];
-  assert.ok(letter?.confirmUrl.startsWith("https://coopai.example/sign-in/confirm?token="));
-  const token = new URL(letter!.confirmUrl).searchParams.get("token") ?? "";
+  assert.ok(letter?.confirmUrl.startsWith("https://coopai.example/sign-in/confirm#token="));
+  const token = new URLSearchParams(new URL(letter!.confirmUrl).hash.slice(1)).get("token") ?? "";
   assert.equal(token.length > 10, true);
   const first = await auth!.api.magicLinkVerify({
     query: { token, callbackURL: "/" },

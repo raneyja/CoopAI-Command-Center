@@ -90,7 +90,7 @@ async function createAuth() {
           if (!(await emailMaySignIn(email))) return;
           const allowed = await takeRateLimit(`mail:${email.toLowerCase()}`, 3, 15 * 60 * 1000);
           if (!allowed) return;
-          const confirmUrl = `${origin}/sign-in/confirm?token=${encodeURIComponent(token)}`;
+          const confirmUrl = `${origin}/sign-in/confirm#token=${encodeURIComponent(token)}`;
           await sendSignInMail(email, confirmUrl);
         },
       }),

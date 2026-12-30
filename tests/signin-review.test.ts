@@ -71,7 +71,7 @@ test("an invited new person signs in by email link and confirms", async () => {
     headers: new Headers(),
   });
   const letter = mail.sentSignInMail()[0];
-  const token = new URL(letter!.confirmUrl).searchParams.get("token") ?? "";
+  const token = new URLSearchParams(new URL(letter!.confirmUrl).hash.slice(1)).get("token") ?? "";
   const verified = await auth!.api.magicLinkVerify({
     query: { token, callbackURL: "/invite/invite-token" },
     headers: new Headers(),
@@ -97,7 +97,7 @@ test("a GET of the verify URL does not spend the link", async () => {
     body: { email: ada.email, callbackURL: "/" },
     headers: new Headers(),
   });
-  const token = new URL(mail.sentSignInMail()[0]!.confirmUrl).searchParams.get("token") ?? "";
+  const token = new URLSearchParams(new URL(mail.sentSignInMail()[0]!.confirmUrl).hash.slice(1)).get("token") ?? "";
   const scanned = await route.GET(new Request(`https://coopai.example/api/auth/magic-link/verify?token=${encodeURIComponent(token)}`));
   assert.equal(scanned.status >= 400, true);
   assert.equal(scanned.headers.get("set-cookie"), null);
