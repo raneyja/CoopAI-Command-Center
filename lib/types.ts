@@ -244,10 +244,17 @@ export type Dataset = {
   rejections: RejectedImport[];
 };
 
+export type SavedCall = {
+  name: string;
+  args: Record<string, unknown>;
+};
+
 export type SavedChart = {
   id: string;
   title: string;
   question: string;
+  /** Charts saved before tool calling have only a question. */
+  calls?: SavedCall[];
 };
 
 export type Dashboard = {

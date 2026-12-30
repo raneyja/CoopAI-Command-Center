@@ -3,7 +3,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { answerFromPlans, type Plan } from "../lib/answer";
+import { refreshChart } from "../lib/chat/charts";
 import { columnsFor } from "../lib/import";
 import type { ImportDraft, Person } from "../lib/types";
 import { addStandard, onCustomer, onOwnCustomer } from "./on-customer";
@@ -59,7 +59,7 @@ test("a saved chart uses the current file, and another person cannot save onto i
   assert.equal((await store.projectDashboards("production", ada, created.id)).some((item) => item.id === board.id), true);
 
   const before = (await store.projectFor("production", created.id, ada));
-  assert.match(answerFromPlans(before ? [before] : [], question, [openPunch(question)]).lead, /^1 punch item is open/);
+  assert.match((await refreshChart(before ? [before] : [], openPunch(question))).lead, /^1 punch item \(open\)/);
 
   const second = punch([["1", "Door", "Work Required"], ["3", "Glass", "Initiated"]], "2026-12-15");
   assert.equal((await store.beginImport("production", ada, created.id, second)).ok, true);
@@ -67,7 +67,7 @@ test("a saved chart uses the current file, and another person cannot save onto i
   const after = (await store.projectFor("production", created.id, ada));
   const saved = after?.dashboards[0]?.charts[0];
   assert.equal(saved?.question, question);
-  assert.match(answerFromPlans(after ? [after] : [], saved?.question ?? "", [openPunch(saved?.question ?? "")]).lead, /^2 punch items are open/);
+  assert.match((await refreshChart(after ? [after] : [], openPunch(saved?.question ?? ""))).lead, /^2 punch items \(open\)/);
   assert.equal(after?.dashboards[0]?.charts.length, 1);
 });
 
@@ -90,8 +90,8 @@ test("a portfolio chart ranks only the projects this person can open", async () 
   assert.equal((await store.saveChart("production", ada, "", board.id, { title: "Open by project", question })).ok, true);
   const visible = (await store.listProjects("production", ada));
   assert.equal(visible.some((project) => project.name === "Hidden Job"), false);
-  const answer = answerFromPlans(visible, question, [openByProject(question)]);
-  assert.match(answer.lead, /East Job has the most/);
+  const answer = await refreshChart(visible, openPunch(question, { groupBy: "project", show: "table" }));
+  assert.equal(answer.rank[0]?.label, "East Job");
   assert.equal(answer.lead.includes("Hidden"), false);
   assert.equal(adaProjects.length > 0, true);
   assert.equal((await store.portfolioDashboards("production", ada)).some((item) => item.name === "Portfolio"), true);
@@ -120,25 +120,6 @@ test("only the person who saved a portfolio dashboard can remove it or its chart
   assert.equal((await store.portfolioDashboards("production", ada)).some((item) => item.id === board.id), false);
 });
 
-function openPunch(text: string): Plan {
-  return {
-    text,
-    ask: "count",
-    meaning: "open",
-    overdue: false,
-    olderThanDays: null,
-    limit: null,
-    sort: "count",
-    source: "procore-punch",
-    place: "",
-    trade: "",
-    company: "",
-    project: "",
-    groupBy: "",
-    missing: "",
-  };
-}
-
-function openByProject(text: string): Plan {
-  return { ...openPunch(text), ask: "group", groupBy: "project" };
+function openPunch(question: string, extra: Record<string, unknown> = {}) {
+  return { id: "c", title: "c", question, calls: [{ name: "query_records", args: { sources: ["procore-punch"], status: "open", ...extra } }] };
 }

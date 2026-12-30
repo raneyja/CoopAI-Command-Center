@@ -6,10 +6,8 @@ import test from "node:test";
 const root = process.cwd();
 const metricsDir = path.join(root, "lib/metrics");
 const banned = new Set([
-  path.join(root, "lib/answer.ts"),
-  path.join(root, "lib/answer-model.ts"),
-  path.join(root, "lib/progress-answer.ts"),
-  path.join(root, "lib/chat-context.ts"),
+  path.join(root, "lib/chat/loop.ts"),
+  path.join(root, "lib/chat/tools.ts"),
 ]);
 
 function walk(dir: string): string[] {
@@ -33,7 +31,7 @@ function importsOf(file: string) {
   return [...text.matchAll(/from\s+["']([^"']+)["']/g)].map((match) => match[1] ?? "");
 }
 
-test("metrics code does not import the old chat files", () => {
+test("metrics code does not import chat code", () => {
   const files = walk(metricsDir).filter((file) => file.endsWith(".ts"));
   assert.equal(files.length > 0, true);
   const seen = new Set<string>();
@@ -42,7 +40,7 @@ test("metrics code does not import the old chat files", () => {
     const file = queue.pop()!;
     if (seen.has(file)) continue;
     seen.add(file);
-    assert.equal(banned.has(file), false, `${file} is an old chat file`);
+    assert.equal(banned.has(file), false, `${file} is chat code`);
     for (const source of importsOf(file)) {
       const resolved = resolveImport(file, source);
       if (!resolved) continue;

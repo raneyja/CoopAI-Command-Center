@@ -277,3 +277,31 @@ export function asOfLine(dates: string[]) {
 export function tradeName(record: ImportRecord) {
   return (record.tradeRaw || record.trade || "").trim();
 }
+
+/** Labels each mapped place with the path down to its ancestor at one level of the location tree. */
+export function levelLabels(projects: Project[], level: string) {
+  const labels = new Map<string, string>();
+  for (const project of projects) {
+    const byId = new Map(project.locations.map((place) => [place.id, place]));
+    const paths = placeLabelMap(project);
+    for (const place of project.locations) {
+      let current: typeof place | undefined = place;
+      const seen = new Set<string>();
+      while (current && !seen.has(current.id)) {
+        seen.add(current.id);
+        if (current.rank.toLowerCase() === level) {
+          labels.set(`${project.id}:${place.id}`, paths.get(current.id) ?? current.name);
+          break;
+        }
+        current = current.parentId ? byId.get(current.parentId) : undefined;
+      }
+    }
+  }
+  return (row: { projectId: string; placeId: string }) => labels.get(`${row.projectId}:${row.placeId}`) ?? "";
+}
+
+export function ballNames(projects: Project[]): string[] {
+  return [...new Set(projects.flatMap((project) =>
+    project.datasets.flatMap((dataset) => (isRecordSource(dataset.preset) ? currentVersion(dataset)?.records ?? [] : []).map((record) => (record.ball || "").trim())),
+  ).filter(Boolean))];
+}

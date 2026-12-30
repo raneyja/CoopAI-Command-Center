@@ -16,6 +16,8 @@ Update this file when a step changes. In the status note to the founder, show th
 | 4. Answers | Answer card and evidence | Done |
 | 4. Answers | Finish date and critical path from the schedule | Done |
 | 4. Answers | Fresh wordings checked, including one two-part question | Done |
+| 4. Answers | Chat reads the conversation and calls the calculations directly | Done |
+| 4. Answers | New chat checked with the live model | Not started |
 | 5. Dashboards | Dashboard library and save from an answer | Done |
 | 5. Dashboards | Portfolio comparison | Done |
 | 6. Onboarding | Live schedule re-import and schedule questions | Not started |

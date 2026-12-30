@@ -7,7 +7,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { RecentChats } from "../components/RecentChats";
 import { chatHref, railExpandLabel, visibleRailChats, type RailChat } from "../lib/recent-chats";
-import type { Answer } from "../lib/answer";
+import type { Answer } from "../lib/answer-types";
 import type { Person } from "../lib/types";
 import { onCustomer } from "./on-customer";
 

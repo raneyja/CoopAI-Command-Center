@@ -85,6 +85,7 @@ export function queryProgress(projects: Project[], query: ProgressQuery = {}): M
   }
 
   if (rows.length === 0) {
+    if (inProjects.length === 0) return error("missing-source", "sources", "doxel-progress", acceptedSources(projects).map((item) => item.preset));
     return noData(inProjects, trades, places, categories);
   }
 
@@ -255,6 +256,10 @@ function groupedRows(
   const label = (name: string, row: CaptureRow) => (multi ? `${name} · ${row.project.name}` : name);
   if (groupBy === "trade") return uniqueProgress(scoped.filter((row) => tradeRollup(row.record, place, category)), (row) => label(tradeName(row.record), row));
   if (groupBy === "category") return uniqueProgress(scoped.filter((row) => categoryRollup(row.record, place, trade)), (row) => label((row.record.category || "").trim(), row));
+  if (groupBy === "detail") {
+    const detail = scoped.filter((row) => !tradeAll(row.record) && !categoryAll(row.record) && !rollupPlace(row.record.floorRaw || "") && rollupPlace(row.record.zoneRaw || ""));
+    return uniqueProgress(detail, (row) => label([trade ? "" : tradeName(row.record), category ? "" : (row.record.category || "").trim(), (row.record.floorRaw || "").trim()].filter(Boolean).join(" · "), row));
+  }
   const kind = groupBy === "zone" ? "zone" : groupBy === "floor" ? "floor" : "place";
   return uniqueProgress(scoped.filter((row) => placeRollup(row.record, trade, category, kind)), (row) => label(placeLabel(row.record, kind), row));
 }
@@ -502,6 +507,7 @@ function mixedUnits(records: ImportRecord[]) {
 function sortProgress(rows: ProgressRow[], sort: string) {
   const copy = [...rows];
   if (sort === "percent") return copy.sort((a, b) => (a.installedPct ?? 101) - (b.installedPct ?? 101) || a.label.localeCompare(b.label));
+  if (sort === "percentHigh") return copy.sort((a, b) => (b.installedPct ?? -1) - (a.installedPct ?? -1) || a.label.localeCompare(b.label));
   if (sort === "ahead") return copy.sort((a, b) => (b.days ?? -9999) - (a.days ?? -9999) || a.label.localeCompare(b.label));
   if (sort === "close") return copy.sort((a, b) => Math.abs(a.days ?? 9999) - Math.abs(b.days ?? 9999) || a.label.localeCompare(b.label));
   if (sort === "label") return copy.sort((a, b) => a.label.localeCompare(b.label));

@@ -1,6 +1,6 @@
 import type { Meaning } from "../types";
 import { error } from "./names";
-import type { MetricError, NameFilter } from "./types";
+import type { DateRange, MetricError, NameFilter } from "./types";
 
 export const RECORD_QUERY_FIELDS = [
   "sources",
@@ -8,9 +8,12 @@ export const RECORD_QUERY_FIELDS = [
   "places",
   "trades",
   "companies",
+  "ball",
   "projects",
   "overdue",
   "daysOpenGreaterThan",
+  "due",
+  "created",
   "groupBy",
   "sort",
   "limit",
@@ -35,6 +38,9 @@ export const SCHEDULE_QUERY_FIELDS = [
   "status",
   "critical",
   "atRisk",
+  "keys",
+  "startsIn",
+  "finishesIn",
   "groupBy",
   "sort",
   "limit",
@@ -42,13 +48,14 @@ export const SCHEDULE_QUERY_FIELDS = [
 
 export const KEY_QUERY_FIELDS = ["keys", "sources"] as const;
 
-export const RECORD_GROUPINGS = ["place", "trade", "company", "project", "source"] as const;
-export const PROGRESS_GROUPINGS = ["trade", "place", "floor", "zone", "category", "project"] as const;
-export const SCHEDULE_GROUPINGS = ["trade", "place"] as const;
+export const PLACE_LEVELS = ["building", "hall", "level", "zone"] as const;
+export const RECORD_GROUPINGS = ["place", ...PLACE_LEVELS, "trade", "company", "project", "source", "status", "ball"] as const;
+export const PROGRESS_GROUPINGS = ["trade", "place", "floor", "zone", "category", "project", "detail"] as const;
+export const SCHEDULE_GROUPINGS = ["trade", "place", ...PLACE_LEVELS, "project"] as const;
 
-export const RECORD_SORTS = ["count", "oldest", "overdue", "daysOpen"] as const;
-export const PROGRESS_SORTS = ["behind", "ahead", "close", "percent", "label"] as const;
-export const SCHEDULE_SORTS = ["finish", "name"] as const;
+export const RECORD_SORTS = ["count", "oldest", "overdue", "daysOpen", "due"] as const;
+export const PROGRESS_SORTS = ["behind", "ahead", "close", "percent", "percentHigh", "label"] as const;
+export const SCHEDULE_SORTS = ["finish", "finishSoonest", "start", "name"] as const;
 
 const STATUS_CHOICES = ["open", "closed", "draft", "unknown", "any"];
 const NAME_FILTER_KEYS = ["include", "exclude"];
@@ -84,6 +91,33 @@ export function checkDaysOpen(value: unknown): MetricError | number | undefined 
     return error("unsupported-filter", "daysOpenGreaterThan", String(value), ["0 or more"]);
   }
   return value;
+}
+
+function isIsoDate(value: unknown): value is string {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const time = Date.parse(`${value}T00:00:00Z`);
+  return !Number.isNaN(time) && new Date(time).toISOString().slice(0, 10) === value;
+}
+
+export function checkRange(value: unknown, field: string): MetricError | DateRange | null {
+  if (value === undefined || value === null) return null;
+  const choices = ["from YYYY-MM-DD", "to YYYY-MM-DD"];
+  if (typeof value !== "object" || Array.isArray(value)) return error("unsupported-filter", field, String(value), choices);
+  const range: DateRange = {};
+  for (const [side, date] of Object.entries(value)) {
+    if ((side !== "from" && side !== "to") || !isIsoDate(date)) return error("unsupported-filter", field, `${side} ${String(date)}`, choices);
+    range[side] = date;
+  }
+  if ((!range.from && !range.to) || (range.from && range.to && range.from > range.to)) {
+    return error("unsupported-filter", field, "", choices);
+  }
+  return range;
+}
+
+export function inRange(date: string, range: DateRange | null) {
+  if (!range) return true;
+  if (!date) return false;
+  return (!range.from || date >= range.from) && (!range.to || date <= range.to);
 }
 
 export function checkChoice(value: unknown, field: string, choices: readonly string[]): MetricError | string {

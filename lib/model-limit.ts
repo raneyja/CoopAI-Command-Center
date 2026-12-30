@@ -1,4 +1,4 @@
-import type { Answer } from "./answer";
+import type { Answer } from "./answer-types";
 import { takeRateLimit } from "./rate-limit";
 import { coopaiSignInOn } from "./signin-config";
 

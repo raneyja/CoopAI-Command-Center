@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { cleanSavedCalls } from "@/lib/chat/charts";
 import { failQuery } from "@/lib/notices";
 import { createDashboard, removeChart, removeDashboard, saveChart } from "@/lib/store";
 import { currentViewer } from "@/lib/viewer";
@@ -32,6 +33,7 @@ export async function keepChart(formData: FormData) {
   const result = (await saveChart(viewer.stage, viewer, projectId, dashboardId, {
     title: String(formData.get("title") ?? ""),
     question,
+    calls: cleanSavedCalls(String(formData.get("calls") ?? "")),
   }));
   const dest = projectId ? `/projects/${projectId}/dashboards/${dashboardId}` : `/dashboards/${dashboardId}`;
   revalidatePath(dest);

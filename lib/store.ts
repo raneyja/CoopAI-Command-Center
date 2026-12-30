@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import path from "node:path";
-import type { Answer } from "./answer";
+import type { Answer } from "./answer-types";
+import type { SavedCall } from "./types";
 import { accountPreflight, persistAccounts, populateAccounts } from "./accounts";
 import { keepAudit, logLines, personWho, settleInvites, writeAudit } from "./audit";
 import { clockNow, clockToday } from "./clock";
@@ -1844,7 +1845,7 @@ export async function saveChart(
   person: Person,
   projectId: string,
   dashboardId: string,
-  input: { title: string; question: string },
+  input: { title: string; question: string; calls?: SavedCall[] },
 ): Promise<Ok | Fail> {
   const title = cleanName(input.title);
   const question = input.question.replace(/\s+/g, " ").trim().slice(0, 2000);
@@ -1856,7 +1857,16 @@ export async function saveChart(
     const dashboard = ownedBoard(store, person, projectId, dashboardId);
     if (!dashboard || !savedBy(dashboard, person)) return { ok: false, code: "missing-dashboard" };
     if (dashboard.charts.length >= 12) return { ok: false, code: "too-many-charts" };
-    dashboard.charts.push({ id: crypto.randomUUID(), title: title.slice(0, 80), question });
+    dashboard.charts.push({ id: crypto.randomUUID(), title: title.slice(0, 80), question, ...(input.calls?.length ? { calls: input.calls } : {}) });
+    return { ok: true };
+  });
+}
+
+export async function rememberChartCalls(stage: DataStage, person: Person, projectId: string, dashboardId: string, chartId: string, calls: SavedCall[]) {
+  await update(stage, (store) => {
+    const dashboard = ownedBoard(store, person, projectId, dashboardId);
+    const chart = dashboard && savedBy(dashboard, person) ? dashboard.charts.find((item) => item.id === chartId) : undefined;
+    if (chart && !chart.calls?.length && calls.length) chart.calls = calls;
     return { ok: true };
   });
 }

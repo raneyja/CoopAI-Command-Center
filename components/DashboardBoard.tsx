@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { dropBoard, dropChart } from "@/app/dashboard-actions";
 import { AnswerCard } from "@/components/AnswerCard";
-import type { Answer } from "@/lib/answer";
+import type { Answer } from "@/lib/answer-types";
 import type { Dashboard } from "@/lib/types";
 
 export function DashboardBoard({

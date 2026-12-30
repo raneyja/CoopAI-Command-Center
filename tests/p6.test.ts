@@ -4,7 +4,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { answerFromPlans } from "../lib/answer";
+import { echo } from "./mock-model";
 import { columnsFor, reviewImport, scheduleReview, valueRows } from "../lib/import";
 import { IMPORT_PRESETS } from "../lib/presets";
 import { readTable } from "../lib/sheet";
@@ -156,32 +156,19 @@ test("finish date and critical path come from the accepted schedule, and stay a 
   assert.equal(created.ok, true);
   if (!created.ok) return;
   const empty = await store.projectFor("production", created.id, ada);
-  const missing = answerFromPlans([empty!], "What is the finish date?", []);
-  assert.equal(missing.lead, "The schedule is not in the files.");
-  assert.equal(missing.rest, "");
-  const missingPath = answerFromPlans([empty!], "What is the critical path?", []);
-  assert.match(missingPath.rest, /schedule is not in the files/);
+  assert.equal((await echo([empty!], "query_schedule")).result.error, "missing-source");
 
   const draft = draftFrom("schedule.xer");
   assert.equal((await store.beginImport("production", ada, created.id, draft)).ok, true);
   assert.equal((await store.saveValues("production", ada, created.id, { places: [], statuses: [], trades: [], companies: [] })).ok, true);
   assert.equal((await store.acceptImport("production", ada, created.id)).ok, true);
   const loaded = await store.projectFor("production", created.id, ada);
-  const finish = answerFromPlans([loaded!], "What is the finish date?", []);
-  assert.equal(finish.lead, "The project finishes Dec 20, 2026.");
-  assert.equal(finish.sourceLine, "Primavera P6 · Dec 6, 2026");
-  const when = answerFromPlans([loaded!], "When does the project finish?", []);
-  assert.equal(when.lead, "The project finishes Dec 20, 2026.");
-  const critical = answerFromPlans([loaded!], "What is the critical path?", []);
-  assert.equal(critical.lead, "2 activities are on the critical path.");
-  assert.deepEqual(
-    critical.list.map((row) => row.title),
-    ["Electrical set", "Wall track"],
-  );
-  assert.equal(critical.lead.includes("85"), false);
-  const both = answerFromPlans([loaded!], "Which trade is furthest behind, and what is the finish date?", []);
-  assert.match(both.rest, /The project finishes Dec 20, 2026/);
-  assert.equal(/schedule finish date is not loaded/i.test(`${both.lead} ${both.rest}`), false);
+  const finish = await echo([loaded!], "query_schedule");
+  assert.equal(finish.result.finish, "2026-12-20");
+  assert.equal(finish.answer.sourceLine, "Primavera P6 · Dec 6, 2026");
+  const critical = await echo([loaded!], "query_schedule", { critical: true });
+  assert.equal(critical.result.total, 2);
+  assert.deepEqual(critical.answer.list.map((row) => row.title).sort(), ["Electrical set", "Wall track"]);
 });
 
 test("the saved demo schedule reads 2697 activities when that file is present", () => {

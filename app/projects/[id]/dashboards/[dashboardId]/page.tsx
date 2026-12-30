@@ -1,8 +1,7 @@
 import { notFound } from "next/navigation";
 import { DashboardBoard } from "@/components/DashboardBoard";
 import { first, Notice } from "@/components/Notice";
-import { answerFor } from "@/lib/answer-model";
-import { allowModelCall, heldAnswer } from "@/lib/model-limit";
+import { dashboardAnswer } from "@/lib/chat/dashboard";
 import { openProjectRows } from "@/lib/project-page";
 import { savedBy } from "@/lib/store";
 
@@ -24,9 +23,7 @@ export default async function DashboardPage({
     dashboard.charts.map(async (chart) => ({
       id: chart.id,
       title: chart.title,
-      answer: (await allowModelCall(viewer.sub))
-        ? await answerFor([project], chart.question)
-        : heldAnswer(chart.question),
+      answer: await dashboardAnswer(viewer, project.id, dashboard.id, [project], chart),
     })),
   );
   return (

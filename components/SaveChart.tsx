@@ -1,19 +1,22 @@
 import { keepChart } from "@/app/dashboard-actions";
-import type { Dashboard } from "@/lib/types";
+import type { Dashboard, SavedCall } from "@/lib/types";
 
 export function SaveChart({
   projectId,
   question,
+  calls = [],
   dashboards,
 }: {
   projectId: string;
   question: string;
+  calls?: SavedCall[];
   dashboards: Dashboard[];
 }) {
   return (
     <form action={keepChart} className="save-plain">
       <input type="hidden" name="projectId" value={projectId} />
       <input type="hidden" name="question" value={question} />
+      <input type="hidden" name="calls" value={JSON.stringify(calls)} />
       <label className="entry">
         <span>Chart name</span>
         <input name="title" required maxLength={80} defaultValue={question.slice(0, 80)} />

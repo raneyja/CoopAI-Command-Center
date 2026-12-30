@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { answerFromPlans, type Plan } from "../lib/answer";
+import { echo } from "./mock-model";
 import { columnsFor } from "../lib/import";
 import type { ImportDraft, Person } from "../lib/types";
 
@@ -32,25 +32,6 @@ function punch(rows: string[][], date = "2026-12-15"): ImportDraft {
     statuses: [],
     trades: [],
     companies: [],
-  };
-}
-
-function openByProject(text: string): Plan {
-  return {
-    text,
-    ask: "group",
-    meaning: "open",
-    overdue: false,
-    olderThanDays: null,
-    limit: null,
-    sort: "count",
-    source: "procore-punch",
-    place: "",
-    trade: "",
-    company: "",
-    project: "",
-    groupBy: "project",
-    missing: "",
   };
 }
 
@@ -182,13 +163,13 @@ test("two customers cannot open each other's project, answer, dashboard, or evid
   assert.equal((await store.listProjects("production", blair)).some((project) => project.name === "East Job"), false);
 
   const adaVisible = await store.listProjects("production", ada);
-  const adaAnswer = answerFromPlans(adaVisible, "which project has the most open items?", [openByProject("which project has the most open items?")]);
+  const adaAnswer = (await echo(adaVisible, "query_records", { sources: ["procore-punch"], status: "open", groupBy: "project", show: "table" })).answer;
   assert.equal(adaAnswer.lead.includes("West"), false);
   assert.equal(adaAnswer.lead.includes("Secret"), false);
   assert.match(adaAnswer.lead, /East Job/);
 
   const blairVisible = await store.listProjects("production", blair);
-  const blairAnswer = answerFromPlans(blairVisible, "which project has the most open items?", [openByProject("which project has the most open items?")]);
+  const blairAnswer = (await echo(blairVisible, "query_records", { sources: ["procore-punch"], status: "open", groupBy: "project", show: "table" })).answer;
   assert.equal(blairAnswer.lead.includes("East"), false);
   assert.match(blairAnswer.lead, /West Job/);
 

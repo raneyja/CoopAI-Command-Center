@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import type { Answer, ListRow, RankRow } from "@/lib/answer";
+import type { Answer, ListRow, RankRow } from "@/lib/answer-types";
 
 export function sentenceRecords(answer: Answer) {
   if (answer.visual === "list" || answer.visual === "rank" || answer.visual === "line") return [];
