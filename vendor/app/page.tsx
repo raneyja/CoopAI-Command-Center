@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { createCustomerNow } from "@/app/actions";
+import { ActionForm } from "@/components/ActionButton";
 import { askDoor } from "@/lib/door-client";
 import { currentStaff } from "@/lib/session";
 
@@ -34,15 +36,26 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           <h1>Customers</h1>
           <p className="sub">{staff.email}</p>
         </div>
-        <form method="post" action="/api/sign-out">
-          <button type="submit">Sign out</button>
-        </form>
+        <div>
+          <Link href="/team">CoopAI team</Link>
+          <form method="post" action="/api/sign-out">
+            <button type="submit">Sign out</button>
+          </form>
+        </div>
       </div>
       <form method="get" action="/">
         <label htmlFor="q">Search</label>
         <input id="q" name="q" defaultValue={query} />
         <button type="submit">Search</button>
       </form>
+      <section className="card">
+        <ActionForm label="Create customer" action={createCustomerNow}>
+          <label>
+            Customer name
+            <input name="name" required />
+          </label>
+        </ActionForm>
+      </section>
       {query ? (
         <section className="card">
           {hits.length === 0 ? <p className="hint">No match.</p> : null}

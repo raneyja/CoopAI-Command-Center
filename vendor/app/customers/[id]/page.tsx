@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { PeopleActions, SubscriptionActions } from "@/components/CustomerActions";
 import { askDoor } from "@/lib/door-client";
 import { currentStaff } from "@/lib/session";
 
@@ -8,7 +9,7 @@ type Customer = {
   name: string;
   subscription: { startDate: string; endDate: string; seats: number; status: string; seatsUsed: number };
   projects: { id: string; name: string }[];
-  people: { name: string; email: string; role: string; status: string; heldBy: string; projects: string[] }[];
+  people: { name: string; email: string; role: string; status: string; heldBy: string; projectIds: string[]; projects: string[] }[];
   invites: { id: string; name: string; email: string; role: string; status: string }[];
   log: { who: string; what: string; when: string }[];
 };
@@ -54,8 +55,8 @@ export default async function CustomerPage({
           Log
         </Link>
       </div>
-      {current === "people" ? <People customer={customer} /> : null}
-      {current === "subscription" ? <Subscription customer={customer} /> : null}
+      {current === "people" ? <PeopleActions customer={customer} /> : null}
+      {current === "subscription" ? <SubscriptionActions customer={customer} /> : null}
       {current === "log" ? <Log customer={customer} /> : null}
     </main>
   );

@@ -16,7 +16,7 @@ export function signStaffAssertion(key: string, claim: StaffClaim) {
   return `${body}.${sig}`;
 }
 
-export async function askDoor(staff: { email: string; sub: string; name: string }, body: Record<string, string>) {
+export async function askDoor(staff: { email: string; sub: string; name: string }, body: Record<string, unknown>) {
   const key = vendorKey();
   const origin = customerOrigin();
   if (!key || !origin) return null;
@@ -36,8 +36,21 @@ export async function askDoor(staff: { email: string; sub: string; name: string 
     body: JSON.stringify(body),
     cache: "no-store",
   });
-  if (!response.ok) return null;
-  return response.json();
+  const payload = await response.json().catch(() => null);
+  if (!response.ok) return payload && typeof payload === "object" ? payload : null;
+  return payload;
+}
+
+export async function actDoor(
+  staff: { email: string; sub: string; name: string },
+  body: Record<string, unknown>,
+): Promise<{ ok: true; sent?: boolean; id?: string } | { ok: false; code: string }> {
+  const result = (await askDoor(staff, body as Record<string, string>)) as
+    | { ok?: boolean; sent?: boolean; id?: string; code?: string }
+    | null;
+  if (!result || result.ok !== true) return { ok: false, code: result?.code || "refused" };
+  if (result.sent === false) return { ok: false, code: "invite-saved" };
+  return { ok: true, sent: result.sent, id: result.id };
 }
 
 export async function emailIsStaff(email: string) {

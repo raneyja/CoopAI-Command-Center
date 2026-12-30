@@ -659,6 +659,7 @@ export async function doorCustomer(stage: DataStage, customerId: string) {
       role: item.role === "standard" ? "standard" : "admin",
       status: personStatus(item),
       heldBy: item.heldBy === "vendor" ? "vendor" : item.heldBy === "customer" ? "customer" : "",
+      projectIds: item.projectIds ?? [],
       projects: (item.projectIds ?? []).map((id) => names.get(id) ?? "").filter(Boolean),
     })),
     invites: (customer.invites ?? []).map((invite) => ({
@@ -719,6 +720,168 @@ export async function doorSearch(stage: DataStage, query: string) {
     }
   }
   return hits;
+}
+
+export async function doorTeam(stage: DataStage, staff: Person) {
+  if (!(await doorStaffOnTeam(stage, staff.email))) return null;
+  const store = await readShell(stage);
+  keepOperators(store);
+  return {
+    founder: samePerson(store.founder, staff) || emailKey(store.founder?.email ?? "") === emailKey(staff.email),
+    operators: (store.operators ?? []).map((item) => ({ name: item.name, email: item.email })),
+  };
+}
+
+export async function doorCreateCustomer(stage: DataStage, staff: Person, name: string) {
+  return createCustomerAccount(stage, teamPerson(staff), name);
+}
+
+export async function doorSaveSubscription(
+  stage: DataStage,
+  staff: Person,
+  customerId: string,
+  input: { startDate: string; endDate: string; seats: string; status: string },
+) {
+  return saveSubscriptionRecord(stage, teamPerson(staff), customerId, input);
+}
+
+export async function doorInvite(stage: DataStage, staff: Person, customerId: string, input: { name: string; email: string; role: string }, origin: string) {
+  const person = teamPerson(staff);
+  const store = await readShell(stage);
+  const customer = (store.customers ?? []).find((item) => item.id === customerId);
+  if (!customer) return { ok: false as const, code: "missing-customer" };
+  if (!customerHasAdmin(store.projects, customer)) {
+    return inviteCustomerAdminRecord(stage, person, customerId, { name: input.name, email: input.email }, origin);
+  }
+  return doorInvitePerson(stage, person, customerId, input, origin);
+}
+
+export async function doorResendInvite(stage: DataStage, staff: Person, customerId: string, inviteId: string, origin: string) {
+  return resendCustomerInviteRecord(stage, teamPerson(staff), customerId, inviteId, origin);
+}
+
+export async function doorRevokeInvite(stage: DataStage, staff: Person, customerId: string, inviteId: string) {
+  return cancelCustomerInviteRecord(stage, teamPerson(staff), customerId, inviteId);
+}
+
+export async function doorChangeRole(stage: DataStage, staff: Person, customerId: string, email: string, role: string) {
+  if (!isCustomerRole(role)) return { ok: false as const, code: "bad-role" };
+  const person = teamPerson(staff);
+  return update(stage, (store) => {
+    if (!isOperator(store, person)) return { ok: false as const, code: "missing-page" };
+    const customer = (store.customers ?? []).find((item) => item.id === customerId);
+    if (!customer) return { ok: false as const, code: "missing-customer" };
+    keepCustomerAccount(customer);
+    const seat = customer.people.find((item) => emailKey(item.email) === emailKey(email));
+    if (!seat || !personHasAccess(seat)) return { ok: false as const, code: "missing-person" };
+    if (role === "standard" && lastAdminBlocked(customer, seat)) return { ok: false as const, code: "need-customer-admin" };
+    const previous = seat.role === "standard" ? "standard" : "admin";
+    seat.role = role;
+    seat.admin = role === "admin";
+    if (role === "admin") seat.projectIds = [];
+    if (previous !== role) {
+      writeAudit(store, customer.id, vendorActor(person), `Changed ${seat.email} to ${role === "standard" ? "Standard user" : "Admin"}`, {
+        action: "role-change",
+        targetEmail: seat.email,
+      });
+    }
+    return { ok: true as const };
+  });
+}
+
+export async function doorAssignProjects(stage: DataStage, staff: Person, customerId: string, email: string, projectIds: string[]) {
+  const person = teamPerson(staff);
+  return update(stage, (store) => {
+    if (!isOperator(store, person)) return { ok: false as const, code: "missing-page" };
+    const customer = (store.customers ?? []).find((item) => item.id === customerId);
+    if (!customer) return { ok: false as const, code: "missing-customer" };
+    keepCustomerAccount(customer);
+    const seat = customer.people.find((item) => emailKey(item.email) === emailKey(email));
+    if (!seat || !personHasAccess(seat) || seat.role !== "standard") return { ok: false as const, code: "missing-person" };
+    const allowed = new Set(store.projects.filter((project) => project.customerId === customer.id).map((project) => project.id));
+    const previous = new Set(seat.projectIds ?? []);
+    const next = [...new Set(projectIds.filter((id) => allowed.has(id)))];
+    seat.projectIds = next;
+    const names = new Map(store.projects.filter((project) => project.customerId === customer.id).map((project) => [project.id, project.name]));
+    for (const id of next) {
+      if (!previous.has(id)) {
+        writeAudit(store, customer.id, vendorActor(person), `Assigned ${names.get(id) ?? "a project"} to ${seat.email}`, {
+          action: "project-assign",
+          targetEmail: seat.email,
+        });
+      }
+    }
+    for (const id of previous) {
+      if (!next.includes(id)) {
+        writeAudit(store, customer.id, vendorActor(person), `Removed ${names.get(id) ?? "a project"} from ${seat.email}`, {
+          action: "project-remove",
+          targetEmail: seat.email,
+        });
+      }
+    }
+    return { ok: true as const };
+  });
+}
+
+export async function doorChangeAccess(stage: DataStage, staff: Person, customerId: string, email: string, action: "suspend" | "restore" | "revoke") {
+  if (!coopaiSignInOn()) return { ok: false as const, code: "missing-page" };
+  const result = await update(stage, (store) => changePersonAccess(store, teamPerson(staff), email, action, "vendor", customerId));
+  if (result.ok) await dropSessions(email);
+  return result;
+}
+
+export async function doorAddTeammate(stage: DataStage, staff: Person, input: { name: string; email: string }) {
+  return addOperatorRecord(stage, teamPerson(staff), input);
+}
+
+export async function doorRemoveTeammate(stage: DataStage, staff: Person, email: string) {
+  return removeOperatorRecord(stage, teamPerson(staff), email);
+}
+
+function teamPerson(staff: Person): Person {
+  return { sub: staff.sub, email: staff.email, name: staff.name || staff.email };
+}
+
+async function doorInvitePerson(
+  stage: DataStage,
+  person: Person,
+  customerId: string,
+  input: { name: string; email: string; role: string },
+  origin: string,
+): Promise<Ok | Fail> {
+  const name = input.name.replace(/\s+/g, " ").trim().slice(0, 80);
+  const email = cleanEmail(input.email);
+  if (!name) return { ok: false, code: "need-person-name" };
+  if (!email) return { ok: false, code: "need-email" };
+  if (!usableEmail(email)) return { ok: false, code: "bad-email" };
+  if (!isCustomerRole(input.role)) return { ok: false, code: "bad-role" };
+  const role = input.role;
+  const token = newInviteToken();
+  const sentAt = new Date().toISOString();
+  const expiresAt = inviteExpiry(new Date(sentAt));
+  const invitedBy = person.name || person.email;
+  const stored = await update(stage, (store) => {
+    if (!isOperator(store, person)) return { ok: false as const, code: "missing-page" };
+    const customer = (store.customers ?? []).find((item) => item.id === customerId);
+    if (!customer) return { ok: false as const, code: "missing-customer" };
+    keepCustomerAccount(customer);
+    const blocked = inviteBlocked(store, customer, email, "vendor");
+    if (blocked) return blocked;
+    if (seatsFull(customer)) return { ok: false as const, code: "seats-used" };
+    customer.invites = customer.invites ?? [];
+    customer.invites.push({ id: crypto.randomUUID(), name, email, role, token, invitedBy, sentAt, expiresAt });
+    writeAudit(store, customer.id, vendorActor(person), `Sent an invite to ${email}`, { action: "invite-send", targetEmail: email });
+    return { ok: true as const, company: customer.name };
+  });
+  if (!stored.ok) return stored;
+  const mail = await sendInviteMail({
+    name,
+    email,
+    company: stored.company,
+    invitedBy,
+    link: confirmLink(origin, token),
+  });
+  return { ok: true, sent: mail.sent };
 }
 
 function doorCustomerSummary(customer: Customer) {
@@ -2406,7 +2569,13 @@ function changePersonAccess(
     if (actor === "customer" && heldByVendor(seat)) return { ok: false, code: "vendor-held" };
     if (seatsFull(customer)) return { ok: false, code: "seats-used" };
     markActive(seat);
-    writeAudit(store, customer.id, person, `Restored ${seat.name || seat.email}`, { action: "person-restore", targetEmail: seat.email });
+    writeAudit(
+      store,
+      customer.id,
+      actor === "vendor" ? vendorActor(person) : person,
+      actor === "vendor" ? `CoopAI restored ${seat.email}` : `Restored ${seat.name || seat.email}`,
+      { action: "person-restore", targetEmail: seat.email },
+    );
     return { ok: true };
   }
   if (!personHasAccess(seat) && !(action === "revoke" && personStatus(seat) === "suspended")) {
