@@ -6,7 +6,7 @@ import test from "node:test";
 import { answerFromPlans, holdsEarlier, sentenceOk, type Plan } from "../lib/answer";
 import { columnsFor } from "../lib/import";
 import type { ImportDraft, Person } from "../lib/types";
-import { onCustomer } from "./on-customer";
+import { onCustomer, onOwnCustomer } from "./on-customer";
 
 const banned = ["catalog", "lookup", "partial", "register", "field", "publication", "not established"];
 
@@ -37,7 +37,8 @@ function draft(preset: ImportDraft["preset"], name: string, headers: string[], r
 
 test("a hand-written plan counts open punch, and a missing part stays beside that count", async () => {
   const store = await import("../lib/store");
-  await onCustomer(ada, sam);
+  await onCustomer(ada);
+  await onOwnCustomer(sam);
   const created = (await store.createProjectRecord("production", { name: "East Job", structureId: "hall", copyFromId: "", person: ada }));
   assert.equal(created.ok, true);
   if (!created.ok) return;
@@ -153,7 +154,7 @@ test("a hand-written plan counts open punch, and a missing part stays beside tha
 
 test("a two-part question keeps a company on the part that names it", async () => {
   const store = await import("../lib/store");
-  await onCustomer(ada, sam);
+  await onCustomer(ada);
   const created = await store.createProjectRecord("production", { name: "West Job", structureId: "hall", copyFromId: "", person: ada });
   assert.equal(created.ok, true);
   if (!created.ok) return;

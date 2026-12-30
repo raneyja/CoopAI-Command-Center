@@ -4,9 +4,8 @@ import { LockedWork } from "@/components/LockedWork";
 import { first, Notice } from "@/components/Notice";
 import { Shell } from "@/components/Shell";
 import { answerFor } from "@/lib/answer-model";
-import { findMember } from "@/lib/members";
 import { operatorRailHref } from "@/lib/operator-page";
-import { listChats, portfolioDashboards, savedBy, subscriptionLock } from "@/lib/store";
+import { customerSeat, listChats, portfolioDashboards, savedBy, subscriptionLock } from "@/lib/store";
 import { visibleProjectsWithRows } from "@/lib/project-page";
 
 export default async function PortfolioDashboardPage({
@@ -30,7 +29,7 @@ export default async function PortfolioDashboardPage({
   const lock = await subscriptionLock(viewer.stage, viewer);
   if (lock) return <LockedWork viewerName={viewer.name} sentence={lock.sentence} operatorHref={operatorHref} />;
   const dashboard = (await portfolioDashboards(viewer.stage, viewer)).find((item) => item.id === id);
-  if (!dashboard) notFound();
+  if (!dashboard || !savedBy(dashboard, viewer)) notFound();
   const charts = await Promise.all(
     dashboard.charts.map(async (chart) => ({
       id: chart.id,
@@ -38,10 +37,8 @@ export default async function PortfolioDashboardPage({
       answer: await answerFor(projects, chart.question),
     })),
   );
-  const canSave = projects.some((project) => {
-    const member = findMember(project.members, viewer);
-    return member && member.role !== "viewer";
-  }) && savedBy(dashboard, viewer);
+  const seat = await customerSeat(viewer.stage, viewer);
+  const canSave = (seat?.role === "admin" || (seat?.role === "standard" && projects.length > 0)) && savedBy(dashboard, viewer);
   const chats = await listChats(viewer.stage, viewer, "");
   return (
     <Shell viewerName={viewer.name} projects={projects.map((project) => ({ id: project.id, name: project.name }))} chats={chats} operatorHref={operatorHref}>

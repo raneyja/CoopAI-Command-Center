@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { importResumePath } from "../lib/import";
 import type { Person } from "../lib/types";
-import { onCustomer } from "./on-customer";
+import { addStandard, onCustomer } from "./on-customer";
 
 const dir = mkdtempSync(path.join(tmpdir(), "coopai-card-"));
 process.env.COOPAI_STORE = path.join(dir, "store.json");
@@ -27,7 +27,7 @@ test("continue opens the step the import left, and delete clears only the unfini
   });
   assert.equal(created.ok, true);
   if (!created.ok) return;
-  assert.equal((await store.inviteMemberRecord("production", ada, created.id, { name: "Sam", email: "sam@example.com", role: "viewer" })).ok, true);
+  await addStandard(ada, sam, created.id);
 
   const file = {
     datasetName: "Procore RFIs",

@@ -240,9 +240,13 @@ test("the CoopAI test customer keeps its people, and the demo still opens", asyn
   assert.equal(await store.roleForProject("production", jonathan, "demo"), "admin");
   assert.equal(
     (await store.inviteMemberRecord("production", jonathan, "demo", { name: "Viewer", email: "viewer@example.com", role: "viewer" })).ok,
+    false,
+  );
+  assert.equal(
+    (await store.inviteCustomerPersonRecord("production", jonathan, { name: "Viewer", email: "viewer@example.com", role: "standard" }, "https://coopai.example")).ok,
     true,
   );
-  assert.equal(await store.customerPeople("production", jonathan), null);
+  assert.equal((await store.customerPeople("production", jonathan))?.seatLimit, false);
   assert.equal(
     customerLine({ status: "active", seatsUsed: 3, seats: 10, people: 2, invites: 1 }),
     "Active · 3 of 10 seats used · 2 people · 1 invite",

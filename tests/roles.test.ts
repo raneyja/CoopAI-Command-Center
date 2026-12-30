@@ -161,11 +161,13 @@ test("a standard user sees assigned projects, and Sources stay closed", async ()
   assert.equal(await store.inviteOnly("production", sam), true);
 
   assert.equal((await store.projectFor("production", "demo", jonathan))?.name, "Demo job");
-  assert.equal(await store.roleForProject("production", { sub: "user:viewer", email: "viewer@example.com", name: "Viewer" }, "demo"), "viewer");
+  assert.equal(await store.roleForProject("production", { sub: "user:viewer", email: "viewer@example.com", name: "Viewer" }, "demo"), "standard");
   assert.equal(
     (await store.inviteMemberRecord("production", jonathan, "demo", { name: "Lee", email: "lee@example.com", role: "viewer" })).ok,
-    true,
+    false,
   );
+  assert.equal((await store.customerSeat("production", jonathan))?.legacy, false);
+  assert.equal((await store.customerPeople("production", jonathan))?.people.some((item) => item.email === jonathan.email && item.role === "admin"), true);
   assert.equal(await store.projectFor("production", "demo", ada), null);
   assert.equal(await store.listOperatorCustomers("production", ada), null);
 });

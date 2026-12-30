@@ -502,6 +502,38 @@ tr:hover .source-delete,
 .check input { accent-color: var(--text); }
 
 .stack-gap { display: flex; flex-direction: column; gap: 16px; }
+.person-card { margin-top: 16px; }
+
+@media (max-width: 800px) {
+  .people-board {
+    background: transparent;
+    border: none;
+    padding: 0;
+  }
+  .person-card,
+  .invite-card,
+  .invites-card,
+  .confirm-card {
+    display: block;
+    width: 100%;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 16px 18px 18px;
+    margin-top: 12px;
+  }
+  .invite-card .form-actions,
+  .confirm-card .form-actions,
+  .person-card .form-actions {
+    justify-content: stretch;
+  }
+  .invite-card .form-actions button,
+  .confirm-card .form-actions button,
+  .person-card .form-actions button {
+    width: 100%;
+    justify-content: center;
+  }
+}
 
 .foot-role { color: var(--muted); font-size: 12px; margin-top: 2px; }
 .person-email { color: var(--muted); font-size: 13px; }

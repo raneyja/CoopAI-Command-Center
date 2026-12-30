@@ -294,7 +294,7 @@ test("the CoopAI demo still opens, seats still hold, and the invite letter is un
   assert.equal((await store.placeOnTestCustomer("production", jonathan)).ok, true);
   assert.equal((await store.projectFor("production", "demo", jonathan))?.name, "Demo job");
   assert.equal(await store.subscriptionLock("production", jonathan), null);
-  assert.equal(await store.customerLog("production", jonathan), null);
+  assert.ok(await store.customerLog("production", jonathan));
 
   const ada = person("keep-ada", "Ada");
   const lee = person("keep-lee", "Lee");

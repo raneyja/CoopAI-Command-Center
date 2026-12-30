@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import type { Person } from "../lib/types";
-import { onCustomer } from "./on-customer";
+import { addStandard, onCustomer } from "./on-customer";
 
 const dir = mkdtempSync(path.join(tmpdir(), "coopai-rename-"));
 process.env.COOPAI_STORE = path.join(dir, "store.json");
@@ -112,7 +112,7 @@ test("a place rename keeps the match, and the same name can sit under another pa
   if (!clash.ok) assert.equal(clash.code, "dup-place");
 });
 
-test("renaming a member keeps the email and the role", async () => {
+test("project Settings no longer rename people, and a standard user cannot rename", async () => {
   const store = await import("../lib/store");
   await onCustomer(ada);
   const created = await store.createProjectRecord("production", {
@@ -123,20 +123,11 @@ test("renaming a member keeps the email and the role", async () => {
   });
   assert.equal(created.ok, true);
   if (!created.ok) return;
-  assert.equal(
-    (await store.inviteMemberRecord("production", ada, created.id, { name: "Sam", email: "sam@example.com", role: "viewer" })).ok,
-    true,
-  );
+  await addStandard(ada, sam, created.id);
   const project = await store.projectFor("production", created.id, ada);
-  const member = project?.members.find((item) => item.email === "sam@example.com");
+  const member = project?.members.find((item) => item.email === "ada@example.com");
   assert.ok(member);
-  assert.equal((await store.renameMemberRecord("production", ada, created.id, { memberId: member.id, name: "Sam Ruiz" })).ok, true);
-  const saved = await store.projectFor("production", created.id, ada);
-  const renamed = saved?.members.find((item) => item.id === member.id);
-  assert.equal(renamed?.name, "Sam Ruiz");
-  assert.equal(renamed?.email, "sam@example.com");
-  assert.equal(renamed?.role, "viewer");
+  assert.equal((await store.renameMemberRecord("production", ada, created.id, { memberId: member.id, name: "Ada Ruiz" })).ok, false);
   const blocked = await store.renameMemberRecord("production", sam, created.id, { memberId: member.id, name: "Sam" });
   assert.equal(blocked.ok, false);
-  if (!blocked.ok) assert.equal(blocked.code, "admin-only");
 });

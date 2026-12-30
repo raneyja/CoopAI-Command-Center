@@ -130,6 +130,14 @@ export async function placeOnTestCustomer(stage: DataStage, person: Person): Pro
       return { ok: false, code: "missing-project" };
     }
     placePerson(store.customers ?? [], customer, person);
+    if (customer.legacyRoles !== false) migrateTestCustomer(store);
+    const seat = customer.people.find((item) => (person.sub && item.sub === person.sub) || emailKey(item.email) === emailKey(person.email));
+    const onProject = store.projects.some((project) => project.customerId === customer.id && findMember(project.members, person));
+    if (seat && seat.role !== "admin" && !onProject && (seat.projectIds ?? []).length === 0) {
+      seat.role = "admin";
+      seat.admin = true;
+      seat.projectIds = [];
+    }
     return { ok: true };
   });
 }
@@ -529,6 +537,7 @@ export async function customerPeople(stage: DataStage, person: Person) {
   return {
     name: customer.name,
     projects,
+    seatLimit: usesSeatLimit(customer),
     seatsUsed: seatsUsed(customer),
     seatsBought: seatsBought(customer),
     people: customer.people.map((item) => ({
@@ -1708,9 +1717,14 @@ export async function portfolioDashboards(stage: DataStage, person: Person) {
   const store = await readShell(stage);
   const customer = customerFor(store.customers ?? [], person);
   if (!customer || lockOn(store, person)) return [];
-  const boards = customerDashboards(store, customer.id);
-  if (usesLegacyRoles(customer) || customerRole(customer, person) === "admin") return structuredClone(boards);
-  return structuredClone(boards.filter((board) => board.ownerSub && board.ownerSub === person.sub));
+  return structuredClone(customerDashboards(store, customer.id).filter((board) => savedBy(board, person)));
+}
+
+export async function projectDashboards(stage: DataStage, person: Person, projectId: string) {
+  const store = await readShell(stage);
+  const project = heldProject(store, projectId, person);
+  if (!project) return [];
+  return structuredClone((project.dashboards ?? []).filter((board) => savedBy(board, person)));
 }
 
 export async function createDashboard(stage: DataStage, person: Person, projectId: string, name: string): Promise<Created | Fail> {
@@ -1722,7 +1736,9 @@ export async function createDashboard(stage: DataStage, person: Person, projectI
     if (!gate.ok) return gate;
     const list = boards(store, projectId, person);
     if (!list) return { ok: false, code: "missing-project" };
-    const visible = projectId ? list : list.filter((item) => item.customerId === customerFor(store.customers ?? [], person)?.id);
+    const visible = (projectId ? list : list.filter((item) => item.customerId === customerFor(store.customers ?? [], person)?.id)).filter((item) =>
+      savedBy(item, person),
+    );
     if (visible.some((item) => item.name.toLowerCase() === named.toLowerCase())) return { ok: false, code: "dup-dashboard" };
     if (visible.length >= 30) return { ok: false, code: "too-many-dashboards" };
     const id = crypto.randomUUID();
@@ -1754,7 +1770,7 @@ export async function saveChart(
     const gate = builder(store, person, projectId);
     if (!gate.ok) return gate;
     const dashboard = ownedBoard(store, person, projectId, dashboardId);
-    if (!dashboard) return { ok: false, code: "missing-dashboard" };
+    if (!dashboard || !savedBy(dashboard, person)) return { ok: false, code: "missing-dashboard" };
     if (dashboard.charts.length >= 12) return { ok: false, code: "too-many-charts" };
     dashboard.charts.push({ id: crypto.randomUUID(), title: title.slice(0, 80), question });
     return { ok: true };
@@ -1766,8 +1782,7 @@ export async function removeChart(stage: DataStage, person: Person, projectId: s
     const gate = builder(store, person, projectId);
     if (!gate.ok) return gate;
     const dashboard = ownedBoard(store, person, projectId, dashboardId);
-    if (!dashboard) return { ok: false, code: "missing-dashboard" };
-    if (!projectId && !savedBy(dashboard, person)) return { ok: false, code: "dashboard-owner" };
+    if (!dashboard || !savedBy(dashboard, person)) return { ok: false, code: "missing-dashboard" };
     dashboard.charts = dashboard.charts.filter((chart) => chart.id !== chartId);
     return { ok: true };
   });
@@ -1780,8 +1795,7 @@ export async function removeDashboard(stage: DataStage, person: Person, projectI
     const list = boards(store, projectId, person);
     if (!list) return { ok: false, code: "missing-project" };
     const dashboard = ownedBoard(store, person, projectId, dashboardId);
-    if (!dashboard) return { ok: false, code: "missing-dashboard" };
-    if (!projectId && !savedBy(dashboard, person)) return { ok: false, code: "dashboard-owner" };
+    if (!dashboard || !savedBy(dashboard, person)) return { ok: false, code: "missing-dashboard" };
     const before = list.length;
     const next = list.filter((item) => item.id !== dashboardId);
     if (next.length === before) return { ok: false, code: "missing-dashboard" };
@@ -2200,6 +2214,7 @@ function settleStore(store: StoreFile) {
   const versionIds: string[] = [];
   if (keepAudit(store)) changed = true;
   if (settleInvites(store, clockNow())) changed = true;
+  if (migrateTestCustomer(store)) changed = true;
   for (const customer of store.customers ?? []) {
     const settled = settleCustomer(store, customer, today);
     if (settled.changed) changed = true;
@@ -2264,6 +2279,65 @@ function dropRecordIds(versionIds: string[]) {
     }
   }
   if (changed) writeRecordsFile(kept);
+}
+
+function migrateTestCustomer(store: StoreFile) {
+  const customer = (store.customers ?? []).find((item) => item.id === TEST_CUSTOMER_ID);
+  if (!customer || customer.legacyRoles === false) return false;
+  keepCustomerAccount(customer);
+  type Acc = { admin: boolean; projectIds: Set<string>; name: string; email: string; sub: string };
+  const byKey = new Map<string, Acc>();
+  const keyOf = (person: { sub?: string; email?: string }) => person.sub || emailKey(person.email ?? "");
+  for (const person of customer.people) {
+    const key = keyOf(person);
+    if (!key) continue;
+    byKey.set(key, {
+      admin: person.role === "admin" || person.admin === true,
+      projectIds: new Set(person.projectIds ?? []),
+      name: person.name,
+      email: person.email,
+      sub: person.sub,
+    });
+  }
+  for (const project of store.projects) {
+    if (project.customerId !== customer.id) continue;
+    for (const member of project.members) {
+      const key = keyOf(member);
+      if (!key) continue;
+      const current = byKey.get(key) ?? {
+        admin: false,
+        projectIds: new Set<string>(),
+        name: member.name,
+        email: member.email,
+        sub: member.sub,
+      };
+      if (member.role === "admin") current.admin = true;
+      else current.projectIds.add(project.id);
+      if (member.sub) current.sub = member.sub;
+      if (member.email) current.email = member.email;
+      if (member.name) current.name = member.name;
+      byKey.set(key, current);
+    }
+  }
+  customer.people = [...byKey.values()].map((item) => {
+    const role = item.admin ? "admin" : "standard";
+    writeAudit(
+      store,
+      customer.id,
+      "CoopAI",
+      `Changed ${item.name || item.email} to ${role === "admin" ? "Admin" : "Standard user"}`,
+    );
+    return {
+      sub: item.sub,
+      email: item.email,
+      name: item.name,
+      role,
+      admin: role === "admin",
+      projectIds: role === "admin" ? [] : [...item.projectIds],
+    };
+  });
+  customer.legacyRoles = false;
+  return true;
 }
 
 function testCustomer(store: StoreFile) {

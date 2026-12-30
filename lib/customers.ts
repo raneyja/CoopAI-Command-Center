@@ -68,10 +68,6 @@ export function keepCustomers(store: CustomerStore) {
     changed = true;
   }
   if (testCustomer) {
-    if (!testCustomer.legacyRoles) {
-      testCustomer.legacyRoles = true;
-      changed = true;
-    }
     for (const project of store.projects) {
       if (!project.customerId) {
         project.customerId = testCustomer.id;

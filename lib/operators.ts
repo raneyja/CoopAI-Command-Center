@@ -105,7 +105,7 @@ export function customerLine(input: {
 }
 
 export function usesSeatLimit(customer: Customer) {
-  return customer.legacyRoles === false;
+  return customer.id !== "coopai-test" && customer.legacyRoles === false;
 }
 
 export function seatsUsed(customer: Customer, now = new Date()) {
@@ -131,7 +131,7 @@ export function customerAdminCount(customer: Customer) {
 }
 
 export function lastAdminBlocked(customer: Customer, person: CustomerPerson) {
-  return usesSeatLimit(customer) && isCustomerAdmin(person) && customerAdminCount(customer) <= 1;
+  return customer.legacyRoles === false && isCustomerAdmin(person) && customerAdminCount(customer) <= 1;
 }
 
 export function invitesOf(customer: Customer): CustomerInvite[] {

@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { inviteMember, removeMember, setMemberRole } from "../lib/members";
 import type { Person, Project } from "../lib/types";
-import { onCustomer } from "./on-customer";
+import { addStandard, onCustomer } from "./on-customer";
 
 const dir = mkdtempSync(path.join(tmpdir(), "coopai-members-"));
 process.env.COOPAI_STORE = path.join(dir, "store.json");
@@ -46,9 +46,9 @@ test("an admin invites a person, and the last admin stays", () => {
   assert.equal(dropped.ok, false);
 });
 
-test("a viewer cannot change people or places, and another project stays closed", async () => {
+test("a standard user cannot change people or places, and another project stays closed", async () => {
   const store = await import("../lib/store");
-  await onCustomer(admin, member);
+  await onCustomer(admin);
   const created = (await store.createProjectRecord("production", {
     name: "Ada job",
     structureId: "hall",
@@ -57,15 +57,9 @@ test("a viewer cannot change people or places, and another project stays closed"
   }));
   assert.equal(created.ok, true);
   if (!created.ok) return;
-  assert.equal(
-    (await store.inviteMemberRecord("production", admin, created.id, {
-      name: "Sam",
-      email: "sam@example.com",
-      role: "viewer",
-    })).ok,
-    true,
-  );
+  await addStandard(admin, member, created.id);
   assert.equal((await store.projectFor("production", created.id, member))?.name, "Ada job");
+  assert.equal(await store.roleForProject("production", member, created.id), "standard");
   assert.equal(
     (await store.addPlaceRecord("production", member, created.id, { name: "Hall A", rank: "Hall", parentId: "" })).ok,
     false,
@@ -82,14 +76,13 @@ test("a viewer cannot change people or places, and another project stays closed"
   assert.equal((await store.projectFor("production", created.id, outsider)), null);
   assert.equal((await store.listProjects("production", outsider)).length, 0);
   assert.equal((await store.listProjects("production", member)).length, 1);
-
-  const other = (await store.createProjectRecord("production", {
-    name: "Sam job",
-    structureId: "hall",
-    copyFromId: "",
-    person: member,
-  }));
-  assert.equal(other.ok, true);
-  if (!other.ok) return;
-  assert.equal((await store.projectFor("production", other.id, admin)), null);
+  assert.equal(
+    (await store.createProjectRecord("production", {
+      name: "Sam job",
+      structureId: "hall",
+      copyFromId: "",
+      person: member,
+    })).ok,
+    false,
+  );
 });

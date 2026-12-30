@@ -48,11 +48,11 @@ export default async function PeoplePage({
       <Notice n={first(query.n)} name={first(query.name)} />
       <h1>People</h1>
       <p className="sub">{listed.name}</p>
-      <p className="sub">{seatsUsedLine(listed.seatsUsed, listed.seatsBought)}</p>
-      <section className="card">
+      {listed.seatLimit ? <p className="sub">{seatsUsedLine(listed.seatsUsed, listed.seatsBought)}</p> : null}
+      <section className="card people-board">
         {listed.people.length === 0 ? <p className="hint">No people yet.</p> : null}
         {listed.people.map((person) => (
-          <div key={person.email} style={{ marginTop: 16 }}>
+          <div key={person.email} className="person-card">
             <strong>{person.name || person.email}</strong>
             <p className="hint">{person.email}</p>
             <form action={changePersonRole}>
@@ -101,7 +101,7 @@ export default async function PeoplePage({
         ))}
       </section>
       {listed.invites.length > 0 ? (
-        <section className="card" style={{ marginTop: 16 }}>
+        <section className="card invites-card" style={{ marginTop: 16 }}>
           <h2>Invites</h2>
           {listed.invites.map((invite) => (
             <div key={invite.id}>
@@ -126,7 +126,7 @@ export default async function PeoplePage({
           ))}
         </section>
       ) : null}
-      <form className="card" action={invitePerson} style={{ marginTop: 16 }}>
+      <form className="card invite-card" action={invitePerson} style={{ marginTop: 16 }}>
         <h2>Invite a person</h2>
         <label className="entry">
           <span>Name</span>

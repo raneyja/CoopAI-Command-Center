@@ -9,7 +9,7 @@ import { answerFromPlans, followUpAnswer, type Plan } from "../lib/answer";
 import { columnsFor } from "../lib/import";
 import { readTable } from "../lib/sheet";
 import type { ImportDraft, Person } from "../lib/types";
-import { onCustomer } from "./on-customer";
+import { onCustomer, onOwnCustomer } from "./on-customer";
 
 const dir = mkdtempSync(path.join(tmpdir(), "coopai-answer-order-"));
 process.env.COOPAI_STORE = path.join(dir, "store.json");
@@ -204,7 +204,7 @@ test("a portfolio question uses a schedule accepted on one project", async () =>
   const store = await import("../lib/store");
   await onCustomer(ada);
   const lee: Person = { sub: "user:lee", email: "lee@example.com", name: "Lee" };
-  await onCustomer(lee);
+  await onOwnCustomer(lee);
   const first = await store.createProjectRecord("production", { name: "North job", structureId: "hall", copyFromId: "", person: lee });
   const second = await store.createProjectRecord("production", { name: "South job", structureId: "hall", copyFromId: "", person: lee });
   assert.equal(first.ok, true);

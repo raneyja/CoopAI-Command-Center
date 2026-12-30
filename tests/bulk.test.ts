@@ -94,7 +94,7 @@ test("one paste adds rooms under the chosen parent, and a sibling name is skippe
   assert.equal(saved?.locations.filter((place) => place.rank === "Hall").length, 1);
 });
 
-test("one paste adds people, and a bad line does not reject the rest", async () => {
+test("project Settings no longer invite people by paste", async () => {
   const store = await import("../lib/store");
   await onCustomer(ada);
   const created = await store.createProjectRecord("production", {
@@ -110,27 +110,13 @@ test("one paste adds people, and a bad line does not reject the rest", async () 
     people: "Raney, Jonathan, jonathan@example.com\nAda Lopez, ada@example.com\nNo email here\nLee, not-an-email",
     role: "member",
   });
-  assert.deepEqual(people, { ok: true, added: 1, skipped: 3 });
-
-  const again = await store.invitePeopleRecord("production", ada, created.id, {
-    people: "Raney, Jonathan, jonathan@example.com\nSam Ruiz, sam@example.com",
-    role: "viewer",
-  });
-  assert.deepEqual(again, { ok: true, added: 1, skipped: 1 });
-
-  const none = await store.invitePeopleRecord("production", ada, created.id, {
-    people: "No email here",
-    role: "member",
-  });
-  assert.equal(none.ok, false);
-  if (!none.ok) assert.equal(none.code, "need-email");
-
-  const saved = await store.projectFor("production", created.id, ada);
-  const names = saved?.members.map((member) => member.name).sort();
-  assert.deepEqual(names, ["Ada", "Raney, Jonathan", "Sam Ruiz"]);
-  const raney = saved?.members.find((member) => member.email === "jonathan@example.com");
-  assert.equal(raney?.role, "member");
-  assert.equal(saved?.members.find((member) => member.email === "sam@example.com")?.role, "viewer");
+  assert.equal(people.ok, false);
+  assert.equal(
+    (await store.inviteCustomerPersonRecord("production", ada, { name: "Sam Ruiz", email: "sam@example.com", role: "standard" }, "https://coopai.example")).ok,
+    true,
+  );
+  const listed = await store.customerPeople("production", ada);
+  assert.equal(listed?.invites.some((invite) => invite.email === "sam@example.com" && invite.role === "standard"), true);
 });
 
 test("the page says how many were added, and says when some were skipped", () => {
