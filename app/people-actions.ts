@@ -1,10 +1,10 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { failQuery } from "@/lib/notices";
-import { appOrigin, inviteNotice } from "@/lib/mail";
+import { inviteNotice } from "@/lib/mail";
+import { appPublicOrigin } from "@/lib/origin";
 import {
   assignProjectsRecord,
   cancelCustomerPersonInviteRecord,
@@ -25,7 +25,7 @@ export async function invitePerson(formData: FormData) {
       email: String(formData.get("email") ?? ""),
       role: String(formData.get("role") ?? ""),
     },
-    await requestOrigin(),
+    appPublicOrigin(),
   );
   revalidatePath("/people");
   if (!result.ok) redirect(`/people?${failQuery(result)}`);
@@ -34,7 +34,7 @@ export async function invitePerson(formData: FormData) {
 
 export async function resendPersonInvite(formData: FormData) {
   const viewer = await requireViewer();
-  const result = await resendCustomerPersonInviteRecord(viewer.stage, viewer, String(formData.get("inviteId") ?? ""), await requestOrigin());
+  const result = await resendCustomerPersonInviteRecord(viewer.stage, viewer, String(formData.get("inviteId") ?? ""), appPublicOrigin());
   revalidatePath("/people");
   if (!result.ok) redirect(`/people?${failQuery(result)}`);
   redirect(`/people?n=${inviteNotice(result.sent === true, true)}`);
@@ -77,9 +77,4 @@ async function requireViewer() {
   const viewer = await currentViewer();
   if (!viewer) redirect("/?n=sign-in");
   return viewer;
-}
-
-async function requestOrigin() {
-  const header = await headers();
-  return appOrigin(header.get("x-forwarded-host") ?? header.get("host"), header.get("x-forwarded-proto"));
 }
