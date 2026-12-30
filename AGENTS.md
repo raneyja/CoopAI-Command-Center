@@ -10,6 +10,19 @@ This file is the operating card for coding agents. The product source is in `doc
 
 Commit, open pull requests, and comment only in `raneyja/CoopAI-Command-Center`. Do not touch any other CoopAI repository. Do not import or copy a prior prototype. This repo starts fresh.
 
+## Fix the cause, everywhere it applies
+
+This applies to all work: imports, calculations, chat, screens, and permissions. It applies to whoever writes a task, builds it, or reviews it.
+
+1. Treat a reported failure as one example. Before changing code, name the general rule that was broken, in one sentence that mentions no specific question, trade, project, file, or record.
+2. Find every other place the same rule applies: other filters, groupings, fields, sources, file formats, and screens. Fix them all in the same change.
+3. Put the rule in one place. Replace the code or instruction that caused the problem. Don't add an exception beside it.
+4. Don't add code, prompt text, or instructions for a single wording, name, or example. Examples belong in tests. If a task asks for a one-off fix, fix the general rule and say so.
+5. Test the rule across the range of cases it covers, including at least one case that wasn't reported and data that isn't the demo. For chat, include fresh wordings and a two-part question where only one part can be answered.
+6. Every pull request that fixes a problem states the general rule, the other places checked, and what was removed.
+7. A reviewer rejects a one-off fix, and any change that can show a wrong number as fact. When a reviewer finds a problem, the reviewer checks for similar cases and reports them together as one broken rule.
+8. If the same kind of problem comes back a second time, stop patching and tell Jonathan what in the design needs to change.
+
 Two audiences are below. **Working with the founder** is how you talk to Jonathan. **What the customer experiences** is the product. Do not mix them. A rule in the customer section is not a rule for messages to the founder, and a rule in the founder section is not copy for the product.
 
 ## Working with the founder
@@ -76,9 +89,3 @@ The model phrases the sentence from the tool result. Code rejects a sentence tha
 ### Data
 
 Standardize dates, statuses, locations, trades, and companies when a file is accepted. Questions do not match raw text. Keep the original row.
-
-### Changing answer behavior
-
-Once answer code exists, quote the current prompt and the code checks before editing. Remove the old rule. Do not add a new sentence beside it.
-
-After the change, run fresh wordings, including one two-part question where only one part can be answered. A wrong number shown as fact stops the change.
