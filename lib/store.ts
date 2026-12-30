@@ -177,6 +177,18 @@ export async function customerAccountPreflight(stage: DataStage) {
   return accountPreflight(store);
 }
 
+export async function readSignInPeople(stage: DataStage) {
+  const store = await readShell(stage);
+  const people: Person[] = [];
+  if (store.founder?.email) people.push(store.founder);
+  for (const operator of store.operators ?? []) people.push(operator);
+  for (const customer of store.customers ?? []) {
+    for (const person of customer.people ?? []) people.push(person);
+  }
+  const invites = (store.customers ?? []).flatMap((customer) => customer.invites ?? []);
+  return { people, invites, accounts: store.accounts ?? [] };
+}
+
 export async function prepareCustomerAccounts(stage: DataStage) {
   return update(stage, (store) => {
     populateAccounts(store);

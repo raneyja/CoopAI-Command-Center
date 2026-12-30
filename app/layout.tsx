@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { SignOutSlot } from "@/components/SignOutSlot";
 import "./globals.css";
 
 export const dynamic = "force-dynamic";
@@ -22,6 +23,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <input id="nav-toggle" className="nav-toggle" type="checkbox" />
         <label className="scrim" htmlFor="nav-toggle" aria-label="Close menu" />
         {children}
+        <SignOutSlot />
       </body>
     </html>
   );

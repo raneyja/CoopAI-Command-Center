@@ -10,6 +10,8 @@ import { operatorRailHref } from "@/lib/operator-page";
 import { findMember } from "@/lib/members";
 import { canCreateProject, customerSeat, ensureFounder, inviteOnly, listChats, portfolioDashboards, readChat, subscriptionLock } from "@/lib/store";
 import { visibleProjects, visibleProjectsWithRows } from "@/lib/project-page";
+import { coopaiSignInOn } from "@/lib/signin-config";
+import { redirect } from "next/navigation";
 import { STRUCTURES } from "@/lib/setup";
 import type { Project } from "@/lib/types";
 
@@ -23,6 +25,7 @@ export default async function ProjectsPage({
   const chatId = first(query.chat) ?? "";
   const loaded = question ? await visibleProjectsWithRows() : await visibleProjects();
   const { viewer, projects } = loaded;
+  if (!viewer && coopaiSignInOn()) redirect("/sign-in");
   if (viewer) await ensureFounder(viewer.stage, viewer);
   const operatorHref = viewer ? await operatorRailHref() : undefined;
   if (viewer && (await inviteOnly(viewer.stage, viewer))) {
