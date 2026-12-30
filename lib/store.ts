@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import path from "node:path";
 import type { Answer } from "./answer";
+import { clockToday } from "./clock";
 import { sql, transaction } from "./db";
 import { doxelPlaceKey, matchDoxelPlace, missingDoxelPlaces } from "./doxel-places";
 import { applyMissingValues, matchAddedValues, type ConfirmedValue } from "./missing-values";
@@ -34,14 +35,19 @@ import { sendInviteMail } from "./mail";
 import {
   bindOperator,
   customerHasAdmin,
+  endedAccessOn,
+  filesDueForDelete,
   findOperator,
   isSubscriptionStatus,
   keepCustomerAccount,
   lastAdminBlocked,
+  lockKind,
+  lockSentence,
   samePerson,
   seatsBought,
   seatsFull,
   seatsUsed,
+  skipsSubscriptionLock,
   subscriptionOf,
   usesSeatLimit,
 } from "./operators";
@@ -87,8 +93,9 @@ export async function listProjectShells(stage: DataStage, person: Person) {
 }
 
 export async function canCreateProject(stage: DataStage, person: Person) {
-  const customer = customerFor((await readShell(stage)).customers ?? [], person);
-  return Boolean(customer && canCreateOn(customer, person));
+  const store = await readShell(stage);
+  const customer = customerFor(store.customers ?? [], person);
+  return Boolean(customer && !lockOn(store, person) && canCreateOn(customer, person));
 }
 
 export async function customerSeat(stage: DataStage, person: Person) {
@@ -104,6 +111,12 @@ export async function customerSeat(stage: DataStage, person: Person) {
 
 export async function inviteOnly(stage: DataStage, person: Person) {
   return !customerFor((await readShell(stage)).customers ?? [], person);
+}
+
+export async function subscriptionLock(stage: DataStage, person: Person) {
+  const store = await readShell(stage);
+  const kind = lockOn(store, person);
+  return kind ? { kind, sentence: lockSentence(kind) } : null;
 }
 
 export async function placeOnTestCustomer(stage: DataStage, person: Person): Promise<Ok | Fail> {
@@ -414,6 +427,7 @@ export async function inviteCustomerPersonRecord(
     if (!customer || usesLegacyRoles(customer) || customerRole(customer, person) !== "admin") {
       return { ok: false, code: "admin-only" };
     }
+    if (lockOn(store, person)) return { ok: false, code: "missing-project" };
     keepCustomerAccount(customer);
     const current = customerFor(store.customers ?? [], { sub: "", email, name });
     if (current && current.id !== customer.id) return { ok: false, code: "dup-person" };
@@ -450,6 +464,7 @@ export async function resendCustomerPersonInviteRecord(
     if (!customer || usesLegacyRoles(customer) || customerRole(customer, person) !== "admin") {
       return { ok: false, code: "admin-only" };
     }
+    if (lockOn(store, person)) return { ok: false, code: "missing-project" };
     const invite = (customer.invites ?? []).find((item) => item.id === inviteId);
     if (!invite) return { ok: false, code: "missing-invite" };
     if (inviteExpired(invite) && seatsFull(customer)) return { ok: false, code: "seats-used" };
@@ -476,6 +491,7 @@ export async function cancelCustomerPersonInviteRecord(stage: DataStage, person:
     if (!customer || usesLegacyRoles(customer) || customerRole(customer, person) !== "admin") {
       return { ok: false, code: "admin-only" };
     }
+    if (lockOn(store, person)) return { ok: false, code: "missing-project" };
     const invite = (customer.invites ?? []).find((item) => item.id === inviteId);
     if (!invite) return { ok: false, code: "missing-invite" };
     customer.invites = (customer.invites ?? []).filter((item) => item.id !== inviteId);
@@ -486,7 +502,7 @@ export async function cancelCustomerPersonInviteRecord(stage: DataStage, person:
 export async function customerPeople(stage: DataStage, person: Person) {
   const store = await readShell(stage);
   const customer = customerFor(store.customers ?? [], person);
-  if (!customer || usesLegacyRoles(customer) || customerRole(customer, person) !== "admin") return null;
+  if (!customer || lockOn(store, person) || usesLegacyRoles(customer) || customerRole(customer, person) !== "admin") return null;
   const projects = store.projects
     .filter((project) => project.customerId === customer.id)
     .map((project) => ({ id: project.id, name: project.name }))
@@ -520,6 +536,7 @@ export async function setCustomerRoleRecord(stage: DataStage, person: Person, em
     if (!customer || usesLegacyRoles(customer) || customerRole(customer, person) !== "admin") {
       return { ok: false, code: "admin-only" };
     }
+    if (lockOn(store, person)) return { ok: false, code: "missing-project" };
     const seat = customer.people.find((item) => emailKey(item.email) === emailKey(email));
     if (!seat) return { ok: false, code: "missing-person" };
     if (role === "standard" && lastAdminBlocked(customer, seat)) return { ok: false, code: "need-customer-admin" };
@@ -536,6 +553,7 @@ export async function assignProjectsRecord(stage: DataStage, person: Person, ema
     if (!customer || usesLegacyRoles(customer) || customerRole(customer, person) !== "admin") {
       return { ok: false, code: "admin-only" };
     }
+    if (lockOn(store, person)) return { ok: false, code: "missing-project" };
     const seat = customer.people.find((item) => emailKey(item.email) === emailKey(email));
     if (!seat || seat.role !== "standard") return { ok: false, code: "missing-person" };
     const allowed = new Set(store.projects.filter((project) => project.customerId === customer.id).map((project) => project.id));
@@ -550,6 +568,7 @@ export async function removeCustomerPersonRecord(stage: DataStage, person: Perso
     if (!customer || usesLegacyRoles(customer) || customerRole(customer, person) !== "admin") {
       return { ok: false, code: "admin-only" };
     }
+    if (lockOn(store, person)) return { ok: false, code: "missing-project" };
     const seat = customer.people.find((item) => emailKey(item.email) === emailKey(email));
     if (!seat) return { ok: false, code: "missing-person" };
     if (lastAdminBlocked(customer, seat)) return { ok: false, code: "need-customer-admin" };
@@ -564,6 +583,7 @@ export async function removeCustomerPersonRecord(stage: DataStage, person: Perso
 
 export async function roleForProject(stage: DataStage, person: Person, projectId: string) {
   const store = await readShell(stage);
+  if (lockOn(store, person)) return null;
   const project = store.projects.find((item) => item.id === projectId);
   if (!project) return null;
   return seatRole(store, project, person);
@@ -640,7 +660,7 @@ export async function placeOnCustomer(stage: DataStage, customerId: string, pers
 export async function portfolioQuestions(stage: DataStage, person: Person) {
   const store = await readShell(stage);
   const customer = customerFor(store.customers ?? [], person);
-  if (!customer) return [];
+  if (!customer || lockOn(store, person)) return [];
   return structuredClone(portfolioBag(store, customer.id).questions);
 }
 
@@ -649,7 +669,7 @@ export async function rememberQuestion(stage: DataStage, person: Person, project
   if (!question) return { ok: false, code: "missing-import" };
   return update(stage, (store) => {
     const customer = customerFor(store.customers ?? [], person);
-    if (!customer) return { ok: false, code: "missing-project" };
+    if (!customer || lockOn(store, person)) return { ok: false, code: "missing-project" };
     if (!projectId) {
       const bag = portfolioBag(store, customer.id);
       bag.questions = remember(bag.questions, question);
@@ -693,7 +713,7 @@ export async function writeTurn(
   let id = "";
   await update(stage, (store) => {
     const customer = customerFor(store.customers ?? [], person);
-    if (!customer) return { ok: true };
+    if (!customer || lockOn(store, person)) return { ok: true };
     if (input.projectId && !heldProject(store, input.projectId, person)) return { ok: true };
     if (!store.chats) store.chats = [];
     const owned = store.chats.find((chat) => chat.id === input.chatId && chat.owner === person.sub && chat.projectId === input.projectId);
@@ -762,7 +782,7 @@ export async function createProjectRecord(
   try {
     return await update(stage, (store) => {
       const customer = customerFor(store.customers ?? [], input.person);
-      if (!customer || !canCreateOn(customer, input.person)) return { ok: false, code: "not-created" };
+      if (!customer || lockOn(store, input.person) || !canCreateOn(customer, input.person)) return { ok: false, code: "not-created" };
       let trades: string[] = [];
       let companies: string[] = [];
       if (input.copyFromId) {
@@ -931,8 +951,14 @@ export async function removePlaceRecord(stage: DataStage, person: Person, projec
 async function update<T extends { ok: boolean }>(stage: DataStage, fn: (store: StoreFile) => T, rows = false): Promise<T> {
   if (process.env.COOPAI_STORE) {
     const draft = structuredClone(rows ? readFullFileStore() : readFileShell());
+    const before = settleStore(draft);
     const result = fn(draft);
-    if (result.ok) writeSplitStore(draft, rows);
+    const after = settleStore(draft);
+    const versionIds = [...before.versionIds, ...after.versionIds];
+    if (result.ok || before.changed || after.changed) {
+      writeSplitStore(draft, rows);
+      dropRecordIds(versionIds);
+    }
     return result;
   }
   return transaction(async (query) => {
@@ -947,8 +973,14 @@ async function update<T extends { ok: boolean }>(stage: DataStage, fn: (store: S
     const draft = structuredClone(normalize(stored[0]?.document));
     if (inlineRecords(draft)) await saveSplit(query, stage, draft, true);
     if (rows) putRecords(draft, await readRecordRows(query, stage));
+    const before = settleStore(draft);
     const result = fn(draft);
-    if (result.ok) await saveSplit(query, stage, draft, rows);
+    const after = settleStore(draft);
+    const versionIds = [...before.versionIds, ...after.versionIds];
+    if (result.ok || before.changed || after.changed) await saveSplit(query, stage, draft, rows || versionIds.length > 0);
+    if (versionIds.length > 0) {
+      await query("delete from app_records where stage = $1 and version_id = any($2::text[])", [stage, versionIds]);
+    }
     return result;
   });
 }
@@ -1563,7 +1595,7 @@ export async function matchCurrentPlaces(
 export async function portfolioDashboards(stage: DataStage, person: Person) {
   const store = await readShell(stage);
   const customer = customerFor(store.customers ?? [], person);
-  if (!customer) return [];
+  if (!customer || lockOn(store, person)) return [];
   const boards = customerDashboards(store, customer.id);
   if (usesLegacyRoles(customer) || customerRole(customer, person) === "admin") return structuredClone(boards);
   return structuredClone(boards.filter((board) => board.ownerSub && board.ownerSub === person.sub));
@@ -1678,7 +1710,7 @@ function ownedBoard(store: StoreFile, person: Person, projectId: string, dashboa
 function builder(store: StoreFile, person: Person, projectId: string): Ok | Fail {
   if (!projectId) {
     const customer = customerFor(store.customers ?? [], person);
-    if (!customer) return { ok: false, code: "missing-project" };
+    if (!customer || lockOn(store, person)) return { ok: false, code: "missing-project" };
     const allowed = store.projects.some((project) => maySave(roleOnProject(customer, project, person)));
     return allowed ? { ok: true } : { ok: false, code: "dashboard-role" };
   }
@@ -1735,24 +1767,41 @@ async function read(stage: DataStage): Promise<StoreFile> {
 }
 
 async function readShell(stage: DataStage): Promise<StoreFile> {
-  if (process.env.COOPAI_STORE) return readFileShell();
+  if (process.env.COOPAI_STORE) {
+    const store = readFileShell();
+    const sweep = settleStore(store);
+    if (sweep.changed) {
+      writeFileStore(store);
+      dropRecordIds(sweep.versionIds);
+    }
+    return store;
+  }
   await sql(
     "create table if not exists app_records (stage text not null, version_id text not null, records jsonb not null, primary key (stage, version_id))",
   );
   const rows = await sql<{ document: unknown }>("select document from app_store where stage = $1", [stage]);
   const store = normalize(rows[0]?.document);
-  if (!inlineRecords(store)) return store;
-  return transaction(async (query) => {
-    await query(
-      "insert into app_store (stage, document) values ($1, '{\"projects\":[]}'::jsonb) on conflict (stage) do nothing",
-      [stage],
-    );
-    const locked = await query<{ document: unknown }>("select document from app_store where stage = $1 for update", [stage]);
-    const draft = normalize(locked[0]?.document);
-    if (inlineRecords(draft)) await saveSplit(query, stage, draft, true);
-    stripRecords(draft);
-    return draft;
-  });
+  if (inlineRecords(store) || settleStore(structuredClone(store)).changed) {
+    return transaction(async (query) => {
+      await query(
+        "insert into app_store (stage, document) values ($1, '{\"projects\":[]}'::jsonb) on conflict (stage) do nothing",
+        [stage],
+      );
+      const locked = await query<{ document: unknown }>("select document from app_store where stage = $1 for update", [stage]);
+      const draft = normalize(locked[0]?.document);
+      if (inlineRecords(draft)) await saveSplit(query, stage, draft, true);
+      const sweep = settleStore(draft);
+      if (sweep.changed) {
+        await saveSplit(query, stage, draft, sweep.versionIds.length > 0);
+        if (sweep.versionIds.length > 0) {
+          await query("delete from app_records where stage = $1 and version_id = any($2::text[])", [stage, sweep.versionIds]);
+        }
+      }
+      stripRecords(draft);
+      return draft;
+    });
+  }
+  return store;
 }
 
 async function readRecords(stage: DataStage): Promise<Record<string, ImportRecord[]>> {
@@ -1996,15 +2045,20 @@ function refuseProjectPeople(store: StoreFile, person: Person): Fail | null {
   return { ok: false, code: "bad-role" };
 }
 
+function lockOn(store: StoreFile, person: Person) {
+  const customer = customerFor(store.customers ?? [], person);
+  return customer ? lockKind(customer, clockToday()) : null;
+}
+
 function seatRole(store: StoreFile, project: Project, person: Person) {
   const customer = customerFor(store.customers ?? [], person);
-  if (!customer) return null;
+  if (!customer || lockOn(store, person)) return null;
   return roleOnProject(customer, project, person);
 }
 
 function visibleProjects(store: StoreFile, person: Person) {
   const customer = customerFor(store.customers ?? [], person);
-  if (!customer) return [];
+  if (!customer || lockOn(store, person)) return [];
   return store.projects
     .filter((project) => Boolean(roleOnProject(customer, project, person)))
     .map((project) => structuredClone(project))
@@ -2013,7 +2067,7 @@ function visibleProjects(store: StoreFile, person: Person) {
 
 function heldProject(store: StoreFile, id: string, person: Person) {
   const customer = customerFor(store.customers ?? [], person);
-  if (!customer) return null;
+  if (!customer || lockOn(store, person)) return null;
   const project = store.projects.find((item) => item.id === id);
   if (!project || !roleOnProject(customer, project, person)) return null;
   return project;
@@ -2021,10 +2075,78 @@ function heldProject(store: StoreFile, id: string, person: Person) {
 
 function chatOpen(store: StoreFile, person: Person, chat: StoredChat) {
   const customer = customerFor(store.customers ?? [], person);
-  if (!customer) return false;
+  if (!customer || lockOn(store, person)) return false;
   if (chat.customerId && chat.customerId !== customer.id) return false;
   if (!chat.projectId) return true;
   return Boolean(heldProject(store, chat.projectId, person));
+}
+
+function settleStore(store: StoreFile) {
+  const today = clockToday();
+  let changed = false;
+  const versionIds: string[] = [];
+  for (const customer of store.customers ?? []) {
+    const settled = settleCustomer(store, customer, today);
+    if (settled.changed) changed = true;
+    versionIds.push(...settled.versionIds);
+  }
+  return { changed, versionIds };
+}
+
+function settleCustomer(store: StoreFile, customer: Customer, today: string) {
+  keepCustomerAccount(customer);
+  if (skipsSubscriptionLock(customer)) return { changed: false, versionIds: [] as string[] };
+  let changed = false;
+  const versionIds: string[] = [];
+  const kind = lockKind(customer, today);
+  if (kind === "ended") {
+    const stopped = endedAccessOn(customer, today);
+    if (customer.endedOn !== stopped) {
+      customer.endedOn = stopped;
+      changed = true;
+    }
+    if (filesDueForDelete(customer, today)) {
+      versionIds.push(...deleteCustomerFiles(store, customer.id));
+      customer.filesDeleted = true;
+      changed = true;
+    }
+  } else {
+    if (customer.endedOn) {
+      customer.endedOn = "";
+      changed = true;
+    }
+    if (customer.filesDeleted) {
+      customer.filesDeleted = false;
+      changed = true;
+    }
+  }
+  return { changed, versionIds };
+}
+
+function deleteCustomerFiles(store: StoreFile, customerId: string) {
+  const versionIds: string[] = [];
+  for (const project of store.projects) {
+    if (project.customerId !== customerId) continue;
+    for (const dataset of project.datasets) {
+      for (const version of dataset.versions ?? []) versionIds.push(version.id);
+    }
+    project.datasets = [];
+    project.draft = null;
+  }
+  return versionIds;
+}
+
+function dropRecordIds(versionIds: string[]) {
+  if (versionIds.length === 0 || !process.env.COOPAI_STORE) return;
+  const kept = readRecordsFile();
+  let changed = false;
+  for (const id of versionIds) {
+    if (id in kept) {
+      delete kept[id];
+      changed = true;
+    }
+  }
+  if (changed) writeRecordsFile(kept);
 }
 
 function testCustomer(store: StoreFile) {

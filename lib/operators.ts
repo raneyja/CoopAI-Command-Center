@@ -1,8 +1,11 @@
+import { addDays, daysBetween } from "./clock";
 import { longDate } from "./import";
 import { inviteExpired } from "./invite";
 import { emailKey } from "./members";
 import type { Customer, CustomerInvite, CustomerPerson, Person, Project, Subscription, SubscriptionStatus } from "./types";
 import { SUBSCRIPTION_STATUSES } from "./types";
+
+export const FILE_KEEP_DAYS = 90;
 
 export const EMPTY_SUBSCRIPTION: Subscription = {
   startDate: "",
@@ -143,6 +146,42 @@ export function customerHasAdmin(projects: Project[], customer: Customer) {
     if (project.members.some((member) => member.role === "admin")) return true;
   }
   return false;
+}
+
+export function skipsSubscriptionLock(customer: Customer) {
+  return customer.id === "coopai-test" || customer.legacyRoles !== false;
+}
+
+export function endDatePassed(endDate: string, today: string) {
+  return Boolean(endDate) && today > endDate;
+}
+
+export function lockKind(customer: Customer, today: string): "suspended" | "ended" | null {
+  if (skipsSubscriptionLock(customer)) return null;
+  const subscription = subscriptionOf(customer);
+  if (subscription.status === "suspended") return "suspended";
+  if (subscription.status === "ended" || endDatePassed(subscription.endDate, today)) return "ended";
+  return null;
+}
+
+export function lockSentence(kind: "suspended" | "ended") {
+  return kind === "suspended" ? "This subscription is suspended." : "This subscription has ended.";
+}
+
+export function endedAccessOn(customer: Customer, today: string) {
+  if (lockKind(customer, today) !== "ended") return "";
+  if (customer.endedOn) return customer.endedOn;
+  const subscription = subscriptionOf(customer);
+  if (subscription.status !== "ended" && endDatePassed(subscription.endDate, today)) {
+    return addDays(subscription.endDate, 1);
+  }
+  return today;
+}
+
+export function filesDueForDelete(customer: Customer, today: string) {
+  if (customer.filesDeleted && lockKind(customer, today) === "ended") return false;
+  const stopped = endedAccessOn(customer, today);
+  return Boolean(stopped) && daysBetween(stopped, today) >= FILE_KEEP_DAYS;
 }
 
 export function keepCustomerAccount(customer: Customer) {

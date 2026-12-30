@@ -69,6 +69,8 @@ export type Customer = {
   subscription?: Subscription;
   invites?: CustomerInvite[];
   legacyRoles?: boolean;
+  endedOn?: string;
+  filesDeleted?: boolean;
 };
 
 export const COLUMN_USES = [

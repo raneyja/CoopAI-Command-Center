@@ -1,3 +1,4 @@
+import { LockedWork } from "@/components/LockedWork";
 import { NewProjectForm } from "@/components/NewProjectForm";
 import { PortfolioStage } from "@/components/PortfolioStage";
 import { answerFor } from "@/lib/answer-model";
@@ -7,7 +8,7 @@ import { openingGreeting } from "@/lib/greeting";
 import { longDate } from "@/lib/import";
 import { operatorRailHref } from "@/lib/operator-page";
 import { findMember } from "@/lib/members";
-import { canCreateProject, customerSeat, ensureFounder, inviteOnly, listChats, portfolioDashboards, readChat } from "@/lib/store";
+import { canCreateProject, customerSeat, ensureFounder, inviteOnly, listChats, portfolioDashboards, readChat, subscriptionLock } from "@/lib/store";
 import { visibleProjects, visibleProjectsWithRows } from "@/lib/project-page";
 import { STRUCTURES } from "@/lib/setup";
 import type { Project } from "@/lib/types";
@@ -30,6 +31,10 @@ export default async function ProjectsPage({
         <h1>CoopAI is invite only.</h1>
       </Shell>
     );
+  }
+  const lock = viewer ? await subscriptionLock(viewer.stage, viewer) : null;
+  if (viewer && lock) {
+    return <LockedWork viewerName={viewer.name} sentence={lock.sentence} operatorHref={operatorHref} />;
   }
   const seat = viewer ? await customerSeat(viewer.stage, viewer) : null;
   if (viewer && seat?.role === "standard" && projects.length === 0) {
