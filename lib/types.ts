@@ -69,6 +69,9 @@ export type AuditLine = {
   at: string;
   who: string;
   what: string;
+  actorId?: string;
+  action?: string;
+  targetEmail?: string;
 };
 
 export type Customer = {

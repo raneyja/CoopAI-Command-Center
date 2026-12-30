@@ -240,7 +240,7 @@ export async function createCustomerAccount(stage: DataStage, person: Person, na
       legacyRoles: false,
       subscription: { startDate: "", endDate: "", seats: 0, status: "active" },
     });
-    writeAudit(store, id, personWho(person), `Created ${company}`);
+    writeAudit(store, id, person, `Created ${company}`, { action: "customer-create" });
     return { ok: true, id };
   });
 }
@@ -269,9 +269,15 @@ export async function saveSubscriptionRecord(
     if (usesSeatLimit(customer) && seats < seatsUsed(customer)) return { ok: false, code: "seats-cut" };
     const previous = subscriptionOf(customer);
     customer.subscription = { startDate, endDate, seats, status };
-    if (previous.seats !== seats) writeAudit(store, customer.id, personWho(person), `Changed seats to ${seats}`);
-    if (previous.startDate !== startDate || previous.endDate !== endDate || previous.status !== status) {
-      writeAudit(store, customer.id, personWho(person), `Changed the subscription to ${statusLabel(status)}`);
+    if (previous.seats !== seats) writeAudit(store, customer.id, person, `Changed seats to ${seats}`, { action: "seats-change" });
+    if (previous.startDate !== startDate) {
+      writeAudit(store, customer.id, person, `Changed the start date to ${startDate || "none"}`, { action: "start-date-change" });
+    }
+    if (previous.endDate !== endDate) {
+      writeAudit(store, customer.id, person, `Changed the end date to ${endDate || "none"}`, { action: "end-date-change" });
+    }
+    if (previous.status !== status) {
+      writeAudit(store, customer.id, person, `Changed the subscription to ${statusLabel(status)}`, { action: "subscription-change" });
     }
     return { ok: true };
   });
@@ -308,7 +314,7 @@ export async function inviteCustomerAdminRecord(
     if (seatsFull(customer)) return { ok: false, code: "seats-used" };
     customer.invites = customer.invites ?? [];
     customer.invites.push({ id: crypto.randomUUID(), name, email, role: "admin", token, invitedBy, sentAt, expiresAt });
-    writeAudit(store, customer.id, personWho(person), `Sent an invite to ${email}`);
+    writeAudit(store, customer.id, person, `Sent an invite to ${email}`, { action: "invite-send", targetEmail: email });
     return { ok: true, company: customer.name };
   });
   if (!stored.ok) return stored;
@@ -348,7 +354,7 @@ export async function resendCustomerInviteRecord(
     invite.sentAt = sentAt;
     invite.expiresAt = expiresAt;
     invite.expiredLogged = false;
-    writeAudit(store, customer.id, personWho(person), `Sent an invite to ${invite.email}`);
+    writeAudit(store, customer.id, person, `Resent an invite to ${invite.email}`, { action: "invite-resend", targetEmail: invite.email });
     return { ok: true, company: customer.name, email: invite.email, name: invite.name };
   });
   if (!stored.ok) return stored;
@@ -378,6 +384,7 @@ export async function cancelCustomerInviteRecord(
     const invite = (customer.invites ?? []).find((item) => item.id === inviteId);
     if (!invite) return { ok: false, code: "missing-invite" };
     customer.invites = (customer.invites ?? []).filter((item) => item.id !== inviteId);
+    writeAudit(store, customer.id, person, `Revoked the invite to ${invite.email}`, { action: "invite-revoke", targetEmail: invite.email });
     return { ok: true };
   });
 }
@@ -414,8 +421,8 @@ export async function confirmInviteRecord(stage: DataStage, person: Person, toke
       if (found.invite.name) placed.name = found.invite.name;
     }
     found.customer.invites = (found.customer.invites ?? []).filter((item) => item.id !== found.invite.id);
-    writeAudit(store, found.customer.id, personWho(person), "Accepted the invite");
-    writeAudit(store, found.customer.id, personWho(person), "Signed in");
+    writeAudit(store, found.customer.id, person, "Accepted the invite", { action: "invite-accept", targetEmail: person.email });
+    writeAudit(store, found.customer.id, person, "Signed in", { action: "sign-in", targetEmail: person.email });
     return { ok: true };
   });
 }
@@ -460,7 +467,7 @@ export async function inviteCustomerPersonRecord(
     if (seatsFull(customer)) return { ok: false, code: "seats-used" };
     customer.invites = customer.invites ?? [];
     customer.invites.push({ id: crypto.randomUUID(), name, email, role, token, invitedBy, sentAt, expiresAt });
-    writeAudit(store, customer.id, personWho(person), `Sent an invite to ${email}`);
+    writeAudit(store, customer.id, person, `Sent an invite to ${email}`, { action: "invite-send", targetEmail: email });
     return { ok: true, company: customer.name };
   });
   if (!stored.ok) return stored;
@@ -498,7 +505,7 @@ export async function resendCustomerPersonInviteRecord(
     invite.sentAt = sentAt;
     invite.expiresAt = expiresAt;
     invite.expiredLogged = false;
-    writeAudit(store, customer.id, personWho(person), `Sent an invite to ${invite.email}`);
+    writeAudit(store, customer.id, person, `Resent an invite to ${invite.email}`, { action: "invite-resend", targetEmail: invite.email });
     return { ok: true, company: customer.name, email: invite.email, name: invite.name };
   });
   if (!stored.ok) return stored;
@@ -522,6 +529,7 @@ export async function cancelCustomerPersonInviteRecord(stage: DataStage, person:
     const invite = (customer.invites ?? []).find((item) => item.id === inviteId);
     if (!invite) return { ok: false, code: "missing-invite" };
     customer.invites = (customer.invites ?? []).filter((item) => item.id !== inviteId);
+    writeAudit(store, customer.id, person, `Revoked the invite to ${invite.email}`, { action: "invite-revoke", targetEmail: invite.email });
     return { ok: true };
   });
 }
@@ -593,9 +601,13 @@ export async function noteSignIn(stage: DataStage, person: Person) {
     const who = personWho(person);
     const today = clockToday();
     const already = (store.audit ?? []).some(
-      (line) => line.customerId === customerId && line.who === who && line.what === "Signed in" && line.at.slice(0, 10) === today,
+      (line) =>
+        line.customerId === customerId &&
+        (line.actorId ? line.actorId === person.sub : line.who === who) &&
+        line.what === "Signed in" &&
+        line.at.slice(0, 10) === today,
     );
-    if (!already) writeAudit(store, customerId, who, "Signed in");
+    if (!already) writeAudit(store, customerId, person, "Signed in", { action: "sign-in", targetEmail: person.email });
     return { ok: true };
   });
 }
@@ -606,7 +618,7 @@ export async function noteAccessDenied(stage: DataStage, person: Person, custome
       ? (store.customers ?? []).find((item) => item.id === customerId)
       : customerFor(store.customers ?? [], person);
     const id = customer?.id ?? "";
-    writeAudit(store, id, personWho(person), "Access denied");
+    writeAudit(store, id, person, "Access denied", { action: "access-denied", targetEmail: person.email });
     return { ok: true };
   });
 }
@@ -631,14 +643,18 @@ export async function setCustomerRoleRecord(stage: DataStage, person: Person, em
       writeAudit(
         store,
         customer.id,
-        personWho(person),
+        person,
         `Changed ${seat.name || seat.email} to ${role === "standard" ? "Standard user" : "Admin"}`,
+        { action: "role-change", targetEmail: seat.email },
       );
     }
     if (role === "admin") {
       const names = new Map(store.projects.filter((project) => project.customerId === customer.id).map((project) => [project.id, project.name]));
       for (const id of held) {
-        writeAudit(store, customer.id, personWho(person), `Removed ${names.get(id) ?? "a project"} from ${seat.name || seat.email}`);
+        writeAudit(store, customer.id, person, `Removed ${names.get(id) ?? "a project"} from ${seat.name || seat.email}`, {
+          action: "project-remove",
+          targetEmail: seat.email,
+        });
       }
     }
     return { ok: true };
@@ -660,10 +676,20 @@ export async function assignProjectsRecord(stage: DataStage, person: Person, ema
     seat.projectIds = next;
     const names = new Map(store.projects.filter((project) => project.customerId === customer.id).map((project) => [project.id, project.name]));
     for (const id of next) {
-      if (!previous.has(id)) writeAudit(store, customer.id, personWho(person), `Assigned ${names.get(id) ?? "a project"} to ${seat.name || seat.email}`);
+      if (!previous.has(id)) {
+        writeAudit(store, customer.id, person, `Assigned ${names.get(id) ?? "a project"} to ${seat.name || seat.email}`, {
+          action: "project-assign",
+          targetEmail: seat.email,
+        });
+      }
     }
     for (const id of previous) {
-      if (!next.includes(id)) writeAudit(store, customer.id, personWho(person), `Removed ${names.get(id) ?? "a project"} from ${seat.name || seat.email}`);
+      if (!next.includes(id)) {
+        writeAudit(store, customer.id, person, `Removed ${names.get(id) ?? "a project"} from ${seat.name || seat.email}`, {
+          action: "project-remove",
+          targetEmail: seat.email,
+        });
+      }
     }
     return { ok: true };
   });
@@ -684,7 +710,7 @@ export async function removeCustomerPersonRecord(stage: DataStage, person: Perso
       if (project.customerId !== customer.id) continue;
       project.members = project.members.filter((member) => emailKey(member.email) !== emailKey(email) && (!seat.sub || member.sub !== seat.sub));
     }
-    writeAudit(store, customer.id, personWho(person), `Removed ${seat.name || seat.email}`);
+    writeAudit(store, customer.id, person, `Removed ${seat.name || seat.email}`, { action: "person-remove", targetEmail: seat.email });
     return { ok: true };
   });
 }
@@ -733,7 +759,7 @@ export async function addOperatorRecord(
     if (findOperator(store.operators ?? [], { sub: "", email, name })) return { ok: false, code: "dup-operator" };
     store.operators = store.operators ?? [];
     store.operators.push({ sub: "", email, name });
-    writeAudit(store, "", personWho(person), `Added operator ${name}`);
+    writeAudit(store, "", person, `Added operator ${name}`, { action: "operator-add", targetEmail: email });
     return { ok: true };
   });
 }
@@ -750,7 +776,10 @@ export async function removeOperatorRecord(stage: DataStage, person: Person, ema
       return { ok: false, code: "keep-founder" };
     }
     store.operators = (store.operators ?? []).filter((item) => item !== target);
-    writeAudit(store, "", personWho(person), `Removed operator ${target.name || target.email}`);
+    writeAudit(store, "", person, `Removed operator ${target.name || target.email}`, {
+      action: "operator-remove",
+      targetEmail: target.email,
+    });
     return { ok: true };
   });
 }
@@ -1311,7 +1340,7 @@ export async function saveColumns(
       project.draft.trades = [];
       project.draft.companies = [];
       const customer = customerFor(store.customers ?? [], person);
-      if (customer) writeAudit(store, customer.id, personWho(person), `Changed the mapping on ${project.draft.datasetName}`);
+      if (customer) writeAudit(store, customer.id, person, `Changed the mapping on ${project.draft.datasetName}`, { action: "mapping-change" });
     }
     return { ok: true };
   });
@@ -1344,7 +1373,7 @@ export async function saveValues(
     project.draft.companies = savedChoices(companies, input.companies).filter((choice) => companyNames.has(choice.to));
     project.draft.valuesConfirmed = true;
     const customer = customerFor(store.customers ?? [], person);
-    if (customer) writeAudit(store, customer.id, personWho(person), `Changed the mapping on ${project.draft.datasetName}`);
+    if (customer) writeAudit(store, customer.id, person, `Changed the mapping on ${project.draft.datasetName}`, { action: "mapping-change" });
     return { ok: true };
   });
 }
@@ -1504,7 +1533,7 @@ export async function saveMatchRecord(
     if (at < 0) choices.push({ raw, to });
     else choices[at] = { raw, to };
     const customer = customerFor(store.customers ?? [], person);
-    if (customer && project.draft) writeAudit(store, customer.id, personWho(person), `Changed the mapping on ${project.draft.datasetName}`);
+    if (customer && project.draft) writeAudit(store, customer.id, person, `Changed the mapping on ${project.draft.datasetName}`, { action: "mapping-change" });
     return { ok: true };
   });
 }
@@ -1581,7 +1610,7 @@ export async function acceptImport(
     const datasetName = project.draft.datasetName;
     project.draft = null;
     const customer = customerFor(store.customers ?? [], person);
-    if (customer) writeAudit(store, customer.id, personWho(person), `Imported ${fileName || datasetName}`);
+    if (customer) writeAudit(store, customer.id, person, `Imported ${fileName || datasetName}`, { action: "file-import" });
     return { ok: true };
   }, true);
 }
@@ -1709,7 +1738,7 @@ export async function matchCurrentPlaces(
       }
     }
     const customer = customerFor(store.customers ?? [], person);
-    if (customer) writeAudit(store, customer.id, personWho(person), `Changed the mapping on ${dataset.name}`);
+    if (customer) writeAudit(store, customer.id, person, `Changed the mapping on ${dataset.name}`, { action: "mapping-change" });
     return { ok: true };
   }, true);
 }
@@ -2240,7 +2269,7 @@ function settleCustomer(store: StoreFile, customer: Customer, today: string) {
     if (filesDueForDelete(customer, today)) {
       versionIds.push(...deleteCustomerFiles(store, customer.id));
       customer.filesDeleted = true;
-      writeAudit(store, customer.id, "CoopAI", "Deleted files after 90 days");
+      writeAudit(store, customer.id, "CoopAI", "Deleted files after 90 days", { action: "files-delete" });
       changed = true;
     }
   } else {
@@ -2327,6 +2356,7 @@ function migrateTestCustomer(store: StoreFile) {
       customer.id,
       "CoopAI",
       `Changed ${item.name || item.email} to ${role === "admin" ? "Admin" : "Standard user"}`,
+      { action: "role-change", targetEmail: item.email },
     );
     return {
       sub: item.sub,

@@ -171,7 +171,8 @@ test("the customer log shows who, what, and when for account, people, files, and
   for (const needed of [
     "Created Audit Co",
     "Changed seats to 4",
-    "Changed the subscription to Active",
+    "Changed the start date to 2026-01-01",
+    "Changed the end date to 2027-12-31",
     "Sent an invite to audit-ada@example.com",
     "Accepted the invite",
     "Signed in",
