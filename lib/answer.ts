@@ -1,5 +1,5 @@
 import { longDate, meaningLabel } from "./import";
-import { queryRecords, querySchedule } from "./metrics";
+import { oldChatRecords, oldChatSchedule } from "./old-chat-metrics";
 import type { RecordRow } from "./metrics";
 import { asksProgress, clauseKind, localAnswer, needsPlanner, splitClauses } from "./progress-answer";
 import type { Meaning, PresetId, Project } from "./types";
@@ -808,7 +808,7 @@ function run(projects: Project[], plan: Plan): PartResult {
   if (plan.trade && !knownName(plan.trade, projectTrades(projects))) return { plan, facts: [], files, aside: "", points: [], rank: [] };
   if (plan.company && !knownName(plan.company, projectCompanies(projects))) return { plan, facts: [], files, aside: "", points: [], rank: [] };
   if (plan.project && !knownName(plan.project, projects.map((project) => project.name))) return { plan, facts: [], files, aside: "", points: [], rank: [] };
-  const queried = queryRecords(projects, {
+  const queried = oldChatRecords(projects, {
     sources,
     status: plan.meaning,
     places,
@@ -833,7 +833,7 @@ function runSchedule(projects: Project[], plan: Plan): PartResult {
   const places = askedPlaces.filter((place) => knownName(place, projectPlaces(projects)));
   if (askedPlaces.length && places.length === 0) return { plan, facts: [], files, aside: "", points: [], rank: [] };
   if (plan.trade && !knownName(plan.trade, projectTrades(projects))) return { plan, facts: [], files, aside: "", points: [], rank: [] };
-  const queried = querySchedule(projects, {
+  const queried = oldChatSchedule(projects, {
     trades: plan.trade ? [plan.trade] : plan.excludeTrade && knownName(plan.excludeTrade, projectTrades(projects)) ? { exclude: [plan.excludeTrade] } : undefined,
     places,
     projects: plan.project && knownName(plan.project, projects.map((project) => project.name)) ? [plan.project] : undefined,

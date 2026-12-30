@@ -1,6 +1,6 @@
 import { locationUnconfirmed } from "../locations";
 import { placeOptions } from "../import";
-import type { Dataset, ImportRecord, ImportVersion, Meaning, PresetId, Project } from "../types";
+import type { Dataset, ImportRecord, ImportVersion, PresetId, Project } from "../types";
 import type { AppliedFilters, MetricError, NameFilter, RecordSource, SourceInfo } from "./types";
 import { RECORD_SOURCES } from "./types";
 
@@ -10,15 +10,6 @@ export function folded(value: string) {
 
 export function error(code: MetricError["code"], filter: string, name: string, choices: string[]): MetricError {
   return { ok: false, code, filter, name, choices: [...new Set(choices.filter(Boolean))].sort((a, b) => a.localeCompare(b)) };
-}
-
-export function asFilter(value: NameFilter | string[] | undefined): NameFilter {
-  if (!value) return {};
-  if (Array.isArray(value)) return value.length ? { include: value } : {};
-  return {
-    include: value.include?.length ? value.include : undefined,
-    exclude: value.exclude?.length ? value.exclude : undefined,
-  };
 }
 
 export function emptyFilters(): AppliedFilters {
@@ -274,12 +265,6 @@ export function placeFilterMatch(
   if (filter.include?.length && !placesMatch(projects, fact, filter.include)) return false;
   if (filter.exclude?.some((place) => placeFits(projects, fact, place))) return false;
   return true;
-}
-
-export function statusFilter(value: Meaning | "any" | NameFilter | undefined): NameFilter {
-  if (!value || value === "any") return {};
-  if (typeof value === "string") return { include: [value] };
-  return asFilter(value);
 }
 
 export function asOfLine(dates: string[]) {

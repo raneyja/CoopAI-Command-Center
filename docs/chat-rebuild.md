@@ -60,7 +60,7 @@ The new chat, when it arrives, has the AI read the conversation and call a few r
 | --- | --- | --- |
 | `tests/answer.test.ts`, `tests/answer-order.test.ts`, `tests/dogfood-repair.test.ts`, `tests/doxel.test.ts`, `tests/p6.test.ts`, `tests/customer-wall.test.ts`, `tests/dashboards.test.ts` | Keep while the old chat is live. They check old answers. | Keep through 6, delete or rewrite in 7 |
 | `tests/chat-context.test.ts`, `tests/conversation-slots.test.ts` | Keep while the old chat is live. Live-model cases skip when the key is absent. A skipped live test is not a pass. | Keep through 6, delete in 7 |
-| `tests/metrics.test.ts`, `tests/metrics-imports.test.ts`, `tests/load-demo.ts` | Keep. These are the calculation checks. | Keep |
+| `tests/metrics.test.ts`, `tests/metrics-rules.test.ts`, `tests/metrics-imports.test.ts`, `tests/load-demo.ts` | Keep. These are the calculation checks. | Keep |
 
 ### Conflicting lines
 
@@ -86,8 +86,10 @@ RFIs, punch, ACC issues, and CxAlloy issues when that file is accepted.
 
 - Count, list, group, and trend
 - Filter by one or more sources, status, places, trades, companies, overdue, and days open
-- Sort and limit
+- `overdue: true` keeps overdue rows. `overdue: false` keeps rows that are not overdue
+- Sort and limit. An unknown sort is an error
 - A source is required
+- Grouped results report rows with no group value separately
 - Include or exclude several values on every filter
 - Two sibling places mean either place. Two places that form one path mean both, including places under them
 - A place match includes places under it
@@ -114,7 +116,17 @@ From the latest capture only.
 
 ### Records by key
 
-Reopen the records behind an earlier result. Keys can repeat across sources, so the source should be named when the earlier result used one source.
+Reopen the records behind an earlier result. A source is required. The result lists any keys that were not found.
+
+## Calculation rules
+
+Every calculation in `lib/metrics/` follows three rules.
+
+1. Every input the caller passes is applied, or the call returns a typed error with the valid choices. Nothing is ignored and no result is widened. No filter means the field is left out. `true` and `false` are both filters.
+2. Every matched row is accounted for. Group counts plus any rows left out equal the total. Rows with no group value are reported separately from the named groups.
+3. "No data for this" and "zero" are different results. Zero only comes from a completed count. Progress decides whether data exists before an ahead or behind filter. A missing record key is listed. A key lookup names its source.
+
+The old chat still calls these calculations through one adapter, so a customer sees the same results. In that adapter, `overdue: false` means no filter.
 
 ## Definitions
 
@@ -133,11 +145,11 @@ These follow `docs/product-brief.md` section 13 and the current code.
 | Trend | Count of the same filtered records at each accepted export date. Fewer than 3 dates is not a trend. |
 | Place | Mapped place, including places under it. Unconfirmed location text does not match. |
 | Progress % | Installed quantity divided by total quantity for one trade and category, latest capture. Shown to one decimal. |
-| Progress grain | Trade rollup: that trade, category All unless a category is named, floor and zone All. Place rollup: Overall trade unless a trade is named, category All, floor set and zone All for a floor. Project overall: Overall, All, floor and zone All. A rollup that still contains an excluded trade, place, or category is not returned. If the remaining capture has one matching total, that total is returned. If it does not, no progress row is returned. Percents are not averaged. |
+| Progress grain | Trade rollup: that trade, category All unless a category is named, floor and zone All. Place rollup: Overall trade unless a trade is named, category All, floor set and zone All for a floor. Project overall: Overall, All, floor and zone All. A rollup that still contains an excluded trade, place, or category is not returned. Excluding a zone also drops the parent floor rollup that contains that zone. If the remaining capture has one matching total, that total is returned. If it does not, the result is a typed error that lists the groupings and categories that do have data. Percents are not averaged. Requested items with no usable row are listed. |
 | Planned % | Planned percent on that same capture row. |
 | Days ahead or behind | The ahead/behind days on that same capture row. Negative is behind. |
 | Progress change | Not calculated. One capture means no trend. |
-| Project finish | The scheduled finish on the accepted P6 file, and only when the query has no trade, place, status, critical-path, or at-risk filter. If the files disagree, there is no single date. Any of those filters, including an exclude, uses the latest finish among the activities that remain. |
+| Project finish | The scheduled finish on the accepted P6 file, and only when the query has no trade, place, status, critical-path, or at-risk filter. A projects filter still uses the project finish of the selected projects. If the files disagree, there is no single date. Any trade, place, status, critical-path, or at-risk filter, including an exclude, uses the latest finish among the activities that remain. |
 | Trade finish | The latest scheduled finish among that trade’s activities. |
 | Place finish | The latest scheduled finish among activities in that place. |
 | Other trades finish | Each remaining trade’s latest finish, latest finish first. |
@@ -145,13 +157,14 @@ These follow `docs/product-brief.md` section 13 and the current code.
 | At-risk activity | Finish later than baseline finish, or still open and finish before the schedule data date. |
 | Schedule as-of | The data date on the file, or the export date if the data date is blank. |
 | Schedule slip | Not calculated. No baseline file is imported. |
-| Zero | Returned only for a completed count. A missing source, unknown name, or unsupported filter is an error with the valid choices. |
+| Zero | Returned only for a completed count. A missing source, unknown name, unsupported filter, or scope with no matching data is an error with the valid choices. |
+| Ungrouped | Matched rows with no value for the requested grouping. Group counts plus ungrouped equal the total. |
 
 ## Looks wrong, kept as today
 
 These stay as the current result. They are listed so the switch does not hide them.
 
-- Record keys are the visible numbers. RFI `1` and punch `1` are different records. A key lookup with no source can return both.
+- Record keys are the visible numbers. RFI `1` and punch `1` are different records.
 - Punch open on Floor 1 and Floor 3 is 5, while open punch on the whole job is 9. Some punch rows are not on those floors.
 - At-risk uses baseline finish when the activity row has one. A separate baseline file is not imported.
 - The old chat still turns a metrics error into an empty old answer, so a customer sees the old sentence. The new chat should show the typed error instead of widening the result.

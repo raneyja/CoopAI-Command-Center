@@ -3,7 +3,7 @@ import type { Meaning, PresetId } from "../types";
 export const RECORD_SOURCES = ["procore-rfi", "procore-punch", "acc-issues", "cxalloy-issues"] as const;
 export type RecordSource = (typeof RECORD_SOURCES)[number];
 
-export type MetricErrorCode = "unknown-name" | "missing-source" | "unsupported-filter" | "missing-filter";
+export type MetricErrorCode = "unknown-name" | "missing-source" | "unsupported-filter" | "missing-filter" | "no-data";
 
 export type MetricError = {
   ok: false;
@@ -63,7 +63,7 @@ export type RecordRow = {
   projectId: string;
   projectName: string;
   datasetId: string;
-  preset: RecordSource | "";
+  preset: PresetId;
   source: string;
   color: string;
   asOf: string;
@@ -119,6 +119,8 @@ export type RecordResult = {
   filters: AppliedFilters;
   missingDue: number;
   missingCreated: number;
+  ungrouped: number;
+  missingKeys: string[];
 };
 
 export type ProgressRow = {
@@ -159,6 +161,7 @@ export type ProgressResult = {
   asOf: string;
   filters: AppliedFilters;
   single: boolean;
+  missing: string[];
 };
 
 export type ActivityRow = {
@@ -212,9 +215,10 @@ export type ScheduleResult = {
   asOf: string;
   dataDate: string;
   filters: AppliedFilters;
+  ungrouped: number;
 };
 
 export type KeyQuery = {
   keys: string[];
-  sources?: string[];
+  sources: string[];
 };

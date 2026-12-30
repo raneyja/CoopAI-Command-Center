@@ -1,5 +1,5 @@
 import { longDate } from "./import";
-import { queryProgress, querySchedule } from "./metrics";
+import { oldChatProgress, oldChatSchedule } from "./old-chat-metrics";
 import type { ProgressRow } from "./metrics";
 import type { Answer, Plan, RankRow } from "./answer";
 import type { Dataset, ImportRecord, ImportVersion, Project } from "./types";
@@ -226,7 +226,7 @@ function findingAnswer(question: string, captures: CaptureRow[], ask: ProgressAs
   const projectName = ask.namedProjects[0] ?? "";
   const scoped = projectName ? captures.filter((row) => row.project.name.toLowerCase() === projectName.toLowerCase()) : captures;
   const projects = [...new Map(scoped.map((row) => [row.project.id, row.project])).values()];
-  const queried = queryProgress(projects, {
+  const queried = oldChatProgress(projects, {
     trades: ask.namedTrades.length ? ask.namedTrades : undefined,
     places: ask.namedPlaces.length ? ask.namedPlaces : undefined,
     categories: ask.namedCategories.length ? ask.namedCategories : undefined,
@@ -272,7 +272,7 @@ function compareAnswer(question: string, captures: CaptureRow[], ask: ProgressAs
     const found = findingAnswer(question, captures, next);
     if (found.lead) sentences.push(found.lead);
     const projects = [...new Map(captures.map((item) => [item.project.id, item.project])).values()];
-    const queried = queryProgress(projects, {
+    const queried = oldChatProgress(projects, {
       trades: ask.namedTrades.includes(name) ? [name] : undefined,
       places: ask.namedPlaces.includes(name) ? [name] : undefined,
     });
@@ -300,7 +300,7 @@ function rankAnswer(question: string, captures: CaptureRow[], ask: ProgressAsk):
   const kind = placeKind(question);
   const projects = [...new Map(captures.map((row) => [row.project.id, row.project])).values()];
   const groupBy = grain === "place" ? (kind === "floor" ? "floor" : kind === "zone" ? "zone" : "place") : grain;
-  const queried = queryProgress(projects, {
+  const queried = oldChatProgress(projects, {
     trades: trade ? [trade] : undefined,
     places: place ? [place] : undefined,
     categories: category ? [category] : undefined,
@@ -569,7 +569,7 @@ function withSource(answer: Answer, captures: CaptureRow[]): Answer {
 }
 
 function finishAnswer(projects: Project[], question: string, keptTrade = "", excludeTrade = "", grain: "" | "one" | "others" = ""): Answer {
-  const queried = querySchedule(projects);
+  const queried = oldChatSchedule(projects);
   if (!queried.ok) {
     const card = progressCard(question, "The schedule is not in the files.", "", "");
     return card;
@@ -579,7 +579,7 @@ function finishAnswer(projects: Project[], question: string, keptTrade = "", exc
   if (grain === "one") return oneOtherTradeFinish(question, projects, excludeTrade || keptTrade, asOf);
   const trade = keptTrade || namedScheduleTrade(question, projects);
   if (trade) {
-    const traded = querySchedule(projects, { trades: [trade] });
+    const traded = oldChatSchedule(projects, { trades: [trade] });
     const latest = traded.ok ? traded.finish : "";
     if (!latest) {
       const card = progressCard(question, `${trade} finish date is not in the schedule.`, asOf, "Primavera P6");
@@ -613,7 +613,7 @@ function otherTradeFinishAnswer(
   asOf: string,
 ): Answer {
   const skip = keptTrade || excludedTrade(question, projects);
-  const queried = querySchedule(projects, {
+  const queried = oldChatSchedule(projects, {
     trades: skip ? { exclude: [skip] } : undefined,
     groupBy: "trade",
   });
@@ -688,13 +688,13 @@ function namedScheduleTrade(question: string, projects: Project[]) {
 }
 
 function riskAnswer(projects: Project[], question: string): Answer {
-  const critical = querySchedule(projects, { critical: true });
+  const critical = oldChatSchedule(projects, { critical: true });
   if (!critical.ok) {
     const card = progressCard(question, "Critical path is not available.", "", "");
     card.rest = "That comes from the schedule, and the schedule is not in the files.";
     return card;
   }
-  const risky = querySchedule(projects, { critical: true, atRisk: true });
+  const risky = oldChatSchedule(projects, { critical: true, atRisk: true });
   const shown = critical.rows;
   const atRisk = risky.ok ? risky.rows : [];
   const asOf = critical.dataDate;
@@ -728,7 +728,7 @@ function riskAnswer(projects: Project[], question: string): Answer {
 }
 
 function criticalAnswer(projects: Project[], question: string): Answer {
-  const queried = querySchedule(projects, { critical: true });
+  const queried = oldChatSchedule(projects, { critical: true });
   if (!queried.ok) {
     const card = progressCard(question, "Critical path is not available.", "", "");
     card.rest = "That comes from the schedule, and the schedule is not in the files.";

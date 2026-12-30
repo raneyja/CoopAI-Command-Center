@@ -1,7 +1,6 @@
 import type { Dataset, ImportRecord, Meaning, Project } from "../types";
 import {
   acceptedSources,
-  asFilter,
   asOfLine,
   companyNames,
   currentVersion,
@@ -18,16 +17,30 @@ import {
   resolveNames,
   sourceColor,
   sourceName,
-  statusFilter,
   tradeNames,
 } from "./names";
-import type { GroupRow, MetricResult, RecordQuery, RecordResult, RecordRow, RecordSource } from "./types";
+import type { GroupRow, KeyQuery, MetricError, MetricResult, NameFilter, RecordQuery, RecordResult, RecordRow, RecordSource } from "./types";
+import {
+  RECORD_GROUPINGS,
+  RECORD_QUERY_FIELDS,
+  RECORD_SORTS,
+  checkBoolean,
+  checkChoice,
+  checkDaysOpen,
+  checkKeys,
+  checkLimit,
+  checkNameFilter,
+  checkSources,
+  checkStatus,
+  unknownFields,
+} from "./validate";
 
 export function queryRecords(projects: Project[], query: RecordQuery): MetricResult<RecordResult> {
-  const sources = query.sources?.map((item) => item.trim()).filter(Boolean) ?? [];
-  if (sources.length === 0) {
-    return error("missing-source", "sources", "", recordSourceChoices(projects));
-  }
+  const extra = unknownFields(query, RECORD_QUERY_FIELDS);
+  if (extra) return extra;
+
+  const sources = checkSources(query.sources, recordSourceChoices(projects), true);
+  if (!Array.isArray(sources)) return sources;
   for (const source of sources) {
     if (!isRecordSource(source)) {
       return error("unsupported-filter", "sources", source, recordSourceChoices(projects));
@@ -39,24 +52,32 @@ export function queryRecords(projects: Project[], query: RecordQuery): MetricRes
   if (missing) {
     return error("missing-source", "sources", missing, recordSourceChoices(projects));
   }
-  const accepted = sources;
 
-  const places = resolveNames(asFilter(query.places), placeNames(projects), "places");
+  const places = named(checkNameFilter(query.places, "places"), placeNames(projects), "places");
   if ("ok" in places) return places;
-  const trades = resolveNames(asFilter(query.trades), tradeNames(projects), "trades");
+  const trades = named(checkNameFilter(query.trades, "trades"), tradeNames(projects), "trades");
   if ("ok" in trades) return trades;
-  const companies = resolveNames(asFilter(query.companies), companyNames(projects), "companies");
+  const companies = named(checkNameFilter(query.companies, "companies"), companyNames(projects), "companies");
   if ("ok" in companies) return companies;
-  const namedProjects = resolveNames(asFilter(query.projects), projectNames(projects), "projects");
+  const namedProjects = named(checkNameFilter(query.projects, "projects"), projectNames(projects), "projects");
   if ("ok" in namedProjects) return namedProjects;
-  const status = statusFilter(query.status);
-  const statusChoices = ["open", "closed", "draft", "unknown"];
-  const resolvedStatus = resolveNames(status, statusChoices, "status");
+  const status = checkStatus(query.status);
+  if ("ok" in status) return status;
+  const resolvedStatus = resolveNames(status, ["open", "closed", "draft", "unknown"], "status");
   if ("ok" in resolvedStatus) return resolvedStatus;
 
-  if (query.groupBy && !["place", "trade", "company", "project", "source"].includes(query.groupBy)) {
-    return error("unsupported-filter", "groupBy", query.groupBy, ["place", "trade", "company", "project", "source"]);
-  }
+  const overdue = checkBoolean(query.overdue, "overdue");
+  if (overdue && typeof overdue === "object") return overdue;
+  const daysOpenGreaterThan = checkDaysOpen(query.daysOpenGreaterThan);
+  if (daysOpenGreaterThan && typeof daysOpenGreaterThan === "object") return daysOpenGreaterThan;
+  const groupBy = checkChoice(query.groupBy, "groupBy", RECORD_GROUPINGS);
+  if (typeof groupBy !== "string") return groupBy;
+  const sort = checkChoice(query.sort, "sort", RECORD_SORTS);
+  if (typeof sort !== "string") return sort;
+  const limit = checkLimit(query.limit);
+  if (limit && typeof limit === "object") return limit;
+  const trend = checkBoolean(query.trend, "trend");
+  if (trend && typeof trend === "object") return trend;
 
   const filters = emptyFilters();
   filters.sources = sources;
@@ -65,54 +86,41 @@ export function queryRecords(projects: Project[], query: RecordQuery): MetricRes
   filters.trades = trades;
   filters.companies = companies;
   filters.projects = namedProjects;
-  filters.overdue = query.overdue === true ? true : query.overdue === false ? false : null;
-  filters.daysOpenGreaterThan = query.daysOpenGreaterThan ?? null;
-  filters.groupBy = query.groupBy ?? "";
-  filters.sort = query.sort ?? "";
-  filters.limit = query.limit ?? null;
+  filters.overdue = overdue ?? null;
+  filters.daysOpenGreaterThan = daysOpenGreaterThan ?? null;
+  filters.groupBy = groupBy;
+  filters.sort = sort;
+  filters.limit = limit ?? null;
 
-  const current = currentRecordRows(projects, accepted as RecordSource[]);
-  const matched = sortRows(filterRows(current, projects, {
+  const rowFilter: RowFilter = {
     status: resolvedStatus,
     places,
     trades,
     companies,
     projects: namedProjects,
-    overdue: query.overdue === true,
-    daysOpenGreaterThan: query.daysOpenGreaterThan ?? null,
-  }), query.sort);
-  const limited = query.limit ? matched.slice(0, query.limit) : matched;
-  const groups = query.groupBy
-    ? groupRows(matched, current.filter((row) => projectAllowed(row, namedProjects) && sourceAllowed(row, sources)), query.groupBy)
-    : [];
-  const trend = query.trend ? trendPoints(projects, accepted as RecordSource[], {
-    status: resolvedStatus,
-    places,
-    trades,
-    companies,
-    projects: namedProjects,
-    overdue: query.overdue === true,
-    daysOpenGreaterThan: query.daysOpenGreaterThan ?? null,
-  }) : [];
+    overdue: overdue ?? null,
+    daysOpenGreaterThan: daysOpenGreaterThan ?? null,
+  };
+  const current = currentRecordRows(projects, sources as RecordSource[]);
+  const matched = sortRows(filterRows(current, projects, rowFilter), sort);
+  const grouped = groupBy
+    ? groupRows(matched, current.filter((row) => projectAllowed(row, namedProjects) && sources.includes(row.preset)), groupBy, sort)
+    : { groups: [] as GroupRow[], ungrouped: 0 };
+  const trendResult = trend === true ? trendPoints(projects, sources as RecordSource[], rowFilter) : [];
+  if (!Array.isArray(trendResult)) return trendResult;
 
-  const pool = filterRows(current, projects, {
-    status: resolvedStatus,
-    places,
-    trades,
-    companies,
-    projects: namedProjects,
-    overdue: false,
-    daysOpenGreaterThan: null,
-  });
-  const missingDue = query.overdue ? pool.filter((row) => row.meaning === "open" && !row.due).length : 0;
-  const missingCreated = query.daysOpenGreaterThan != null ? pool.filter((row) => !row.created).length : 0;
-  const used = acceptedSources(projects).filter((item) => accepted.includes(item.preset) && projects.some((project) => project.id === item.projectId));
+  const pool = filterRows(current, projects, { ...rowFilter, overdue: null, daysOpenGreaterThan: null });
+  const missingDue = overdue === true ? pool.filter((row) => row.meaning === "open" && !row.due).length : 0;
+  const missingCreated = daysOpenGreaterThan != null ? pool.filter((row) => !row.created).length : 0;
+  const used = sourcesFor(projects, namedProjects, sources);
+  const limitedRows = limit ? matched.slice(0, limit) : matched;
+  const limitedGroups = limit && groupBy ? grouped.groups.slice(0, limit) : grouped.groups;
 
   return {
     ok: true,
-    rows: limited,
-    groups: query.limit && query.groupBy ? groups.slice(0, query.limit) : groups,
-    trend,
+    rows: limitedRows,
+    groups: limitedGroups,
+    trend: trendResult,
     total: matched.length,
     keys: matched.map((row) => row.key),
     sources: used,
@@ -120,26 +128,29 @@ export function queryRecords(projects: Project[], query: RecordQuery): MetricRes
     filters,
     missingDue,
     missingCreated,
+    ungrouped: grouped.ungrouped,
+    missingKeys: [],
   };
 }
 
-export function recordsByKeys(projects: Project[], keys: string[], sources?: string[]): MetricResult<RecordResult> {
-  if (!keys.length) {
-    return error("missing-filter", "keys", "", []);
-  }
-  const wanted = new Set(keys);
-  const sourceList = sources?.length ? sources : recordSourceChoices(projects);
-  if (sourceList.length === 0) return error("missing-source", "sources", "", []);
-  for (const source of sourceList) {
-    if (!isRecordSource(source) && source !== "p6-schedule" && source !== "doxel-progress") {
-      return error("unknown-name", "sources", source, [...recordSourceChoices(projects), "p6-schedule", "doxel-progress"]);
-    }
+export function recordsByKeys(projects: Project[], query: KeyQuery): MetricResult<RecordResult> {
+  const extra = unknownFields(query, ["keys", "sources"]);
+  if (extra) return extra;
+  const keys = checkKeys(query.keys);
+  if (!Array.isArray(keys)) return keys;
+  const choices = [...new Set(acceptedSources(projects).map((item) => item.preset).filter(Boolean))];
+  const sources = checkSources(query.sources, choices, true);
+  if (!Array.isArray(sources)) return sources;
+  for (const source of sources) {
     const present = projects.some((project) => project.datasets.some((dataset) => dataset.preset === source && currentVersion(dataset)));
-    if (!present) return error("missing-source", "sources", source, recordSourceChoices(projects));
+    if (!present) return error("missing-source", "sources", source, choices);
   }
-  const rows = allCurrentRows(projects).filter((row) => wanted.has(row.key) && (!sources?.length || sources.includes(row.preset)));
+
+  const wanted = new Set(keys);
+  const rows = allCurrentRows(projects).filter((row) => wanted.has(row.key) && sources.includes(row.preset));
+  const found = new Set(rows.map((row) => row.key));
   const filters = emptyFilters();
-  filters.sources = sourceList;
+  filters.sources = sources;
   return {
     ok: true,
     rows,
@@ -147,23 +158,34 @@ export function recordsByKeys(projects: Project[], keys: string[], sources?: str
     trend: [],
     total: rows.length,
     keys: rows.map((row) => row.key),
-    sources: acceptedSources(projects).filter((item) => sourceList.includes(item.preset)),
+    sources: acceptedSources(projects).filter((item) => sources.includes(item.preset)),
     asOf: asOfLine(rows.map((row) => row.asOf)),
     filters,
     missingDue: 0,
     missingCreated: 0,
+    ungrouped: 0,
+    missingKeys: keys.filter((key) => !found.has(key)),
   };
 }
 
 type RowFilter = {
-  status: { include?: string[]; exclude?: string[] };
-  places: { include?: string[]; exclude?: string[] };
-  trades: { include?: string[]; exclude?: string[] };
-  companies: { include?: string[]; exclude?: string[] };
-  projects: { include?: string[]; exclude?: string[] };
-  overdue: boolean;
+  status: NameFilter;
+  places: NameFilter;
+  trades: NameFilter;
+  companies: NameFilter;
+  projects: NameFilter;
+  overdue: boolean | null;
   daysOpenGreaterThan: number | null;
 };
+
+function named(filter: MetricError | NameFilter, choices: string[], field: string) {
+  if ("ok" in filter) return filter;
+  return resolveNames(filter, choices, field);
+}
+
+function sourcesFor(projects: Project[], namedProjects: NameFilter, presets: string[]) {
+  return acceptedSources(projects).filter((item) => presets.includes(item.preset) && nameAllowed(item.projectName, namedProjects));
+}
 
 function currentRecordRows(projects: Project[], sources: RecordSource[]) {
   const rows: RecordRow[] = [];
@@ -204,7 +226,7 @@ function toRow(project: Project, dataset: Dataset, asOf: string, record: ImportR
     projectId: project.id,
     projectName: project.name,
     datasetId: dataset.id,
-    preset: isRecordSource(dataset.preset) ? dataset.preset : "",
+    preset: dataset.preset,
     source: sourceName(dataset.preset || "", dataset.name),
     color: sourceColor(dataset.preset || ""),
     asOf,
@@ -233,29 +255,28 @@ function filterRows(rows: RecordRow[], projects: Project[], filter: RowFilter) {
     if (!placeFilterMatch(projects, row, filter.places)) return false;
     if (!nameAllowed(row.trade, filter.trades)) return false;
     if (!nameAllowed(row.company, filter.companies)) return false;
-    if (filter.overdue && row.overdueDays === null) return false;
+    if (filter.overdue === true && row.overdueDays === null) return false;
+    if (filter.overdue === false && row.overdueDays !== null) return false;
     if (filter.daysOpenGreaterThan !== null && (row.daysOpen === null || row.daysOpen <= filter.daysOpenGreaterThan)) return false;
     return true;
   });
 }
 
-function projectAllowed(row: RecordRow, filter: { include?: string[]; exclude?: string[] }) {
+function projectAllowed(row: RecordRow, filter: NameFilter) {
   return nameAllowed(row.projectName, filter);
 }
 
-function sourceAllowed(row: RecordRow, sources: string[]) {
-  return sources.includes(row.preset);
-}
-
-function sortRows(rows: RecordRow[], sort: RecordQuery["sort"]) {
+function sortRows(rows: RecordRow[], sort: string) {
   const copy = [...rows];
   if (sort === "oldest") copy.sort((a, b) => (a.created || "9999").localeCompare(b.created || "9999") || a.key.localeCompare(b.key));
   else if (sort === "daysOpen") copy.sort((a, b) => (b.daysOpen ?? -1) - (a.daysOpen ?? -1) || a.key.localeCompare(b.key));
-  else copy.sort((a, b) => (b.overdueDays ?? -1) - (a.overdueDays ?? -1) || a.key.localeCompare(b.key));
+  else if (sort === "overdue" || sort === "count" || sort === "") {
+    copy.sort((a, b) => (b.overdueDays ?? -1) - (a.overdueDays ?? -1) || a.key.localeCompare(b.key));
+  }
   return copy;
 }
 
-function groupLabel(row: RecordRow, groupBy: NonNullable<RecordQuery["groupBy"]>) {
+function groupLabel(row: RecordRow, groupBy: string) {
   if (groupBy === "trade") return row.trade;
   if (groupBy === "company") return row.company;
   if (groupBy === "project") return row.projectName;
@@ -263,37 +284,62 @@ function groupLabel(row: RecordRow, groupBy: NonNullable<RecordQuery["groupBy"]>
   return row.place;
 }
 
-function groupRows(matched: RecordRow[], wider: RecordRow[], groupBy: NonNullable<RecordQuery["groupBy"]>): GroupRow[] {
+function groupRows(matched: RecordRow[], wider: RecordRow[], groupBy: string, sort: string): { groups: GroupRow[]; ungrouped: number } {
   const groups = new Map<string, RecordRow[]>();
+  let ungrouped = 0;
   for (const row of matched) {
     const label = groupLabel(row, groupBy);
-    if (!label) continue;
+    if (!label) {
+      ungrouped += 1;
+      continue;
+    }
     const list = groups.get(label) ?? [];
     list.push(row);
     groups.set(label, list);
   }
-  return [...groups.entries()]
-    .map(([label, rows]) => ({
-      label,
-      count: rows.length,
-      total: wider.filter((row) => groupLabel(row, groupBy) === label).length,
-      overdue: rows.filter((row) => row.overdueDays !== null).length,
-      asOf: [...new Set(rows.map((row) => row.asOf))].sort().at(-1) ?? "",
-      source: rows[0]?.source ?? "",
-      color: rows[0]?.color ?? "#9A9A96",
-    }))
-    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+  const rows = [...groups.entries()].map(([label, items]) => ({
+    label,
+    count: items.length,
+    total: wider.filter((row) => groupLabel(row, groupBy) === label).length,
+    overdue: items.filter((row) => row.overdueDays !== null).length,
+    asOf: [...new Set(items.map((row) => row.asOf))].sort().at(-1) ?? "",
+    source: items[0]?.source ?? "",
+    color: items[0]?.color ?? "#9A9A96",
+    oldest: items.map((row) => row.created || "9999").sort()[0] ?? "9999",
+    daysOpen: Math.max(...items.map((row) => row.daysOpen ?? -1)),
+  }));
+  rows.sort((a, b) => {
+    if (sort === "oldest") return a.oldest.localeCompare(b.oldest) || a.label.localeCompare(b.label);
+    if (sort === "daysOpen") return b.daysOpen - a.daysOpen || a.label.localeCompare(b.label);
+    if (sort === "overdue") return b.overdue - a.overdue || a.label.localeCompare(b.label);
+    return b.count - a.count || a.label.localeCompare(b.label);
+  });
+  return {
+    groups: rows.map(({ oldest: _oldest, daysOpen: _daysOpen, ...row }) => row),
+    ungrouped,
+  };
 }
 
-function trendPoints(projects: Project[], sources: RecordSource[], filter: RowFilter) {
+function trendPoints(projects: Project[], sources: RecordSource[], filter: RowFilter): MetricError | { date: string; count: number }[] {
+  const datesBySource = new Map<string, Set<string>>();
   const dates = new Map<string, number>();
   for (const project of projects) {
+    if (!nameAllowed(project.name, filter.projects)) continue;
     for (const dataset of project.datasets) {
       if (!isRecordSource(dataset.preset) || !sources.includes(dataset.preset)) continue;
+      const seen = datesBySource.get(dataset.preset) ?? new Set<string>();
       for (const version of dataset.versions) {
+        seen.add(version.exportDate);
         const rows = filterRows(versionRows(project, dataset, version.exportDate, version.records), projects, filter);
         dates.set(version.exportDate, (dates.get(version.exportDate) ?? 0) + rows.length);
       }
+      datesBySource.set(dataset.preset, seen);
+    }
+  }
+  if (sources.length > 1) {
+    const sets = sources.map((source) => [...(datesBySource.get(source) ?? [])].sort().join(","));
+    if (new Set(sets).size > 1) {
+      return error("unsupported-filter", "trend", sources.join(", "), [...new Set([...datesBySource.values()].flatMap((item) => [...item]))]);
     }
   }
   return [...dates.entries()]

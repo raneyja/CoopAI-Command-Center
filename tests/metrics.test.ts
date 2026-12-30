@@ -91,7 +91,7 @@ test("the demo metrics match the known counts, progress, and schedule dates", as
   if (!critical.ok) return;
   assert.equal(critical.total, 16);
 
-  const reopen = recordsByKeys([project], rfis.keys, ["procore-rfi"]);
+  const reopen = recordsByKeys([project], { keys: rfis.keys, sources: ["procore-rfi"] });
   assert.equal(reopen.ok, true);
   if (!reopen.ok) return;
   assert.equal(reopen.total, 1);
@@ -106,7 +106,7 @@ test("metrics group, exclude, and keep several places without widening the resul
   assert.equal(grouped.ok, true);
   if (!grouped.ok) return;
   assert.equal(grouped.groups.length > 1, true);
-  assert.equal(grouped.groups.reduce((sum, row) => sum + row.count, 0) <= 29, true);
+  assert.equal(grouped.groups.reduce((sum, row) => sum + row.count, 0) + grouped.ungrouped, 29);
 
   const places = queryRecords([project], { sources: ["procore-punch"], status: "open", places: ["Floor 1", "Floor 3"] });
   assert.equal(places.ok, true);
@@ -130,21 +130,20 @@ test("progress and schedule honor exclude and status filters", async () => {
   const project = await loadDemo();
 
   const withoutElectrical = queryProgress([project], { trades: { exclude: ["Electrical"] } });
-  assert.equal(withoutElectrical.ok, true);
-  if (!withoutElectrical.ok) return;
-  assert.equal(withoutElectrical.rows.some((row) => row.installedPct === 98.5), false);
-  assert.equal(withoutElectrical.rows.length, 0);
-  assert.deepEqual(withoutElectrical.filters.trades.exclude, ["Electrical"]);
+  assert.equal(withoutElectrical.ok, false);
+  if (withoutElectrical.ok) return;
+  assert.equal(withoutElectrical.code, "no-data");
+  assert.equal(withoutElectrical.choices.includes("trade"), true);
 
   const withoutFloor = queryProgress([project], { places: { exclude: ["Floor 1"] } });
-  assert.equal(withoutFloor.ok, true);
-  if (!withoutFloor.ok) return;
-  assert.equal(withoutFloor.rows.some((row) => row.installedPct === 98.5), false);
+  assert.equal(withoutFloor.ok, false);
+  if (withoutFloor.ok) return;
+  assert.equal(withoutFloor.code, "no-data");
 
   const electricalWithoutFloor = queryProgress([project], { trades: ["Electrical"], places: { exclude: ["Floor 1"] } });
-  assert.equal(electricalWithoutFloor.ok, true);
-  if (!electricalWithoutFloor.ok) return;
-  assert.equal(electricalWithoutFloor.rows.some((row) => row.installedPct === 86.5), false);
+  assert.equal(electricalWithoutFloor.ok, false);
+  if (electricalWithoutFloor.ok) return;
+  assert.equal(electricalWithoutFloor.code, "no-data");
 
   const projectGroup = queryProgress([project], { trades: ["Electrical"], groupBy: "project" });
   assert.equal(projectGroup.ok, true);
@@ -152,9 +151,9 @@ test("progress and schedule honor exclude and status filters", async () => {
   assert.equal(projectGroup.rows.some((row) => row.installedPct === 98.5), false);
 
   const tradeGroup = queryProgress([project], { places: { exclude: ["Floor 1"] }, groupBy: "trade" });
-  assert.equal(tradeGroup.ok, true);
-  if (!tradeGroup.ok) return;
-  assert.equal(tradeGroup.rows.some((row) => row.installedPct === 86.5), false);
+  assert.equal(tradeGroup.ok, false);
+  if (tradeGroup.ok) return;
+  assert.equal(tradeGroup.code, "no-data");
 
   const severalTrades = queryProgress([project], { trades: ["Electrical", "Stair"], groupBy: "trade" });
   assert.equal(severalTrades.ok, true);
