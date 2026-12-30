@@ -1,4 +1,6 @@
-import { longDate, onCriticalPath } from "./import";
+import { longDate } from "./import";
+import { oldChatProgress, oldChatSchedule } from "./old-chat-metrics";
+import type { ProgressRow } from "./metrics";
 import type { Answer, Plan, RankRow } from "./answer";
 import type { Dataset, ImportRecord, ImportVersion, Project } from "./types";
 
@@ -161,6 +163,7 @@ function progressFromPlan(projects: Project[], question: string, plan: Plan): An
   const captures = latestCaptures(projects);
   if (captures.length === 0) return progressCard(question, "Progress vs plan is not in the files.", "", "");
   const ask = readAsk(question, captures, projects);
+  if (plan.excludeTrade) ask.namedTrades = ask.namedTrades.filter((trade) => trade.toLowerCase() !== plan.excludeTrade!.toLowerCase());
   if (plan.trade) ask.namedTrades = [plan.trade];
   if (plan.place) ask.namedPlaces = [plan.place];
   if (plan.places?.length) ask.namedPlaces = plan.places;
@@ -222,36 +225,39 @@ function findingAnswer(question: string, captures: CaptureRow[], ask: ProgressAs
   const category = ask.namedCategories[0] ?? "";
   const projectName = ask.namedProjects[0] ?? "";
   const scoped = projectName ? captures.filter((row) => row.project.name.toLowerCase() === projectName.toLowerCase()) : captures;
+  const projects = [...new Map(scoped.map((row) => [row.project.id, row.project])).values()];
+  const queried = oldChatProgress(projects, {
+    trades: ask.namedTrades.length ? ask.namedTrades : undefined,
+    places: ask.namedPlaces.length ? ask.namedPlaces : undefined,
+    categories: ask.namedCategories.length ? ask.namedCategories : undefined,
+    projects: ask.namedProjects.length ? ask.namedProjects : undefined,
+  });
+  if (!queried.ok) return withSource(progressCard(question, "Progress vs plan is not in the files.", latestDate(scoped), sourceName(scoped)), scoped);
   if (place) {
-    const placed = scoped.filter((row) => placeRows(row.record, place, trade, category));
-    if (placed.length === 0) {
+    if (queried.rows.length === 0) {
       const known = scoped.some((row) => placeHit(row.record, place));
       return withSource(progressCard(question, known ? placeGap(place) : "That progress is not in the latest capture.", latestDate(scoped), sourceName(scoped)), scoped);
     }
-    if (placed.length !== 1 || mixedUnits(placed.map((row) => row.record))) {
+    if (queried.rows.length !== 1) {
       return withSource(progressCard(question, placeGap(place), latestDate(scoped), sourceName(scoped)), scoped);
     }
-    return withSource(progressLead(question, placed[0].record, trade, category, place, latestDate(scoped), sourceName(scoped)), scoped);
+    return withSource(progressLead(question, queried.rows[0], trade, category, place, latestDate(scoped), sourceName(scoped)), scoped);
   }
   if (ask.grain === "project" || (scoped.length && new Set(scoped.map((row) => row.project.id)).size > 1 && !trade && !category)) {
-    const overalls = projectOveralls(scoped);
-    if (overalls.length === 1) {
-      return withSource(progressLead(question, overalls[0].record, "", "", "", latestDate(scoped), sourceName(scoped)), scoped);
+    if (queried.rows.length === 1) {
+      return withSource(progressLead(question, queried.rows[0], "", "", "", latestDate(scoped), sourceName(scoped)), scoped);
     }
-    if (overalls.length > 1) {
-      const sentences = overalls.map((row) => progressLead(question, row.record, "", "", "", row.record.reportDate || "", row.dataset.name).lead.replace(/^Overall progress/, `${row.project.name} progress`));
+    if (queried.rows.length > 1) {
+      const sentences = queried.rows.map((row) => progressLead(question, row, "", "", "", row.reportDate, row.source).lead.replace(/^Overall progress/, `${row.projectName} progress`));
       const card = progressCard(question, sentences[0] ?? "", latestDate(scoped), sourceName(scoped));
       card.rest = sentences.slice(1).join(" ");
       return withSource(card, scoped);
     }
   }
-  const grain = scoped.filter((row) => sameGrain(row.record, trade, ""));
-  const categoryGrain = category ? scoped.filter((row) => categoryGrainRow(row.record, trade, category)) : grain;
-  const rows = category ? categoryGrain : grain;
-  if (rows.length !== 1) {
+  if (queried.rows.length !== 1) {
     return withSource(progressCard(question, "That progress is not in the latest capture.", latestDate(scoped), sourceName(scoped)), scoped);
   }
-  return withSource(progressLead(question, rows[0].record, trade, category, "", latestDate(scoped), sourceName(scoped)), scoped);
+  return withSource(progressLead(question, queried.rows[0], trade, category, "", latestDate(scoped), sourceName(scoped)), scoped);
 }
 
 function compareAnswer(question: string, captures: CaptureRow[], ask: ProgressAsk): Answer {
@@ -265,8 +271,13 @@ function compareAnswer(question: string, captures: CaptureRow[], ask: ProgressAs
     const next = { ...ask, namedTrades: ask.namedTrades.includes(name) ? [name] : [], namedPlaces: ask.namedPlaces.includes(name) ? [name] : [], compare: false, rank: false };
     const found = findingAnswer(question, captures, next);
     if (found.lead) sentences.push(found.lead);
-    const row = rowForName(captures, ask, name);
-    if (row) rank.push(row);
+    const projects = [...new Map(captures.map((item) => [item.project.id, item.project])).values()];
+    const queried = oldChatProgress(projects, {
+      trades: ask.namedTrades.includes(name) ? [name] : undefined,
+      places: ask.namedPlaces.includes(name) ? [name] : undefined,
+    });
+    const foundRow = queried.ok ? queried.rows[0] : undefined;
+    if (foundRow) rank.push(rankFromProgress({ ...foundRow, label: name }));
   }
   if (sentences.length === 0) {
     return withSource(progressCard(question, "That progress is not in the latest capture.", latestDate(captures), sourceName(captures)), captures);
@@ -287,7 +298,19 @@ function rankAnswer(question: string, captures: CaptureRow[], ask: ProgressAsk):
   const trade = ask.namedTrades[0] ?? "";
   const category = ask.namedCategories[0] ?? "";
   const kind = placeKind(question);
-  let rows = rankRowsFor(captures, grain, { place, trade, category, projects: ask.namedProjects, placeKind: kind });
+  const projects = [...new Map(captures.map((row) => [row.project.id, row.project])).values()];
+  const groupBy = grain === "place" ? (kind === "floor" ? "floor" : kind === "zone" ? "zone" : "place") : grain;
+  const queried = oldChatProgress(projects, {
+    trades: trade ? [trade] : undefined,
+    places: place ? [place] : undefined,
+    categories: category ? [category] : undefined,
+    projects: ask.namedProjects.length ? ask.namedProjects : undefined,
+    groupBy,
+    pace: ask.listBehind || ask.countBehind ? "behind" : ask.listAhead || ask.countAhead ? "ahead" : "",
+    sort: ask.mode,
+    limit: ask.limit,
+  });
+  let rows = queried.ok ? queried.rows.map((row) => rankFromProgress(row)) : [];
   if (place && rows.length === 0) {
     const known = captures.some((row) => placeHit(row.record, place));
     return withSource(progressCard(question, known ? placeGap(place) : "That progress is not in the latest capture.", latestDate(captures), sourceName(captures)), captures);
@@ -299,10 +322,8 @@ function rankAnswer(question: string, captures: CaptureRow[], ask: ProgressAsk):
   if (ask.mode !== "percent" && rows.every((row) => row.days === null || row.days === undefined)) {
     return withSource(progressCard(question, "The schedule comparison is not available.", latestDate(captures), sourceName(captures)), captures);
   }
-  if (ask.listBehind || ask.countBehind) rows = rows.filter((row) => (row.days ?? 0) < 0);
-  if (ask.listAhead || ask.countAhead) rows = rows.filter((row) => (row.days ?? 0) > 0);
-  const sorted = sortRows(rows, ask.mode);
-  const limited = ask.limit ? sorted.slice(0, ask.limit) : sorted;
+  const sorted = rows;
+  const limited = sorted;
   const noun = grainNoun(grain, sorted.length, kind, question);
   if ((ask.listBehind || ask.countBehind) && sorted.length === 0) {
     return withSource(progressCard(question, `No ${grainNoun(grain, 0, kind, question)} are behind.`, latestDate(captures), sourceName(captures)), captures);
@@ -445,126 +466,18 @@ function askedLimit(text: string) {
   return match ? Number(match[1]) : null;
 }
 
-function rankRowsFor(captures: CaptureRow[], grain: Grain, scope: { place: string; trade: string; category: string; projects: string[]; placeKind: "floor" | "zone" | "place" }): RankRow[] {
-  if (grain === "project") {
-    return projectOveralls(captures).map((row) => rankFrom(row.project.name, row));
-  }
-  const scoped = captures.filter((row) => {
-    if (scope.projects.length === 1 && row.project.name.toLowerCase() !== scope.projects[0].toLowerCase()) return false;
-    if (scope.trade && tradeName(row.record).toLowerCase() !== scope.trade.toLowerCase()) return false;
-    if (scope.category && (row.record.category || "").toLowerCase() !== scope.category.toLowerCase()) return false;
-    if (scope.place && !placeHit(row.record, scope.place)) return false;
-    return true;
-  });
-  const multi = new Set(scoped.map((row) => row.project.id)).size > 1;
-  const label = (name: string, row: CaptureRow) => (multi ? `${name} · ${row.project.name}` : name);
-  if (grain === "trade") return uniqueRank(scoped.filter((row) => tradeRollup(row.record, scope.place, scope.category)), (row) => label(tradeName(row.record), row));
-  if (grain === "category") return uniqueRank(scoped.filter((row) => categoryRollup(row.record, scope.place, scope.trade)), (row) => label((row.record.category || "").trim(), row));
-  return uniqueRank(scoped.filter((row) => placeRollup(row.record, scope.trade, scope.category, scope.placeKind)), (row) => label(placeLabel(row.record, scope.placeKind), row));
-}
-
-function uniqueRank(rows: CaptureRow[], labelOf: (row: CaptureRow) => string) {
-  const groups = new Map<string, CaptureRow[]>();
-  for (const row of rows) {
-    const label = labelOf(row);
-    const bare = label.split(" · ")[0] ?? label;
-    if (!label || bare.toLowerCase() === "overall" || rollupPlace(bare) || bare.toLowerCase() === "all") continue;
-    const list = groups.get(label) ?? [];
-    list.push(row);
-    groups.set(label, list);
-  }
-  const rank: RankRow[] = [];
-  for (const [label, list] of groups) {
-    if (list.length !== 1 || mixedUnits(list.map((row) => row.record))) continue;
-    rank.push(rankFrom(label, list[0]));
-  }
-  return rank;
-}
-
-function rankFrom(label: string, row: CaptureRow): RankRow {
-  const installed = row.record.total ? (row.record.installed ?? 0) / row.record.total : null;
+function rankFromProgress(row: ProgressRow): RankRow {
   return {
-    label,
-    count: row.record.aheadBehind ?? 0,
+    label: row.label,
+    count: row.days ?? 0,
     total: 0,
     overdue: 0,
-    asOf: row.record.reportDate ? longDate(row.record.reportDate) : "",
-    source: row.dataset.name || "Doxel progress",
+    asOf: row.reportDate ? longDate(row.reportDate) : "",
+    source: row.source || "Doxel progress",
     color: "#9A9A96",
-    days: row.record.aheadBehind ?? null,
-    percent: installed === null ? null : Math.round(installed * 1000) / 10,
+    days: row.days,
+    percent: row.installedPct,
   };
-}
-
-function rowForName(captures: CaptureRow[], ask: ProgressAsk, name: string): RankRow | null {
-  const trade = ask.namedTrades.includes(name) ? name : "";
-  const place = ask.namedPlaces.includes(name) ? name : "";
-  const rows = captures.filter((row) => (trade ? sameGrain(row.record, trade, "") : place ? placeRows(row.record, place, "", "") : false));
-  if (rows.length !== 1) return null;
-  return rankFrom(name, rows[0]);
-}
-
-function tradeRollup(record: ImportRecord, place: string, category: string) {
-  const trade = tradeName(record);
-  if (!trade || trade.toLowerCase() === "overall") return false;
-  const rowCategory = (record.category || "").trim();
-  if (category) {
-    if (rowCategory.toLowerCase() !== category.toLowerCase()) return false;
-  } else if (rowCategory.toLowerCase() !== "all") return false;
-  if (!place) return rollupPlace(record.floorRaw || "") && rollupPlace(record.zoneRaw || "");
-  return placeRows(record, place, trade, category || "All");
-}
-
-function categoryRollup(record: ImportRecord, place: string, trade: string) {
-  const rowCategory = (record.category || "").trim();
-  if (!rowCategory || rowCategory.toLowerCase() === "all") return false;
-  const tradeWanted = trade || "Overall";
-  if (tradeName(record).toLowerCase() !== tradeWanted.toLowerCase()) return false;
-  if (!place) return rollupPlace(record.floorRaw || "") && rollupPlace(record.zoneRaw || "");
-  return placeHit(record, place) && (rollupPlace(record.zoneRaw || "") || (record.zoneRaw || "").toLowerCase() === place.toLowerCase());
-}
-
-function placeRollup(record: ImportRecord, trade: string, category: string, kind: "floor" | "zone" | "place") {
-  const floor = (record.floorRaw || "").trim();
-  const zone = (record.zoneRaw || "").trim();
-  if (kind === "zone") {
-    if (rollupPlace(zone)) return false;
-  } else if (kind === "floor") {
-    if (rollupPlace(floor) || !rollupPlace(zone)) return false;
-  } else if (rollupPlace(floor) && rollupPlace(zone)) return false;
-  else if (!rollupPlace(zone) && kind === "place") {
-    // Keep floor rollups when they exist; zone rows are a finer grain.
-    return false;
-  }
-  const tradeWanted = trade || "Overall";
-  if (tradeName(record).toLowerCase() !== tradeWanted.toLowerCase()) return false;
-  const rowCategory = (record.category || "").trim();
-  if (category) return rowCategory.toLowerCase() === category.toLowerCase();
-  return rowCategory.toLowerCase() === "all";
-}
-
-function placeLabel(record: ImportRecord, kind: "floor" | "zone" | "place") {
-  const zone = (record.zoneRaw || "").trim();
-  const floor = (record.floorRaw || "").trim();
-  if (kind === "zone") return rollupPlace(zone) ? "" : zone;
-  if (!rollupPlace(floor) && rollupPlace(zone)) return floor;
-  if (kind === "place" && !rollupPlace(zone)) return zone;
-  return "";
-}
-
-function projectOveralls(captures: CaptureRow[]) {
-  const byProject = new Map<string, CaptureRow[]>();
-  for (const row of captures) {
-    const list = byProject.get(row.project.id) ?? [];
-    list.push(row);
-    byProject.set(row.project.id, list);
-  }
-  const overalls: CaptureRow[] = [];
-  for (const rows of byProject.values()) {
-    const grain = rows.filter((row) => sameGrain(row.record, "", ""));
-    if (grain.length === 1) overalls.push(grain[0]);
-  }
-  return overalls;
 }
 
 function latestCaptures(projects: Project[]): CaptureRow[] {
@@ -584,39 +497,30 @@ function latestCaptures(projects: Project[]): CaptureRow[] {
   return rows;
 }
 
-function progressLead(question: string, record: ImportRecord, trade: string, category: string, place: string, latest: string, source: string): Answer {
-  const installed = record.total ? (record.installed ?? 0) / record.total : null;
-  if (installed === null) return progressCard(question, "That progress is not in the latest capture.", latest, source);
+function progressLead(question: string, record: ProgressRow, trade: string, category: string, place: string, latest: string, source: string): Answer {
+  if (record.installedPct === null) return progressCard(question, "That progress is not in the latest capture.", latest, source);
   const name = [trade || (place ? "" : "Overall"), category].filter(Boolean).join(" ") || "Overall";
   const where = place ? ` in ${place}` : "";
-  const planned = record.planned;
-  const days = record.aheadBehind;
-  let lead = `${name} progress${where} is ${pct(installed)} installed`;
+  const planned = record.plannedPct;
+  const days = record.days;
+  let lead = `${name} progress${where} is ${pctPoints(record.installedPct)} installed`;
   if (planned === null || planned === undefined) lead += ". The schedule comparison is not available.";
   else {
-    lead += ` vs ${pct(planned)} planned`;
+    lead += ` vs ${pctPoints(planned)} planned`;
     if (days === null || days === undefined) lead += ". The schedule comparison is not available.";
     else lead += `, ${daysPhrase(days)}.`;
   }
   const card = progressCard(question, lead, latest, source);
   const bits: string[] = [];
   if (planned !== null && planned !== undefined && days !== null && days !== undefined) {
-    const gap = Math.abs(Math.round(installed * 1000) / 10 - Math.round(planned * 1000) / 10);
+    const gap = Math.abs(record.installedPct - planned);
     const lag = Math.abs(days);
     if (gap <= 15) bits.push(`Installed work is close to the planned percent, and the lag is the ${lag} ${lag === 1 ? "day" : "days"}.`);
-    else bits.push(`Installed work is ${pct(installed)} vs ${pct(planned)} planned, and the lag is the ${lag} ${lag === 1 ? "day" : "days"}.`);
+    else bits.push(`Installed work is ${pctPoints(record.installedPct)} vs ${pctPoints(planned)} planned, and the lag is the ${lag} ${lag === 1 ? "day" : "days"}.`);
   }
   if (latest) bits.push(`This is the latest capture, ${longDate(latest)}.`);
   card.rest = bits.join(" ");
   return card;
-}
-
-function sortRows(rows: RankRow[], mode: RankMode) {
-  const copy = [...rows];
-  if (mode === "percent") return copy.sort((a, b) => (a.percent ?? 101) - (b.percent ?? 101) || a.label.localeCompare(b.label));
-  if (mode === "ahead") return copy.sort((a, b) => (b.days ?? -9999) - (a.days ?? -9999) || a.label.localeCompare(b.label));
-  if (mode === "close") return copy.sort((a, b) => Math.abs(a.days ?? 9999) - Math.abs(b.days ?? 9999) || a.label.localeCompare(b.label));
-  return copy.sort((a, b) => (a.days ?? 9999) - (b.days ?? 9999) || a.label.localeCompare(b.label));
 }
 
 function mergeAnswers(question: string, parts: Answer[]): Answer {
@@ -664,36 +568,19 @@ function withSource(answer: Answer, captures: CaptureRow[]): Answer {
   return answer;
 }
 
-function currentSchedules(projects: Project[]) {
-  const found: { project: Project; dataset: Dataset; version: ImportVersion }[] = [];
-  for (const project of projects) {
-    for (const dataset of project.datasets) {
-      if (dataset.preset !== "p6-schedule") continue;
-      const version = dataset.versions.find((item) => item.current);
-      if (version) found.push({ project, dataset, version });
-    }
-  }
-  return found;
-}
-
 function finishAnswer(projects: Project[], question: string, keptTrade = "", excludeTrade = "", grain: "" | "one" | "others" = ""): Answer {
-  const schedules = currentSchedules(projects);
-  if (schedules.length === 0) {
+  const queried = oldChatSchedule(projects);
+  if (!queried.ok) {
     const card = progressCard(question, "The schedule is not in the files.", "", "");
     return card;
   }
-  const asOf = scheduleDate(schedules[0].version);
-  if (grain === "others" || asksOtherTradeFinishes(question)) return otherTradeFinishAnswer(question, schedules, excludeTrade || keptTrade, asOf);
-  if (grain === "one") return oneOtherTradeFinish(question, schedules, excludeTrade || keptTrade, asOf);
-  const trade = keptTrade || namedScheduleTrade(question, schedules);
+  const asOf = queried.dataDate;
+  if (grain === "others" || asksOtherTradeFinishes(question)) return otherTradeFinishAnswer(question, projects, excludeTrade || keptTrade, asOf);
+  if (grain === "one") return oneOtherTradeFinish(question, projects, excludeTrade || keptTrade, asOf);
+  const trade = keptTrade || namedScheduleTrade(question, projects);
   if (trade) {
-    const dates = schedules.flatMap((item) =>
-      item.version.records
-        .filter((record) => tradeMatches(record.trade || record.tradeRaw, trade))
-        .map((record) => record.finish || "")
-        .filter(Boolean),
-    ).sort();
-    const latest = dates.at(-1) ?? "";
+    const traded = oldChatSchedule(projects, { trades: [trade] });
+    const latest = traded.ok ? traded.finish : "";
     if (!latest) {
       const card = progressCard(question, `${trade} finish date is not in the schedule.`, asOf, "Primavera P6");
       card.sourceLine = asOf ? `Primavera P6 · ${longDate(asOf)}` : "Primavera P6";
@@ -704,12 +591,11 @@ function finishAnswer(projects: Project[], question: string, keptTrade = "", exc
     card.scopes = [trade, "finish"];
     return card;
   }
-  const dates = [...new Set(schedules.map((item) => scheduleFinish(item.version)).filter(Boolean))];
-  if (dates.length !== 1) {
+  if (!queried.finish) {
     const card = progressCard(question, "The schedule finish date is not in the files.", asOf, "Primavera P6");
     return card;
   }
-  const card = progressCard(question, `The project finishes ${longDate(dates[0])}.`, asOf, "Primavera P6");
+  const card = progressCard(question, `The project finishes ${longDate(queried.finish)}.`, asOf, "Primavera P6");
   card.sourceLine = asOf ? `Primavera P6 · ${longDate(asOf)}` : "Primavera P6";
   card.scopes = ["finish"];
   return card;
@@ -722,34 +608,26 @@ function asksOtherTradeFinishes(question: string) {
 
 function otherTradeFinishAnswer(
   question: string,
-  schedules: { project: Project; dataset: Dataset; version: ImportVersion }[],
+  projects: Project[],
   keptTrade: string,
   asOf: string,
 ): Answer {
-  const skip = folded(keptTrade || excludedTrade(question, schedules));
-  const latest = new Map<string, string>();
-  for (const item of schedules) {
-    for (const record of item.version.records) {
-      const trade = (record.trade || record.tradeRaw || "").trim();
-      if (!trade || trade.toLowerCase() === "overall") continue;
-      if (skip && folded(trade) === skip) continue;
-      const finish = record.finish || "";
-      if (!finish) continue;
-      const prior = latest.get(trade) ?? "";
-      if (!prior || finish > prior) latest.set(trade, finish);
-    }
-  }
-  const rows = [...latest.entries()]
-    .sort((a, b) => b[1].localeCompare(a[1]) || a[0].localeCompare(b[0]))
-    .map(([trade, finish]) => ({
-      label: trade,
+  const skip = keptTrade || excludedTrade(question, projects);
+  const queried = oldChatSchedule(projects, {
+    trades: skip ? { exclude: [skip] } : undefined,
+    groupBy: "trade",
+  });
+  const rows = (queried.ok ? queried.groups : [])
+    .filter((row) => row.finish)
+    .map((row) => ({
+      label: row.label,
       count: 0,
       total: 0,
       overdue: 0,
       asOf: asOf ? longDate(asOf) : "",
       source: "Primavera P6",
       color: "#9A9A96",
-      finish: longDate(finish),
+      finish: longDate(row.finish),
     }));
   if (rows.length === 0) {
     const card = progressCard(question, "The other trade finish dates are not in the schedule.", asOf, "Primavera P6");
@@ -771,11 +649,11 @@ function otherTradeFinishAnswer(
 
 function oneOtherTradeFinish(
   question: string,
-  schedules: { project: Project; dataset: Dataset; version: ImportVersion }[],
+  projects: Project[],
   skipTrade: string,
   asOf: string,
 ): Answer {
-  const listed = otherTradeFinishAnswer(question, schedules, skipTrade, asOf);
+  const listed = otherTradeFinishAnswer(question, projects, skipTrade, asOf);
   const first = listed.rank[0];
   if (!first) return listed;
   const card = progressCard(question, `${first.label} finishes ${first.finish}.`, asOf, "Primavera P6");
@@ -792,62 +670,56 @@ function oneOtherTradeFinish(
   return card;
 }
 
-function excludedTrade(question: string, schedules: { project: Project; version: ImportVersion }[]) {
+function excludedTrade(question: string, projects: Project[]) {
   const text = folded(question);
   const named = text.match(/\b(?:besides|other than|except)\s+([a-z0-9][a-z0-9 /-]*)/);
   if (!named?.[1]) return "";
-  return namedScheduleTrade(named[1], schedules);
+  return namedScheduleTrade(named[1], projects);
 }
 
-function namedScheduleTrade(question: string, schedules: { project: Project; version: ImportVersion }[]) {
+function namedScheduleTrade(question: string, projects: Project[]) {
   const text = folded(question);
   if (/\bproject finish\b/.test(text) || /\bwhen does the project finish\b/.test(text) || asksOtherTradeFinishes(question)) return "";
-  const names = [...new Set(schedules.flatMap((item) => [
-    ...item.project.trades,
-    ...item.version.records.flatMap((record) => [record.trade || "", record.tradeRaw || ""]),
+  const names = [...new Set(projects.flatMap((project) => [
+    ...project.trades,
+    ...project.datasets.flatMap((dataset) => dataset.versions.flatMap((version) => version.records.flatMap((record) => [record.trade || "", record.tradeRaw || ""]))),
   ]).filter(Boolean))];
   return names.sort((a, b) => b.length - a.length).find((name) => new RegExp(`\\b${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(text)) ?? "";
 }
 
-function tradeMatches(value: string, trade: string) {
-  return folded(value) === folded(trade);
-}
-
 function riskAnswer(projects: Project[], question: string): Answer {
-  const schedules = currentSchedules(projects);
-  if (schedules.length === 0) {
+  const critical = oldChatSchedule(projects, { critical: true });
+  if (!critical.ok) {
     const card = progressCard(question, "Critical path is not available.", "", "");
     card.rest = "That comes from the schedule, and the schedule is not in the files.";
     return card;
   }
-  const shown = schedules.flatMap((item) =>
-    item.version.records.filter((record) => onCriticalPath(record)).map((record) => ({ item, record })),
-  );
-  const asOf = scheduleDate(schedules[0].version);
-  const dataDate = asOf;
-  const risky = shown.filter(({ record }) => activityAtRisk(record, dataDate));
+  const risky = oldChatSchedule(projects, { critical: true, atRisk: true });
+  const shown = critical.rows;
+  const atRisk = risky.ok ? risky.rows : [];
+  const asOf = critical.dataDate;
   const card = progressCard(
     question,
-    risky.length === 0
+    atRisk.length === 0
       ? `None of those ${shown.length} critical path ${shown.length === 1 ? "activity is" : "activities are"} at risk of delay.`
-      : `${risky.length} of those ${shown.length} critical path ${shown.length === 1 ? "activity is" : "activities are"} at risk of delay.`,
+      : `${atRisk.length} of those ${shown.length} critical path ${shown.length === 1 ? "activity is" : "activities are"} at risk of delay.`,
     asOf,
     "Primavera P6",
   );
   card.sourceLine = asOf ? `Primavera P6 · ${longDate(asOf)}` : "Primavera P6";
-  if (risky.length) {
+  if (atRisk.length) {
     card.visual = "list";
     card.cardTitle = "Critical activities at risk";
-    card.list = risky.map(({ item, record }) => ({
-      projectId: item.project.id,
-      datasetId: item.dataset.id,
-      key: record.key,
-      title: record.title,
-      place: record.locationRaw,
-      due: record.finish ? longDate(record.finish) : "",
+    card.list = atRisk.map((row) => ({
+      projectId: row.projectId,
+      datasetId: row.datasetId,
+      key: row.key,
+      title: row.title,
+      place: row.locationRaw,
+      due: row.finish ? longDate(row.finish) : "",
       overdue: "",
-      ball: record.companyRaw,
-      status: record.statusRaw,
+      ball: row.companyRaw,
+      status: row.statusRaw,
       source: "Primavera P6",
       color: "#9A9A96",
     }));
@@ -855,25 +727,15 @@ function riskAnswer(projects: Project[], question: string): Answer {
   return card;
 }
 
-function activityAtRisk(record: ImportRecord, dataDate: string) {
-  const finish = record.finish || "";
-  const baseline = record.baselineFinish || "";
-  if (finish && baseline && finish > baseline) return true;
-  const open = record.meaning !== "closed" && record.statusRaw.trim().toLowerCase() !== "complete";
-  return Boolean(open && finish && dataDate && finish < dataDate);
-}
-
 function criticalAnswer(projects: Project[], question: string): Answer {
-  const schedules = currentSchedules(projects);
-  if (schedules.length === 0) {
+  const queried = oldChatSchedule(projects, { critical: true });
+  if (!queried.ok) {
     const card = progressCard(question, "Critical path is not available.", "", "");
     card.rest = "That comes from the schedule, and the schedule is not in the files.";
     return card;
   }
-  const rows = schedules.flatMap((item) =>
-    item.version.records.filter((record) => onCriticalPath(record)).map((record) => ({ item, record })),
-  );
-  const asOf = scheduleDate(schedules[0].version);
+  const rows = queried.rows;
+  const asOf = queried.dataDate;
   if (rows.length === 0) {
     const card = progressCard(question, "The schedule does not mark a critical path.", asOf, "Primavera P6");
     card.sourceLine = asOf ? `Primavera P6 · ${longDate(asOf)}` : "Primavera P6";
@@ -888,28 +750,20 @@ function criticalAnswer(projects: Project[], question: string): Answer {
   card.sourceLine = asOf ? `Primavera P6 · ${longDate(asOf)}` : "Primavera P6";
   card.visual = "list";
   card.cardTitle = "Critical activities";
-  card.list = rows.map(({ item, record }) => ({
-    projectId: item.project.id,
-    datasetId: item.dataset.id,
-    key: record.key,
-    title: record.title,
-    place: record.locationRaw,
-    due: record.finish ? longDate(record.finish) : "",
+  card.list = rows.map((row) => ({
+    projectId: row.projectId,
+    datasetId: row.datasetId,
+    key: row.key,
+    title: row.title,
+    place: row.locationRaw,
+    due: row.finish ? longDate(row.finish) : "",
     overdue: "",
-    ball: record.companyRaw,
-    status: record.statusRaw,
+    ball: row.companyRaw,
+    status: row.statusRaw,
     source: "Primavera P6",
     color: "#9A9A96",
   }));
   return card;
-}
-
-function scheduleFinish(version: ImportVersion) {
-  return version.records.map((record) => record.scheduledFinish || "").find(Boolean) ?? "";
-}
-
-function scheduleDate(version: ImportVersion) {
-  return version.records.map((record) => record.dataDate || "").find(Boolean) || version.exportDate;
 }
 
 function progressCard(question: string, lead: string, asOf: string, source: string): Answer {
@@ -974,24 +828,6 @@ function namedTrades(question: string, names: string[]) {
   return [...new Set([...exact, ...prefix])].sort((a, b) => b.length - a.length);
 }
 
-function sameGrain(record: ImportRecord, trade: string, place: string) {
-  const tradeWanted = (trade || "Overall").toLowerCase();
-  if (tradeName(record).toLowerCase() !== tradeWanted) return false;
-  const floor = (record.floorRaw || "").trim();
-  const zone = (record.zoneRaw || "").trim();
-  const category = (record.category || "").trim();
-  if (!place) return category.toLowerCase() === "all" && rollupPlace(floor) && rollupPlace(zone);
-  if (zone.toLowerCase() === place.toLowerCase()) return category.toLowerCase() === "all" || !trade;
-  if (floor.toLowerCase() === place.toLowerCase() && rollupPlace(zone)) return category.toLowerCase() === "all";
-  return false;
-}
-
-function categoryGrainRow(record: ImportRecord, trade: string, category: string) {
-  if (tradeName(record).toLowerCase() !== (trade || "Overall").toLowerCase()) return false;
-  if ((record.category || "").toLowerCase() !== category.toLowerCase()) return false;
-  return rollupPlace(record.floorRaw || "") && rollupPlace(record.zoneRaw || "");
-}
-
 function placeGap(place: string) {
   return `This capture has no single progress total for ${place}.`;
 }
@@ -1000,22 +836,6 @@ function placeHit(record: ImportRecord, place: string) {
   const floor = (record.floorRaw || "").trim();
   const zone = (record.zoneRaw || "").trim();
   return zone.toLowerCase() === place.toLowerCase() || floor.toLowerCase() === place.toLowerCase();
-}
-
-function placeRows(record: ImportRecord, place: string, trade: string, category: string) {
-  if (!placeHit(record, place)) return false;
-  const zone = (record.zoneRaw || "").trim();
-  const floor = (record.floorRaw || "").trim();
-  if (floor.toLowerCase() === place.toLowerCase() && !rollupPlace(zone) && zone.toLowerCase() !== place.toLowerCase()) return false;
-  const name = tradeName(record).toLowerCase();
-  if (trade && name !== trade.toLowerCase()) return false;
-  const rowCategory = (record.category || "").trim();
-  if (category) return rowCategory.toLowerCase() === category.toLowerCase();
-  return rowCategory.toLowerCase() === "all";
-}
-
-function mixedUnits(records: ImportRecord[]) {
-  return new Set(records.map((record) => (record.unit || "").trim().toLowerCase()).filter(Boolean)).size > 1;
 }
 
 function tradeName(record: ImportRecord) {
@@ -1041,11 +861,6 @@ function daysPhrase(days: number) {
   if (days < 0) return `${n} ${unit} behind`;
   if (days > 0) return `${n} ${unit} ahead`;
   return "even with the plan";
-}
-
-function pct(value: number) {
-  const rounded = Math.round(value * 1000) / 10;
-  return `${rounded}%`;
 }
 
 function pctPoints(value: number) {

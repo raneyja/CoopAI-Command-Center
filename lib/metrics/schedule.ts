@@ -1,0 +1,219 @@
+import { onCriticalPath } from "../import";
+import type { Dataset, ImportRecord, ImportVersion, Project } from "../types";
+import {
+  acceptedSources,
+  currentVersion,
+  emptyFilters,
+  error,
+  folded,
+  nameAllowed,
+  placeFilterMatch,
+  placeLabelMap,
+  placeNames,
+  projectNames,
+  resolveNames,
+  tradeNames,
+} from "./names";
+import type { ActivityRow, FinishGroup, MetricError, MetricResult, NameFilter, ScheduleQuery, ScheduleResult } from "./types";
+import {
+  SCHEDULE_GROUPINGS,
+  SCHEDULE_QUERY_FIELDS,
+  SCHEDULE_SORTS,
+  checkBoolean,
+  checkChoice,
+  checkLimit,
+  checkNameFilter,
+  checkStatus,
+  unknownFields,
+} from "./validate";
+
+type ScheduleFile = { project: Project; dataset: Dataset; version: ImportVersion };
+
+export function querySchedule(projects: Project[], query: ScheduleQuery = {}): MetricResult<ScheduleResult> {
+  const extra = unknownFields(query, SCHEDULE_QUERY_FIELDS);
+  if (extra) return extra;
+
+  const schedules = currentSchedules(projects);
+  if (schedules.length === 0) {
+    return error("missing-source", "sources", "p6-schedule", acceptedSources(projects).map((item) => item.preset));
+  }
+
+  const trades = named(checkNameFilter(query.trades, "trades"), tradeNames(projects), "trades");
+  if ("ok" in trades) return trades;
+  const places = named(checkNameFilter(query.places, "places"), placeNames(projects), "places");
+  if ("ok" in places) return places;
+  const namedProjects = named(checkNameFilter(query.projects, "projects"), projectNames(projects), "projects");
+  if ("ok" in namedProjects) return namedProjects;
+  const status = checkStatus(query.status);
+  if ("ok" in status) return status;
+  const resolvedStatus = resolveNames(status, ["open", "closed", "draft", "unknown"], "status");
+  if ("ok" in resolvedStatus) return resolvedStatus;
+
+  const critical = checkBoolean(query.critical, "critical");
+  if (critical && typeof critical === "object") return critical;
+  const atRisk = checkBoolean(query.atRisk, "atRisk");
+  if (atRisk && typeof atRisk === "object") return atRisk;
+  const groupBy = checkChoice(query.groupBy, "groupBy", SCHEDULE_GROUPINGS);
+  if (typeof groupBy !== "string") return groupBy;
+  const sort = checkChoice(query.sort, "sort", SCHEDULE_SORTS);
+  if (typeof sort !== "string") return sort;
+  const limit = checkLimit(query.limit);
+  if (limit && typeof limit === "object") return limit;
+
+  const filters = emptyFilters();
+  filters.sources = ["p6-schedule"];
+  filters.trades = trades;
+  filters.places = places;
+  filters.projects = namedProjects;
+  filters.status = resolvedStatus;
+  filters.critical = critical ?? null;
+  filters.atRisk = atRisk ?? null;
+  filters.groupBy = groupBy;
+  filters.sort = sort;
+  filters.limit = limit ?? null;
+
+  const selected = schedules.filter((item) => nameAllowed(item.project.name, namedProjects));
+  if (selected.length === 0) {
+    return error("missing-source", "sources", "p6-schedule", acceptedSources(projects).map((item) => item.preset));
+  }
+  const dataDate = scheduleDate(selected[0]!.version);
+  const rows = selected.flatMap((item) => activityRows(item, dataDate)).filter((row) => {
+    if (!nameAllowed(row.trade, trades)) return false;
+    if (!placeFilterMatch(projects, row, places)) return false;
+    if (resolvedStatus.include?.length && !resolvedStatus.include.includes(row.meaning)) return false;
+    if (resolvedStatus.exclude?.includes(row.meaning)) return false;
+    if (critical === true && !row.critical) return false;
+    if (critical === false && row.critical) return false;
+    if (atRisk === true && !row.atRisk) return false;
+    if (atRisk === false && row.atRisk) return false;
+    return true;
+  });
+
+  const sorted = sortActivities(rows, sort);
+  const grouped = groupBy ? finishGroups(sorted, groupBy, sort) : { groups: [] as FinishGroup[], ungrouped: 0 };
+  const activityFiltered = Boolean(
+    trades.include?.length || trades.exclude?.length
+    || places.include?.length || places.exclude?.length
+    || resolvedStatus.include?.length || resolvedStatus.exclude?.length
+    || critical === true || critical === false
+    || atRisk === true || atRisk === false,
+  );
+  const finish = groupBy
+    ? ""
+    : activityFiltered
+      ? latestFinish(sorted)
+      : projectFinish(selected);
+
+  return {
+    ok: true,
+    rows: limit ? sorted.slice(0, limit) : sorted,
+    groups: limit && groupBy ? grouped.groups.slice(0, limit) : grouped.groups,
+    finish,
+    total: sorted.length,
+    keys: sorted.map((row) => row.key),
+    sources: acceptedSources(projects).filter((item) => item.preset === "p6-schedule" && nameAllowed(item.projectName, namedProjects)),
+    asOf: dataDate,
+    dataDate,
+    filters,
+    ungrouped: grouped.ungrouped,
+  };
+}
+
+export function activityAtRisk(record: ImportRecord, dataDate: string) {
+  const finish = record.finish || "";
+  const baseline = record.baselineFinish || "";
+  if (finish && baseline && finish > baseline) return true;
+  const open = record.meaning !== "closed" && record.statusRaw.trim().toLowerCase() !== "complete";
+  return Boolean(open && finish && dataDate && finish < dataDate);
+}
+
+function named(filter: MetricError | NameFilter, choices: string[], field: string) {
+  if ("ok" in filter) return filter;
+  return resolveNames(filter, choices, field);
+}
+
+function currentSchedules(projects: Project[]): ScheduleFile[] {
+  const found: ScheduleFile[] = [];
+  for (const project of projects) {
+    for (const dataset of project.datasets) {
+      if (dataset.preset !== "p6-schedule") continue;
+      const version = currentVersion(dataset);
+      if (version) found.push({ project, dataset, version });
+    }
+  }
+  return found;
+}
+
+function activityRows(item: ScheduleFile, dataDate: string): ActivityRow[] {
+  const places = placeLabelMap(item.project);
+  const asOf = scheduleDate(item.version);
+  return item.version.records.filter((record) => record.key).map((record) => ({
+    projectId: item.project.id,
+    projectName: item.project.name,
+    datasetId: item.dataset.id,
+    key: record.key,
+    title: record.title,
+    trade: (record.trade || record.tradeRaw || "").trim(),
+    place: record.placeId ? places.get(record.placeId) ?? "" : "",
+    placeId: record.placeId ?? "",
+    locationRaw: record.locationRaw,
+    statusRaw: record.statusRaw,
+    meaning: record.meaning,
+    start: record.start ?? "",
+    finish: record.finish || "",
+    baselineFinish: record.baselineFinish || "",
+    totalFloat: record.totalFloat ?? null,
+    critical: onCriticalPath(record),
+    atRisk: activityAtRisk(record, dataDate),
+    companyRaw: record.companyRaw,
+    asOf,
+    source: item.dataset.name || "Primavera P6",
+  }));
+}
+
+function finishGroups(rows: ActivityRow[], groupBy: string, sort: string): { groups: FinishGroup[]; ungrouped: number } {
+  const latest = new Map<string, { finish: string; count: number }>();
+  let ungrouped = 0;
+  for (const row of rows) {
+    const label = groupBy === "trade" ? row.trade : row.place;
+    if (!label || folded(label) === "overall") {
+      ungrouped += 1;
+      continue;
+    }
+    const prior = latest.get(label) ?? { finish: "", count: 0 };
+    prior.count += 1;
+    if (row.finish && (!prior.finish || row.finish > prior.finish)) prior.finish = row.finish;
+    latest.set(label, prior);
+  }
+  const groups = [...latest.entries()]
+    .map(([label, value]) => ({ label, finish: value.finish, count: value.count }))
+    .sort((a, b) => {
+      if (sort === "name") return a.label.localeCompare(b.label);
+      return b.finish.localeCompare(a.finish) || a.label.localeCompare(b.label);
+    });
+  return { groups, ungrouped };
+}
+
+function latestFinish(rows: ActivityRow[]) {
+  return rows.map((row) => row.finish).filter(Boolean).sort().at(-1) ?? "";
+}
+
+function projectFinish(schedules: ScheduleFile[]) {
+  const dates = [...new Set(schedules.map((item) => scheduleFinish(item.version)).filter(Boolean))];
+  return dates.length === 1 ? dates[0] ?? "" : "";
+}
+
+function scheduleFinish(version: ImportVersion) {
+  return version.records.map((record) => record.scheduledFinish || "").find(Boolean) ?? "";
+}
+
+function scheduleDate(version: ImportVersion) {
+  return version.records.map((record) => record.dataDate || "").find(Boolean) || version.exportDate;
+}
+
+function sortActivities(rows: ActivityRow[], sort: string) {
+  const copy = [...rows];
+  if (sort === "name") copy.sort((a, b) => a.title.localeCompare(b.title) || a.key.localeCompare(b.key));
+  else if (sort === "finish") copy.sort((a, b) => (b.finish || "").localeCompare(a.finish || "") || a.key.localeCompare(b.key));
+  return copy;
+}
