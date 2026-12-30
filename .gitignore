@@ -4,3 +4,6 @@ node_modules
 data
 *.log
 tsconfig.tsbuildinfo
+vendor/node_modules
+vendor/.next
+vendor/data
