@@ -1,3 +1,4 @@
+import { sourceState } from "./quality";
 import type { Dataset, PresetId } from "./types";
 
 export type SourceRow = {
@@ -5,6 +6,7 @@ export type SourceRow = {
   name: string;
   count: number;
   acceptedAt: string;
+  exportDate: string;
   state: "current" | "old" | "review";
 };
 
@@ -22,6 +24,24 @@ export function toolName(preset: PresetId) {
   if (preset === "p6-schedule") return "Primavera P6";
   if (preset === "cxalloy-issues") return "CxAlloy";
   return "Other";
+}
+
+/** Accepted sources and their status. Settings and Sources both read this list. */
+export function listedSources(datasets: Dataset[], today: string): SourceRow[] {
+  return datasets.flatMap((dataset) => {
+    const current = dataset.versions.find((version) => version.current);
+    if (!current) return [];
+    return [
+      {
+        id: dataset.id,
+        name: dataset.name,
+        count: current.records.length > 0 ? current.records.length : (current.recordCount ?? 0),
+        acceptedAt: current.acceptedAt,
+        exportDate: current.exportDate,
+        state: sourceState(dataset, today),
+      },
+    ];
+  });
 }
 
 export function groupSources(datasets: Dataset[], rows: SourceRow[]): SourceGroup[] {
