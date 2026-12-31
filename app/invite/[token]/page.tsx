@@ -1,8 +1,8 @@
+import Link from "next/link";
 import { confirmInvite } from "@/app/invite-actions";
 import { first, Notice } from "@/components/Notice";
 import { Shell } from "@/components/Shell";
 import { emailKey } from "@/lib/members";
-import { operatorRailHref } from "@/lib/operator-page";
 import { signedOutInvite } from "@/lib/invite-view";
 import { coopaiSignInOn } from "@/lib/signin-config";
 import { readInviteConfirm } from "@/lib/store";
@@ -19,12 +19,11 @@ export default async function InviteConfirmPage({
   const query = await searchParams;
   const viewer = await currentViewer();
   const invite = await readInviteConfirm(viewer?.stage ?? "production", token);
-  const operatorHref = viewer ? await operatorRailHref() : undefined;
   const signInOn = coopaiSignInOn();
   const mismatch = Boolean(viewer && invite.status === "open" && emailKey(viewer.email) !== emailKey(invite.email));
 
   return (
-    <Shell viewerName={viewer?.name ?? ""} projects={[]} operatorHref={operatorHref}>
+    <Shell viewerName={viewer?.name ?? ""} projects={[]}>
       <Notice n={first(query.n)} name={first(query.name)} />
       {!viewer && !signInOn ? (
         <>
@@ -48,9 +47,9 @@ export default async function InviteConfirmPage({
             <p>{invite.email}</p>
             <p className="hint">This invite lasts 7 days.</p>
             <p>
-              <a className="primary" href={`/sign-in?next=${encodeURIComponent(`/invite/${token}`)}`}>
+              <Link className="primary" href={`/sign-in?next=${encodeURIComponent(`/invite/${token}`)}`}>
                 Sign in
-              </a>
+              </Link>
             </p>
           </section>
         </>

@@ -3,7 +3,6 @@ import { LockedWork } from "@/components/LockedWork";
 import { first, Notice } from "@/components/Notice";
 import { PeopleControls } from "@/components/PeopleControls";
 import { Shell } from "@/components/Shell";
-import { operatorRailHref } from "@/lib/operator-page";
 import { seatsUsedLine } from "@/lib/operators";
 import { coopaiSignInOn } from "@/lib/signin-config";
 import { customerPeople, customerSeat, listProjectShells, noteAccessDenied, subscriptionLock } from "@/lib/store";
@@ -25,16 +24,15 @@ export default async function PeoplePage({
       </Shell>
     );
   }
-  const operatorHref = await operatorRailHref();
   const lock = await subscriptionLock(viewer.stage, viewer);
-  if (lock) return <LockedWork viewerName={viewer.name} sentence={lock.sentence} operatorHref={operatorHref} />;
+  if (lock) return <LockedWork viewerName={viewer.name} sentence={lock.sentence} />;
   const seat = await customerSeat(viewer.stage, viewer);
   const listed = await customerPeople(viewer.stage, viewer);
   const projects = await listProjectShells(viewer.stage, viewer);
   if (!seat || seat.role !== "admin" || !listed) {
     await noteAccessDenied(viewer.stage, viewer);
     return (
-      <Shell viewerName={viewer.name} projects={projects.map((project) => ({ id: project.id, name: project.name }))} operatorHref={operatorHref}>
+      <Shell viewerName={viewer.name} projects={projects.map((project) => ({ id: project.id, name: project.name }))}>
         <h1>This page is not here.</h1>
       </Shell>
     );
@@ -47,7 +45,6 @@ export default async function PeoplePage({
       projects={projects.map((project) => ({ id: project.id, name: project.name }))}
       peopleHref="/people"
       logHref="/log"
-      operatorHref={operatorHref}
     >
       <Notice n={first(query.n)} name={first(query.name)} />
       <h1>People</h1>

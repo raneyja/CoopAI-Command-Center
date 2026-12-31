@@ -14,6 +14,10 @@ export function emptyFacts(): Facts {
   return { numbers: new Set(), dates: new Set(), looseDates: new Set(), keys: new Set(), names: new Set() };
 }
 
+export function mergeFacts(from: Facts): Facts {
+  return { numbers: new Set(from.numbers), dates: new Set(from.dates), looseDates: new Set(from.looseDates), keys: new Set(from.keys), names: new Set(from.names) };
+}
+
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 const MONTH = "(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\\.?";
 const DAY = "(\\d{1,2})(?:st|nd|rd|th)?";
@@ -114,9 +118,10 @@ export function addResult(facts: Facts, result: unknown, field = "") {
     if (record.ok === false) {
       addResult(facts, record.choices, "name");
       addResult(facts, record.tryWith, "name");
+      addResult(facts, record.notInThisSource, "name");
       return;
     }
-    for (const [key, value] of Object.entries(record)) addResult(facts, value, key);
+    for (const [key, value] of Object.entries(record)) if (key !== "resultId") addResult(facts, value, key);
     return;
   }
   if (typeof result === "number") return addNumber(facts, result);

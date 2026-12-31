@@ -18,6 +18,7 @@ export const RECORD_QUERY_FIELDS = [
   "sort",
   "limit",
   "trend",
+  "holderForCompany",
 ] as const;
 
 export const PROGRESS_QUERY_FIELDS = [
@@ -55,7 +56,7 @@ export const SCHEDULE_GROUPINGS = ["trade", "place", ...PLACE_LEVELS, "project"]
 
 export const RECORD_SORTS = ["count", "oldest", "overdue", "daysOpen", "due"] as const;
 export const PROGRESS_SORTS = ["behind", "ahead", "close", "percent", "percentHigh", "label"] as const;
-export const SCHEDULE_SORTS = ["finish", "finishSoonest", "start", "name"] as const;
+export const SCHEDULE_SORTS = ["finish", "finishSoonest", "start", "name", "count"] as const;
 
 const STATUS_CHOICES = ["open", "closed", "draft", "unknown", "any"];
 const NAME_FILTER_KEYS = ["include", "exclude"];

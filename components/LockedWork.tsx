@@ -1,16 +1,8 @@
 import { Shell } from "@/components/Shell";
 
-export function LockedWork({
-  viewerName,
-  sentence,
-  operatorHref,
-}: {
-  viewerName: string;
-  sentence: string;
-  operatorHref?: string;
-}) {
+export function LockedWork({ viewerName, sentence }: { viewerName: string; sentence: string }) {
   return (
-    <Shell viewerName={viewerName} projects={[]} hideWork operatorHref={operatorHref}>
+    <Shell viewerName={viewerName} projects={[]} hideWork>
       <h1>{sentence}</h1>
     </Shell>
   );

@@ -25,7 +25,7 @@ export function conversationOrder(answer: Answer) {
 }
 
 export function AnswerCard({ answer, base, bare = false, conversation = false, image = "" }: { answer: Answer; base: string; bare?: boolean; conversation?: boolean; image?: string }) {
-  const date = answer.asOf ? (answer.asOf.startsWith("Each") ? answer.asOf : `As of ${answer.asOf}`) : "";
+  const date = answer.asOf ? (answer.asOf.startsWith("Each") || answer.asOf.includes(" · ") ? answer.asOf : `As of ${answer.asOf}`) : "";
   const records = conversation ? sentenceRecords(answer) : [];
   return (
     <div className={conversation ? "thread convo" : "thread"}>

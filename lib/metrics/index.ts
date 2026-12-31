@@ -1,10 +1,13 @@
-export { describeProjects } from "./describe";
+export { describeProjects, namesBySource } from "./describe";
 export { queryRecords, recordsByKeys } from "./records";
 export { queryProgress } from "./progress";
 export { querySchedule, activityAtRisk, activitySpan } from "./schedule";
 export { calculate, OPERATIONS } from "./calculate";
 export { applyGroupLimit, applyLimit } from "./limit";
 export type {
+  AbsentName,
+  MissingValue,
+  Ranking,
   ActivityRow,
   DateRange,
   AppliedFilters,

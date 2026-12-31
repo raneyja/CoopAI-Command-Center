@@ -3,7 +3,6 @@ import { createBoard } from "@/app/dashboard-actions";
 import { LockedWork } from "@/components/LockedWork";
 import { first, Notice } from "@/components/Notice";
 import { Shell } from "@/components/Shell";
-import { operatorRailHref } from "@/lib/operator-page";
 import { customerSeat, inviteOnly, listChats, portfolioDashboards, subscriptionLock } from "@/lib/store";
 import { visibleProjects } from "@/lib/project-page";
 import { redirect } from "next/navigation";
@@ -24,22 +23,21 @@ export default async function PortfolioDashboardsPage({
       </Shell>
     );
   }
-  const operatorHref = await operatorRailHref();
   if (await inviteOnly(viewer.stage, viewer)) {
     return (
-      <Shell viewerName={viewer.name} projects={[]} operatorHref={operatorHref}>
+      <Shell viewerName={viewer.name} projects={[]}>
         <h1>CoopAI is invite only.</h1>
       </Shell>
     );
   }
   const lock = await subscriptionLock(viewer.stage, viewer);
-  if (lock) return <LockedWork viewerName={viewer.name} sentence={lock.sentence} operatorHref={operatorHref} />;
+  if (lock) return <LockedWork viewerName={viewer.name} sentence={lock.sentence} />;
   const boards = await portfolioDashboards(viewer.stage, viewer);
   const seat = await customerSeat(viewer.stage, viewer);
   const canSave = seat?.role === "admin" || (seat?.role === "standard" && projects.length > 0);
   const chats = await listChats(viewer.stage, viewer, "");
   return (
-    <Shell viewerName={viewer.name} projects={projects.map((project) => ({ id: project.id, name: project.name }))} chats={chats} operatorHref={operatorHref}>
+    <Shell viewerName={viewer.name} projects={projects.map((project) => ({ id: project.id, name: project.name }))} chats={chats}>
       <Notice n={first(query.n)} name={first(query.name)} child={first(query.child)} parent={first(query.parent)} structure={first(query.structure)} />
       <h1>Dashboards</h1>
       <p className="sub">Across the projects you can open</p>

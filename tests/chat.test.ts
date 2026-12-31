@@ -186,7 +186,7 @@ test("follow-ups carry the last 8 turns with their tool calls and results", asyn
   assert.deepEqual(finish.mock.requests[0]!.input.map((i) => i.type ?? i.role), ["user", "function_call", "function_call_output", "assistant", "user"]);
   const whole = await ask("And the whole project?", call("query_schedule"), say((r) => `The project finishes ${r[2].finish}.`));
   assert.equal(whole.answer.lead, "The project finishes 2027-03-02.");
-  const sure = await ask("Are you sure?", say("Yes, the project finishes March 2, 2027."));
+  const sure = await ask("Are you sure?", say((r) => `Yes, the project finishes March 2, 2027.\nUses: ${r[2].resultId}`));
   assert.equal(sure.answer.sourceLine, "Primavera P6 · Dec 6, 2026");
   const others = await ask("Other trades?", call("query_schedule", { trades: { exclude: ["Electrical"] }, groupBy: "trade" }), say("Here are the other trades."));
   assert.equal(others.answer.visual, "rank");

@@ -11,10 +11,10 @@ export default async function EvidencePage({
 }) {
   const { id } = await params;
   const query = await searchParams;
-  const opened = await openProjectRows(id);
+  const datasetId = typeof query.dataset === "string" ? query.dataset : "";
+  const opened = await openProjectRows(id, datasetId);
   if (!opened) return null;
   const { project } = opened;
-  const datasetId = typeof query.dataset === "string" ? query.dataset : "";
   const key = typeof query.key === "string" ? query.key : "";
   const dataset = project.datasets.find((item) => item.id === datasetId);
   const version = dataset?.versions.find((item) => item.current);

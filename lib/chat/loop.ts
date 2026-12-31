@@ -1,10 +1,11 @@
 import { plainAnswer, type Answer, type ChatTurn, type ToolArgs, type ToolCall } from "../answer-types";
 import { describeProjects } from "../metrics";
 import type { Project } from "../types";
-import { addName, addResult, addTyped, checkText, describeFailures, emptyFacts, splitParts, type Facts } from "./check";
+import { addName, addResult, addTyped, checkText, describeFailures, emptyFacts, mergeFacts, splitParts, type Facts } from "./check";
 import { ModelFailure, modelRequest, openAiModel, outputText, replayable, type ChatModel, type ModelItem, type ModelRequest } from "./model";
 import { present, summarize } from "./present";
 import { systemPrompt } from "./prompt";
+import { rankingProblem, requiredNotes, swapProblem, takeUsed, type Used } from "./rules";
 import { TOOLS, cleanArgs, runTool, toolError, type Computed } from "./tools";
 
 export const HISTORY_TURNS = 8;
@@ -15,9 +16,19 @@ const MAX_ROUNDS = 10;
 export const UNVERIFIED = "Some of this answer couldn't be confirmed from the project files.";
 const UNAVAILABLE = "That answer didn't come back. Try again in a moment.";
 
-export type ChatOptions = { model?: ChatModel; timeoutMs?: number; maxToolCalls?: number; log?: (line: string) => void };
+export type ChatOptions = { model?: ChatModel; timeoutMs?: number; maxToolCalls?: number; log?: (line: string) => void; loadHistory?: () => Promise<boolean> };
 
-type Done = { call: ToolCall; computed?: Computed };
+/** Loads older versions the first time a call needs them. */
+export function historyLoader(load?: () => Promise<boolean>) {
+  let loading: Promise<boolean> | undefined;
+  return async (args: unknown) => {
+    if (!load || cleanArgs(args)?.trend !== true) return true;
+    loading ??= load();
+    return loading;
+  };
+}
+
+const labelled = (u: Used) => (u.computed || (u.call.name === "calculate" && u.call.result.ok === true) ? { resultId: u.id, ...u.call.result } : u.call.result);
 
 function seedFacts(projects: Project[]): Facts {
   const facts = emptyFacts();
@@ -45,29 +56,33 @@ function storedCalls(answer: Answer): ToolCall[] {
 }
 
 /** Recomputes earlier calls against the projects in scope, so history never carries unverified figures. */
-function replay(projects: Project[], history: ChatTurn[], facts: Facts) {
+async function replay(projects: Project[], history: ChatTurn[], facts: Facts, known: Map<string, Used>, nextId: () => string, ensure: (args: unknown) => Promise<boolean>) {
   const items: ModelItem[] = [];
-  let latest: Done[] = [];
-  history.forEach((turn, t) => {
+  let previous: Used[] = [];
+  for (const [t, turn] of history.entries()) {
     items.push({ role: "user", content: turn.question });
     addTyped(facts, turn.question);
-    const done: Done[] = [];
+    const done: Used[] = [];
     const outputs: ModelItem[] = [];
-    storedCalls(turn.answer).forEach((stored, i) => {
+    for (const [i, stored] of storedCalls(turn.answer).entries()) {
       const args = cleanArgs(stored.args)!;
+      if (!(await ensure(args))) continue;
       const run = runTool(projects, stored.name, args, facts);
       addResult(facts, run.output);
-      done.push({ call: { name: stored.name, args, result: run.output }, computed: run.computed });
+      const u: Used = { id: nextId(), call: { name: stored.name, args: run.args ?? args, result: run.output }, computed: run.computed };
+      known.set(u.id, u);
+      done.push(u);
       const id = `call_h${t}_${i}`;
       items.push({ type: "function_call", call_id: id, name: stored.name, arguments: JSON.stringify(args) });
-      outputs.push({ type: "function_call_output", call_id: id, output: JSON.stringify(run.output) });
-    });
+      outputs.push({ type: "function_call_output", call_id: id, output: JSON.stringify(labelled(u)) });
+    }
     items.push(...outputs);
-    if (done.some((d) => d.computed)) latest = done;
+    if (done.some((d) => d.computed)) previous = done;
     const text = earlierText(turn.answer);
-    if (text) items.push({ role: "assistant", content: text, phase: "final_answer" });
-  });
-  return { items, latest };
+    const ids = done.filter((d) => d.computed).map((d) => d.id);
+    if (text) items.push({ role: "assistant", content: ids.length ? `${text}\nUses: ${ids.join(", ")}` : text, phase: "final_answer" });
+  }
+  return { items, previous };
 }
 
 function withDeadline(model: ChatModel, request: ModelRequest, signal: AbortSignal) {
@@ -94,41 +109,73 @@ export async function answerChat(projects: Project[], question: string, history:
   const started = Date.now();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? TURN_TIMEOUT_MS);
+  const ensure = historyLoader(options.loadHistory);
 
-  const facts = seedFacts(projects);
   const unaided = seedFacts(projects);
   const recent = (Array.isArray(history) ? history : [])
     .filter((turn) => turn && typeof turn.question === "string" && turn.question && turn.answer && typeof turn.answer === "object")
     .slice(-HISTORY_TURNS);
-  const { items: input, latest } = replay(projects, recent, facts);
-  addTyped(facts, question);
   for (const turn of recent) addTyped(unaided, turn.question);
   addTyped(unaided, question);
-  input.push({ role: "user", content: question });
-  const instructions = systemPrompt(projects);
-  const done: Done[] = [];
+  const facts = mergeFacts(unaided);
+  const known = new Map<string, Used>();
+  let count = 0;
+  const nextId = () => `r${++count}`;
+  const done: Used[] = [];
 
-  const finish = (text: string, gaps: string[] = []) => {
-    let used = done;
-    const reused = !done.some((d) => d.computed) && latest.length > 0 && checkText(text, unaided).length > 0;
-    if (reused) used = [...latest, ...done];
-    const answer = present(question, text, used.flatMap((d) => (d.computed ? [d.computed] : [])), gaps);
+  const factsOf = (used: Used[]) => {
+    const scoped = mergeFacts(unaided);
+    for (const u of used) addResult(scoped, u.call.result);
+    return scoped;
+  };
+
+  /** The results an answer relies on: those the model named, or the only one this turn produced. */
+  const choose = (text: string, ids: string[] | null): { used: Used[]; problem: string } => {
+    const fresh = done.filter((d) => d.computed);
+    const extra = done.filter((d) => !d.computed);
+    if (ids) {
+      const unknown = ids.filter((id) => !known.has(id) || !("resultId" in labelled(known.get(id)!)));
+      if (unknown.length) return { used: [], problem: `There is no result ${unknown.join(", ")}.` };
+      const named = ids.map((id) => known.get(id)!);
+      if (!named.some((d) => d.computed) && named.length) {
+        return { used: [], problem: "A calculation needs the results its inputs came from. Name those results too." };
+      }
+      return { used: [...named, ...extra.filter((d) => !named.includes(d))], problem: "" };
+    }
+    if (fresh.length === 1) return { used: [fresh[0]!, ...extra], problem: "" };
+    if (fresh.length === 0 && checkText(text, factsOf(extra)).length === 0) return { used: extra, problem: "" };
+    return { used: [], problem: 'End the answer with a line such as "Uses: r1, r2" naming the resultId of each result it relies on.' };
+  };
+
+  const finish = (text: string, used: Used[], gaps: string[] = []) => {
+    const missing = requiredNotes(question, used, [...known.values()]).filter((n) => !n.said(text)).map((n) => n.note);
+    const full = missing.length ? `${text}${text.includes("\n") ? "\n" : " "}${missing.join(" ")}` : text;
+    const answer = present(question, full, used.flatMap((d): Computed[] => (d.computed ? [d.computed] : [])), gaps);
     // Results are recomputed on later turns, so only the outcome is kept.
     if (used.length) answer.calls = used.map(({ call }) => ({ ...call, result: { ok: call.result.ok === true } }));
     return answer;
   };
 
-  const verifiedOnly = (draft: string) => {
-    const kept = splitParts(draft).filter((part) => checkText(part, facts).length === 0);
-    if (kept.length) return finish(kept.join("\n"), [UNVERIFIED]);
-    const computed = done.flatMap((d) => (d.computed ? [d.computed] : []));
-    if (computed.length) return finish(computed.map(summarize).join("\n"), [UNVERIFIED]);
+  let draft = "";
+  let draftUsed: Used[] = [];
+
+  const verifiedOnly = () => {
+    const scoped = factsOf(draftUsed);
+    const kept = rankingProblem(question, draftUsed) ? [] : splitParts(draft).filter((part) => checkText(part, scoped).length === 0);
+    if (kept.length) return finish(kept.join("\n"), draftUsed, [UNVERIFIED]);
+    const fallback = (draftUsed.some((d) => d.computed) ? draftUsed : done).filter((d) => d.computed);
+    if (fallback.length && !rankingProblem(question, fallback)) {
+      return finish(fallback.map((d) => summarize(d.computed!)).join("\n"), fallback, [UNVERIFIED]);
+    }
     return plainAnswer(question, UNVERIFIED);
   };
 
-  let draft = "";
   let retried = false;
+  let nudged = false;
   try {
+    const { items: input, previous } = await replay(projects, recent, facts, known, nextId, ensure);
+    input.push({ role: "user", content: question });
+    const instructions = systemPrompt(projects);
     for (let round = 0; round < MAX_ROUNDS; round++) {
       const allowTools = done.length < cap && round < MAX_ROUNDS - 2;
       const response = await withDeadline(model, modelRequest(instructions, [...input], TOOLS, allowTools), controller.signal);
@@ -146,36 +193,53 @@ export async function answerChat(projects: Project[], question: string, history:
             result = toolError("limit-reached");
           } else {
             const args = parseArgs(item.arguments);
-            const run = runTool(projects, name, args, facts);
-            result = run.output;
-            addResult(facts, result);
-            done.push({ call: { name, args: (cleanArgs(args) ?? {}) as ToolArgs, result }, computed: run.computed });
+            const run = (await ensure(args)) ? runTool(projects, name, args, facts) : { output: toolError("tool-failed") };
+            addResult(facts, run.output);
+            const u: Used = { id: nextId(), call: { name, args: (run.args ?? cleanArgs(args) ?? {}) as ToolArgs, result: run.output }, computed: run.computed };
+            known.set(u.id, u);
+            done.push(u);
+            result = labelled(u);
           }
           input.push({ type: "function_call_output", call_id: item.call_id, output: JSON.stringify(result) });
         }
         continue;
       }
 
-      const text = outputText(output);
-      const failures = checkText(text, facts);
-      if (text && failures.length === 0) return finish(text);
-      const reason = text ? `These are not in any tool result: ${describeFailures(failures)}.` : "The answer was empty.";
+      const { text, ids } = takeUsed(outputText(output));
+      const { used, problem } = choose(text, ids);
+      const failures = checkText(text, factsOf(used));
+      const ranking = problem ? "" : rankingProblem(question, used);
+      if (text && !problem && !ranking && failures.length === 0) {
+        const swap = nudged || !allowTools ? "" : swapProblem(question, previous, used);
+        if (!swap) return finish(text, used);
+        nudged = true;
+        draft = text;
+        draftUsed = used;
+        input.push({ role: "developer", content: `${swap} If the user did ask to change that scope, repeat your answer.` });
+        continue;
+      }
+      const reason = !text
+        ? "The answer was empty."
+        : problem || ranking || `These are not in the results you named: ${describeFailures(failures)}.`;
       log(`answer check failed${retried ? " after retry" : ""}: ${reason}`);
-      if (text) draft = text;
-      if (retried) return verifiedOnly(draft);
+      if (text) {
+        draft = text;
+        draftUsed = used;
+      }
+      if (retried) return verifiedOnly();
       retried = true;
       input.push({
         role: "developer",
-        content: `Your last answer failed verification. ${reason} Rewrite the full answer using only figures, dates, and record IDs from tool results. Call a tool if you need another value.`,
+        content: `Your last answer failed verification. ${reason} Rewrite the full answer using only figures, dates, and record IDs from the results you name on the final "Uses:" line. Call a tool if you need another value.`,
       });
     }
     log("round limit reached");
-    return verifiedOnly(draft);
+    return verifiedOnly();
   } catch (err) {
     const kind = err instanceof ModelFailure ? err.kind : "error";
     log(`model ${kind} after ${Date.now() - started}ms: ${err instanceof Error ? err.message : String(err)}`);
     if (kind === "no-key") return plainAnswer(question, "A model needs to be connected.");
-    if (draft || done.some((d) => d.computed)) return verifiedOnly(draft);
+    if (draft || done.some((d) => d.computed)) return verifiedOnly();
     return plainAnswer(question, UNAVAILABLE);
   } finally {
     clearTimeout(timer);

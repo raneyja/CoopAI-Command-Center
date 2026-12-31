@@ -20,3 +20,14 @@ export async function dashboardAnswer(
   if (calls.length) await rememberChartCalls(viewer.stage, viewer, projectId, dashboardId, chart.id, calls);
   return answer;
 }
+
+/** Answers what can be computed now. Charts that need the model come back empty and refresh afterward. */
+export async function dashboardCharts(projects: Project[], charts: SavedChart[], loadHistory: () => Promise<boolean>) {
+  return Promise.all(
+    charts.map(async (chart) => ({
+      id: chart.id,
+      title: chart.title,
+      answer: hasSavedCalls(chart) ? await refreshChart(projects, chart, { loadHistory }) : null,
+    })),
+  );
+}

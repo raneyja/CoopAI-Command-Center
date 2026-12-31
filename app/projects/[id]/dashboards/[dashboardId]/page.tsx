@@ -1,9 +1,9 @@
 import { notFound } from "next/navigation";
 import { DashboardBoard } from "@/components/DashboardBoard";
 import { first, Notice } from "@/components/Notice";
-import { dashboardAnswer } from "@/lib/chat/dashboard";
+import { dashboardCharts } from "@/lib/chat/dashboard";
 import { openProjectRows } from "@/lib/project-page";
-import { savedBy } from "@/lib/store";
+import { loadHistory, savedBy } from "@/lib/store";
 
 export default async function DashboardPage({
   params,
@@ -19,13 +19,7 @@ export default async function DashboardPage({
   const { project, role, viewer } = opened;
   const dashboard = project.dashboards.find((item) => item.id === dashboardId);
   if (!dashboard || !savedBy(dashboard, viewer)) notFound();
-  const charts = await Promise.all(
-    dashboard.charts.map(async (chart) => ({
-      id: chart.id,
-      title: chart.title,
-      answer: await dashboardAnswer(viewer, project.id, dashboard.id, [project], chart),
-    })),
-  );
+  const charts = await dashboardCharts([project], dashboard.charts, () => loadHistory(viewer.stage, viewer, [project]));
   return (
     <>
       <Notice n={first(query.n)} name={first(query.name)} child={first(query.child)} parent={first(query.parent)} structure={first(query.structure)} />

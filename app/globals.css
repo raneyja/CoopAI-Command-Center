@@ -1104,3 +1104,10 @@ p.source-line { display: block; cursor: default; }
   .composer textarea { padding: 8px 2px; }
   .save-plain .entry { display: flex; }
 }
+
+.page-loading { display: flex; align-items: center; gap: 10px; color: var(--muted); padding: 8px 0; }
+body > .page-loading { justify-content: center; min-height: 60vh; }
+.working-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); animation: working 1.1s ease-in-out infinite; }
+.quiet-line .working-dot { margin-right: 8px; }
+@keyframes working { 0%, 100% { opacity: 0.3; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .working-dot { animation: none; } }

@@ -1,9 +1,7 @@
 import { Conversation } from "@/components/Conversation";
 import { first } from "@/components/Notice";
-import { answerChat } from "@/lib/chat/loop";
 import { openingGreeting } from "@/lib/greeting";
-import { allowModelCall } from "@/lib/model-limit";
-import { openProject, openProjectRows } from "@/lib/project-page";
+import { openProject } from "@/lib/project-page";
 import { projectDashboards, readChat } from "@/lib/store";
 
 export default async function AssistantPage({
@@ -16,20 +14,16 @@ export default async function AssistantPage({
   const { id } = await params;
   const query = await searchParams;
   const question = first(query.q) ?? "";
-  const opened = question ? await openProjectRows(id) : await openProject(id);
+  const opened = await openProject(id);
   if (!opened) return null;
   const { project, role, viewer } = opened;
   const chatId = first(query.chat) ?? "";
-  const savedChat = await readChat(opened.viewer.stage, opened.viewer, chatId);
+  const [savedChat, boards] = await Promise.all([
+    chatId ? readChat(viewer.stage, viewer, chatId) : null,
+    projectDashboards(viewer.stage, viewer, project.id),
+  ]);
   const saved = savedChat && savedChat.projectId === project.id ? savedChat.turns : [];
-  const turns =
-    saved.length > 0
-      ? saved
-      : question && (await allowModelCall(viewer.sub))
-        ? [{ question, answer: await answerChat([project], question) }]
-        : [];
   const canSave = role === "admin" || role === "member" || role === "standard";
-  const boards = await projectDashboards(viewer.stage, viewer, project.id);
 
   return (
     <Conversation
@@ -39,7 +33,8 @@ export default async function AssistantPage({
       canSave={canSave}
       canAttach={canSave}
       dashboards={boards}
-      turns={turns}
+      turns={saved}
+      opening={saved.length > 0 ? "" : question}
       chatId={saved.length > 0 ? chatId : ""}
       base={`/projects/${project.id}/assistant`}
       greeting={openingGreeting()}
