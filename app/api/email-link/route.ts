@@ -1,6 +1,7 @@
 import { getAuth } from "@/lib/auth";
 import { emailKey } from "@/lib/members";
 import { takeRateLimit } from "@/lib/rate-limit";
+import { safeReturnPath } from "@/lib/return-path";
 import { emailMaySignIn } from "@/lib/signin-access";
 import { coopaiSignInOn } from "@/lib/signin-config";
 
@@ -10,7 +11,7 @@ function go(path: string) {
 
 export async function POST(request: Request) {
   const form = await request.formData();
-  const next = safeNext(String(form.get("next") ?? "/"));
+  const next = safeReturnPath(String(form.get("next") ?? "/"));
   const sent = `/sign-in?sent=1&next=${encodeURIComponent(next)}`;
   if (!coopaiSignInOn()) return go("/sign-in?error=1");
 
@@ -37,9 +38,4 @@ export async function POST(request: Request) {
   }
 
   return go(sent);
-}
-
-function safeNext(value: string) {
-  if (!value.startsWith("/") || value.startsWith("//")) return "/";
-  return value;
 }

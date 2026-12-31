@@ -48,7 +48,7 @@ test("with the switch off, a signed-out invite keeps the closed page and the hos
   delete process.env.COOPAI_SIGNIN;
   const invite = await import("../lib/invite-view");
   const stage = await import("../lib/signin-config");
-  assert.deepEqual(invite.signedOutInvite(), { title: "Confirm your invite", line: "Sign in to confirm." });
+  assert.deepEqual(invite.signedOutInvite(), { title: "Accept your invite", line: "Sign in to accept." });
   assert.equal(stage.viewerStage("preview"), "preview");
   assert.equal(stage.viewerStage("production"), "production");
 });

@@ -310,6 +310,6 @@ test("the CoopAI demo still opens, seats still hold, and the invite letter is un
     invitedBy: "Jonathan",
     link: "https://coopai.example/invite/abc",
   });
-  assert.match(html, />Confirm invite</);
+  assert.match(html, />Accept invite</);
   assert.equal(html.includes("https://coopai.example/invite/abc</p>"), false);
 });

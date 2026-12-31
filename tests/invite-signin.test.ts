@@ -184,11 +184,11 @@ test("invite mail is sent from welcome@coopai.space when the mail credential is 
     assert.equal(body.subject, "Jonathan invited you to Mail Co");
     assert.match(body.text ?? "", /^Hi Casey,/);
     assert.match(body.text ?? "", /Jonathan invited you to Mail Co on CoopAI\./);
-    assert.match(body.text ?? "", /Confirm with this email address:\ncasey@example.com/);
-    assert.match(body.text ?? "", /Confirm invite:\nhttps:\/\/coopai.example\/invite\//);
+    assert.match(body.text ?? "", /Accept with this email address:\ncasey@example.com/);
+    assert.match(body.text ?? "", /Accept invite:\nhttps:\/\/coopai.example\/invite\//);
     assert.match(body.text ?? "", /This link lasts 7 days\./);
     assert.match(body.text ?? "", /If you were not expecting this invite, you can ignore it\./);
-    assert.match(body.html ?? "", />Confirm invite</);
+    assert.match(body.html ?? "", />Accept invite</);
     assert.match(body.html ?? "", /href="https:\/\/coopai.example\/invite\//);
     assert.equal((body.html ?? "").includes("<p>https://coopai.example/invite/"), false);
     assert.equal((body.text ?? "").includes("Demo job"), false);
@@ -247,8 +247,8 @@ test("a customer admin invite and a resend use the same letter, and a missing ma
     assert.equal(first?.subject, "Riley invited you to Letter Co");
     assert.match(first?.text ?? "", /^Hi Sam,/);
     assert.match(first?.text ?? "", /Riley invited you to Letter Co on CoopAI\./);
-    assert.match(first?.text ?? "", /Confirm with this email address:\nsam@example.com/);
-    assert.match(first?.html ?? "", />Confirm invite</);
+    assert.match(first?.text ?? "", /Accept with this email address:\nsam@example.com/);
+    assert.match(first?.html ?? "", />Accept invite</);
     assert.match(first?.text ?? "", /https:\/\/coopai.example\/invite\//);
     assert.equal((first?.html ?? "").includes("<p>https://coopai.example/invite/"), false);
 

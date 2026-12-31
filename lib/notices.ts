@@ -150,6 +150,8 @@ export function noticeText(input: {
       return "Choose a role.";
     case "dup-person":
       return "That person is already on this project.";
+    case "dup-customer":
+      return "That person already belongs to another customer.";
     case "dup-member-name":
       return "That name is already on this project.";
     case "missing-person":

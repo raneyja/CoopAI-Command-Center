@@ -8,6 +8,7 @@ export function noticeText(code: string) {
   if (code === "invite-saved") return "The invite was saved and the email did not send.";
   if (code === "dup-invite") return "That invite is already on this customer.";
   if (code === "dup-person") return "That person is already on a customer.";
+  if (code === "dup-customer") return "That person already belongs to another customer.";
   if (code === "founder-only") return "Only the founder can change the team.";
   if (code === "need-company-name") return "Enter the customer name.";
   if (code === "bad-seats") return "Enter the seat count.";

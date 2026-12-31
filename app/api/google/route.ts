@@ -1,4 +1,5 @@
 import { getAuth } from "@/lib/auth";
+import { safeReturnPath } from "@/lib/return-path";
 import { coopaiSignInOn, googleReady } from "@/lib/signin-config";
 
 function closed() {
@@ -10,7 +11,7 @@ export async function POST(request: Request) {
   const auth = await getAuth();
   if (!auth) return closed();
   const form = await request.formData();
-  const next = safeNext(String(form.get("next") ?? "/"));
+  const next = safeReturnPath(String(form.get("next") ?? "/"));
   const response = await auth.api.signInSocial({
     body: { provider: "google", callbackURL: next },
     headers: request.headers,
@@ -30,9 +31,4 @@ export async function POST(request: Request) {
     return new Response(null, { status: 303, headers });
   }
   return closed();
-}
-
-function safeNext(value: string) {
-  if (!value.startsWith("/") || value.startsWith("//")) return "/";
-  return value;
 }
