@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { SERVER_ACTION_ALLOWED_ORIGINS } from "./lib/origin";
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
@@ -6,7 +7,7 @@ const nextConfig: NextConfig = {
   experimental: {
     serverActions: {
       bodySizeLimit: "8mb",
-      allowedOrigins: ["*.apps.grok.bot"],
+      allowedOrigins: [...SERVER_ACTION_ALLOWED_ORIGINS],
     },
   },
   async headers() {

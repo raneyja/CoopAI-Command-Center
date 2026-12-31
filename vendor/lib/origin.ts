@@ -1,5 +1,11 @@
-export const PUBLISHED_APP_ORIGIN = "https://coopai-command-center-1-0.apps.grok.bot";
-export const PUBLISHED_VENDOR_ORIGIN = "https://coopai-customers.apps.grok.bot";
+export const PUBLISHED_APP_ORIGIN = "https://app.coopai.space";
+export const PUBLISHED_VENDOR_ORIGIN = "https://customers.coopai.space";
+export const PREVIOUS_PUBLISHED_VENDOR_HOST = "coopai-customers.apps.grok.bot";
+
+export const SERVER_ACTION_ALLOWED_ORIGINS = [
+  new URL(PUBLISHED_VENDOR_ORIGIN).host,
+  PREVIOUS_PUBLISHED_VENDOR_HOST,
+];
 
 export function publishedHost() {
   return (process.env.CURSOR_APP_ID?.trim() ?? "") !== "";
