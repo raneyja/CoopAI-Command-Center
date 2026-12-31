@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import React, { useState } from "react";
 import Link from "next/link";
-import type { Answer, ListRow, RankRow } from "@/lib/answer-types";
+import { sourcesOf, type Answer, type AnswerSource, type ListRow, type RankRow } from "@/lib/answer-types";
 
 export function sentenceRecords(answer: Answer) {
   if (answer.visual === "list" || answer.visual === "rank" || answer.visual === "line") return [];
@@ -16,17 +16,18 @@ export function conversationOrder(answer: Answer) {
   if (answer.rest) order.push("rest");
   if (answer.callout) order.push("callout");
   if (answer.gaps.length > 0) order.push("gaps");
-  if (answer.sourceLine) order.push("source");
   if (sentenceRecords(answer).length > 0) order.push("expand");
   if (answer.rank.length > 0) order.push("rank");
   if (answer.list.length > 0) order.push("list");
   if (answer.visual === "line") order.push("chart");
+  if (sourcesOf(answer).length > 0) order.push("source");
   return order;
 }
 
 export function AnswerCard({ answer, base, bare = false, conversation = false, image = "" }: { answer: Answer; base: string; bare?: boolean; conversation?: boolean; image?: string }) {
   const date = answer.asOf ? (answer.asOf.startsWith("Each") || answer.asOf.includes(" · ") ? answer.asOf : `As of ${answer.asOf}`) : "";
   const records = conversation ? sentenceRecords(answer) : [];
+  const sources = sourcesOf(answer);
   return (
     <div className={conversation ? "thread convo" : "thread"}>
       {bare ? null : answer.question ? <p className="bubble">{answer.question}</p> : null}
@@ -42,7 +43,6 @@ export function AnswerCard({ answer, base, bare = false, conversation = false, i
               </p>
             ))
           : null}
-        {conversation && answer.sourceLine ? <p className="quiet-line source-line">{answer.sourceLine}</p> : null}
         {records.length > 0 ? <RecordToggle rows={records} /> : null}
         {conversation ? null : (
           answer.scopes.map((scope) => (
@@ -80,7 +80,30 @@ export function AnswerCard({ answer, base, bare = false, conversation = false, i
             <RecordTable rows={answer.evidence} />
           </details>
         ) : null}
+        {sources.length > 0 ? <SourcesToggle sources={sources} /> : null}
       </div>
+    </div>
+  );
+}
+
+function SourcesToggle({ sources }: { sources: AnswerSource[] }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="record-block">
+      <button type="button" className="record-toggle" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
+        <span>Sources</span>
+        <Chevron open={open} />
+      </button>
+      {open ? (
+        <ul className="source-list">
+          {sources.map((source, index) => (
+            <li key={`${source.name}-${source.asOf}-${index}`}>
+              <span className="source-dot" style={{ background: source.color }} />
+              <span>{source.asOf ? `${source.name} ${source.asOf}` : source.name}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </div>
   );
 }

@@ -16,6 +16,7 @@ export function heldAnswer(question: string): Answer {
     scopes: [],
     asOf: "",
     sourceLine: "",
+    sources: [],
     visual: "none",
     cardTitle: "",
     list: [],

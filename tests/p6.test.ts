@@ -165,7 +165,7 @@ test("finish date and critical path come from the accepted schedule, and stay a 
   const loaded = await store.projectFor("production", created.id, ada);
   const finish = await echo([loaded!], "query_schedule");
   assert.equal(finish.result.finish, "2026-12-20");
-  assert.equal(finish.answer.sourceLine, "Primavera P6 · Dec 6, 2026");
+  assert.deepEqual(finish.answer.sources, [{ name: "Primavera P6", asOf: "Dec 6, 2026", color: "#9A9A96" }]);
   const critical = await echo([loaded!], "query_schedule", { critical: true });
   assert.equal(critical.result.total, 2);
   assert.deepEqual(critical.answer.list.map((row) => row.title).sort(), ["Electrical set", "Wall track"]);

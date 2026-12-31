@@ -1018,11 +1018,12 @@ fieldset.entry legend { font-size: 13px; color: var(--muted); }
   text-align: left;
   cursor: pointer;
 }
-p.source-line { display: block; cursor: default; }
-.convo p.source-line { margin: 16px 0 0; }
 .chevron { flex: none; }
 .chevron.open { transform: rotate(180deg); }
 .record-block .sheet-scroll { margin-top: 10px; min-width: 0; }
+.source-list { margin: 10px 0 0; padding: 0; list-style: none; color: #9a9a96; font-size: 13px; font-weight: 400; line-height: 1.45; }
+.source-list li { display: flex; align-items: center; margin: 4px 0 0; }
+.source-list .source-dot { margin: 0 8px 0 0; }
 .answer-visual { margin-top: 16px; }
 .answer-visual .sheet { font-variant-numeric: tabular-nums; }
 .sheet-scroll { overflow-x: auto; min-width: 0; max-width: 100%; }

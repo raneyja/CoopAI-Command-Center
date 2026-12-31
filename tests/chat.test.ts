@@ -60,8 +60,9 @@ test("the loop sends a stateless low-reasoning request and carries reasoning ite
   assert.equal(mock.requests[1]!.input[1]!.encrypted_content, "enc");
   assert.equal(answer.lead, "9 punch items are open.");
   assert.equal(answer.rest, "All are overdue.");
-  assert.equal(answer.sourceLine, "Procore punch · Nov 30, 2026");
-  assert.deepEqual(conversationOrder(answer), ["lead", "rest", "source", "expand"]);
+  assert.deepEqual(answer.sources, [{ name: "Procore punch", asOf: "Nov 30, 2026", color: "#F2A36B" }]);
+  assert.equal(answer.sourceLine, "");
+  assert.deepEqual(conversationOrder(answer), ["lead", "rest", "expand", "source"]);
   assert.equal(answer.calls?.[0]?.name, "query_records");
 });
 
@@ -187,7 +188,7 @@ test("follow-ups carry the last 8 turns with their tool calls and results", asyn
   const whole = await ask("And the whole project?", call("query_schedule"), say((r) => `The project finishes ${r[2].finish}.`));
   assert.equal(whole.answer.lead, "The project finishes 2027-03-02.");
   const sure = await ask("Are you sure?", say((r) => `Yes, the project finishes March 2, 2027.\nUses: ${r[2].resultId}`));
-  assert.equal(sure.answer.sourceLine, "Primavera P6 · Dec 6, 2026");
+  assert.deepEqual(sure.answer.sources, [{ name: "Primavera P6", asOf: "Dec 6, 2026", color: "#9A9A96" }]);
   const others = await ask("Other trades?", call("query_schedule", { trades: { exclude: ["Electrical"] }, groupBy: "trade" }), say("Here are the other trades."));
   assert.equal(others.answer.visual, "rank");
   assert.equal(others.answer.rank.some((row) => row.label === "Electrical"), false);
