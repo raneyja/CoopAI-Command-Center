@@ -10,6 +10,7 @@ import {
   acceptImport,
   beginImport,
   cancelImport,
+  decideNameMatch,
   matchCurrentPlaces,
   projectShell,
   rememberImportStep,
@@ -244,4 +245,20 @@ async function requireViewer(back: string) {
   const viewer = await currentViewer();
   if (!viewer) redirect(`${back}?${failQuery({ ok: false, code: "sign-in" } satisfies Fail)}`);
   return viewer;
+}
+
+export async function decideName(formData: FormData) {
+  const id = String(formData.get("projectId") ?? "");
+  const back = String(formData.get("back") ?? "") || `/projects/${id}/sources/import/values`;
+  const viewer = await requireViewer(back);
+  const kind = formData.get("kind") === "trade" ? "trade" : "company";
+  const result = await decideNameMatch(viewer.stage, viewer, id, {
+    kind,
+    raw: String(formData.get("raw") ?? ""),
+    to: String(formData.get("to") ?? ""),
+    keep: formData.get("keep") === "yes",
+  });
+  revalidatePath("/", "layout");
+  if (!result.ok) redirect(`${back}?${failQuery(result)}`);
+  redirect(back);
 }

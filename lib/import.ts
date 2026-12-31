@@ -1,5 +1,6 @@
 import { doxelPair, doxelPairs, doxelPlaceKey, matchDoxelPlace } from "./doxel-places";
 import { cleanName, fillPlace, locationUnconfirmed, matchCompany } from "./locations";
+import { knownName } from "./name-match";
 import { presetMeaning, presetUse } from "./presets";
 import type {
   ColumnChoice,
@@ -564,8 +565,8 @@ function resolveOne(
     return pair ? matchDoxelPlace(pair.floor, pair.room, project.locations) : "";
   }
   if (kind === "places") return fillPlace(raw, project.locations).placeId;
-  if (kind === "trades") return matchList(raw, project.trades) ?? "";
-  return matchCompany(raw, project.companies);
+  if (kind === "trades") return knownName(project, "trade", raw, project.trades) || (matchList(raw, project.trades) ?? "");
+  return knownName(project, "company", raw, project.companies) || matchCompany(raw, project.companies);
 }
 
 export function scheduleReview(records: ImportRecord[]) {

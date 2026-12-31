@@ -1,5 +1,6 @@
 import { doxelPairs, matchDoxelPlace } from "./doxel-places";
 import { fillPlace, locationPieces, locationUnconfirmed, matchCompany } from "./locations";
+import { knownName } from "./name-match";
 import type { ImportDraft, LocationNode, Project, Rank } from "./types";
 
 export type MissingTrade = { kind: "trade"; name: string };
@@ -28,8 +29,8 @@ const PLACE_LIMIT = 400;
 const LIST_LIMIT = 200;
 
 export function missingValues(draft: ImportDraft, project: Project): MissingValue[] {
-  const trades = missingNames(fileNames(draft, "trade"), project.trades, matchList);
-  const companies = missingNames(fileNames(draft, "company"), project.companies, (raw, list) => matchCompany(raw, list) || null);
+  const trades = missingNames(fileNames(draft, "trade"), project.trades, (raw, list) => matchList(raw, list) ?? (knownName(project, "trade", raw, list) || null));
+  const companies = missingNames(fileNames(draft, "company"), project.companies, (raw, list) => matchCompany(raw, list) || knownName(project, "company", raw, list) || null);
   return [
     ...trades.map((name) => ({ kind: "trade" as const, name })),
     ...companies.map((name) => ({ kind: "company" as const, name })),
@@ -113,7 +114,7 @@ function matchKind(
     if (draft[kind].some((choice) => choice.raw === raw && choice.to)) continue;
     if (saved?.[kind].some((choice) => choice.raw === raw && choice.to)) continue;
     const to =
-      kind === "places" ? resolvePlace(draft, raw, project) : kind === "trades" ? matchList(raw, project.trades) : matchCompany(raw, project.companies);
+      kind === "places" ? resolvePlace(draft, raw, project) : kind === "trades" ? matchList(raw, project.trades) ?? (knownName(project, "trade", raw, project.trades) || null) : matchCompany(raw, project.companies) || knownName(project, "company", raw, project.companies) || null;
     if (!to) continue;
     const at = draft[kind].findIndex((choice) => choice.raw === raw);
     if (at < 0) draft[kind].push({ raw, to });
@@ -309,7 +310,7 @@ function resolvePlace(draft: ImportDraft, raw: string, project: Project) {
   return fillPlace(raw, project.locations).placeId;
 }
 
-function fileNames(draft: ImportDraft, use: "location" | "trade" | "company") {
+export function fileNames(draft: ImportDraft, use: "location" | "trade" | "company") {
   if (use === "location" && draft.preset === "doxel-progress") return doxelPairs(draft).map((pair) => pair.raw);
   const index = draft.columns.findIndex((column) => column.use === use);
   if (index < 0) return [];

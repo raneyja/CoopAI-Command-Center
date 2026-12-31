@@ -26,7 +26,7 @@ import {
   unknownFields,
 } from "./validate";
 import { applyGroupLimit, applyLimit } from "./limit";
-import { absentNames, extras, rankingOf } from "./coverage";
+import { absentNames, alikeIn, extras, rankingOf } from "./coverage";
 
 type CaptureRow = {
   project: Project;
@@ -124,7 +124,7 @@ export function queryProgress(projects: Project[], query: ProgressQuery = {}): M
     leftOut: groupBy ? 0 : limitedRows.leftOut,
     groupsLeftOut: limitedGroups.groupsLeftOut,
     rowsInGroupsLeftOut: limitedGroups.rowsLeftOut,
-    ...extras({ absentNames: absent, ranking }),
+    ...extras({ absentNames: absent, ranking, alikeNames: alikeIn(projects, inProjects.map((row) => ({ projectId: row.project.id, trade: tradeName(row.record) })), ["trade"]) }),
   };
 }
 

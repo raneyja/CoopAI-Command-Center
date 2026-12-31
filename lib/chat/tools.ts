@@ -12,6 +12,7 @@ import {
   describeProjects,
   namesBySource,
   type AbsentName,
+  type AlikeNames,
   type MissingValue,
   queryProgress,
   queryRecords,
@@ -179,10 +180,11 @@ function fromMetric(err: MetricError) {
   return { ...toolError(err.code, err.filter, err.name, err.choices), ...coverage(undefined, err.absentNames) };
 }
 
-function coverage(missing?: MissingValue[], absent?: AbsentName[]): ToolOutput {
+function coverage(missing?: MissingValue[], absent?: AbsentName[], alike?: AlikeNames[]): ToolOutput {
   return compact({
     missingValues: missing?.map((m) => ({ without: m.field, count: m.count, outOf: m.outOf })),
     notInThisSource: absent?.map((a) => ({ argument: a.field, name: a.name, relatedNames: a.related })),
+    alikeNames: alike?.map((a) => ({ kind: a.kind, names: a.names })),
   });
 }
 
@@ -402,7 +404,7 @@ export function runTool(scope: Project[], name: string, input: unknown, facts?: 
         missingDueDate: r.missingDue,
         missingCreatedDate: r.missingCreated,
         missingKeys: r.missingKeys,
-        ...coverage(r.missingValues, r.absentNames),
+        ...coverage(r.missingValues, r.absentNames, r.alikeNames),
         ranking: r.ranking,
         holderUsed: r.holderUsed,
         holderNote: r.holderUsed
@@ -458,7 +460,7 @@ export function runTool(scope: Project[], name: string, input: unknown, facts?: 
         }, ["installedPct", "plannedPct", "daysAheadBehind", "installed", "quantityTotal"])),
         rowsLeftOut: r.total - rows.length,
         noDataFor: r.missing,
-        ...coverage(undefined, r.absentNames),
+        ...coverage(undefined, r.absentNames, r.alikeNames),
         ranking: r.ranking,
       }, ["total"]);
       return { output, computed: { kind: "progress", result: r, show: pick(r.rows.length > 1 ? "table" : "text") } };
@@ -489,7 +491,7 @@ export function runTool(scope: Project[], name: string, input: unknown, facts?: 
         rowsInGroupsLeftOut: r.rowsInGroupsLeftOut + hiddenGroups.reduce((s, g) => s + g.count, 0),
         rows: rows.map((row) => activityOut(row, multi)),
         rowsLeftOut: grouped ? 0 : r.total - rows.length,
-        ...coverage(r.missingValues, r.absentNames),
+        ...coverage(r.missingValues, r.absentNames, r.alikeNames),
         ranking: r.ranking,
         inconsistentDates: dateConflicts(r),
         baselineNote: r.filters.atRisk !== null && !r.baselineChecked ? r.baselineNote : "",

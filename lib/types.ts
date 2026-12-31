@@ -138,6 +138,8 @@ export type ColumnChoice = { header: string; use: ColumnPick };
 
 export type ValueChoice = { raw: string; to: string };
 
+export type NameKind = "company" | "trade";
+
 export const PRESET_IDS = ["procore-rfi", "procore-punch", "acc-issues", "cxalloy-issues", "doxel-progress", "p6-schedule"] as const;
 
 export type PresetId = (typeof PRESET_IDS)[number] | "";
@@ -158,6 +160,8 @@ export type ImportDraft = {
   trades: ValueChoice[];
   companies: ValueChoice[];
   leftAt?: "upload" | "columns" | "values" | "review";
+  /** Suggestions the model made for this import. Asked once. */
+  modelNames?: { kind: NameKind; raw: string; to: string }[];
 };
 
 export type ImportRecord = {
@@ -292,6 +296,10 @@ export type Project = {
   datasets: Dataset[];
   dashboards: Dashboard[];
   draft: ImportDraft | null;
+  /** Spellings a person confirmed are the same company or trade. */
+  nameMatches?: { kind: NameKind; from: string; to: string }[];
+  /** Pairs a person said are different, so they are not suggested again. */
+  keptApart?: { kind: NameKind; a: string; b: string }[];
 };
 
 export type Fail = {

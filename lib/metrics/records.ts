@@ -41,7 +41,7 @@ import {
   unknownFields,
 } from "./validate";
 import { applyGroupLimit, applyLimit } from "./limit";
-import { absentNames, extras, missingValues, rankingOf } from "./coverage";
+import { absentNames, alikeIn, extras, missingValues, rankingOf } from "./coverage";
 
 export function queryRecords(projects: Project[], query: RecordQuery): MetricResult<RecordResult> {
   const extra = unknownFields(query, RECORD_QUERY_FIELDS);
@@ -154,6 +154,11 @@ export function queryRecords(projects: Project[], query: RecordQuery): MetricRes
   ];
   const byCompany = groupBy === "company" || Boolean(companies.include?.length);
   const substituted = useHolder && byCompany ? matched.filter((row) => fromHolder.has(row)).length : 0;
+  // Names are compared over rows that pass every filter except the company or trade, so a split name shows even when one spelling was asked for.
+  const alike = alikeIn(projects, current.filter((row) => rowPasses(row, projects, { ...rowFilter, companies: {}, trades: {} })), [
+    ...(groupBy === "company" || companies.include?.length || companies.exclude?.length ? ["company" as const] : []),
+    ...(groupBy === "trade" || trades.include?.length || trades.exclude?.length ? ["trade" as const] : []),
+  ]).filter((pair) => matched.some((row) => pair.names.includes(pair.kind === "company" ? row.company : row.trade)));
   const available = !useHolder && byCompany
     ? current.filter((row) => !row.company && (row.ball || "").trim() && rowPasses(row, projects, rowFilter, "company")).length
     : 0;
@@ -186,7 +191,7 @@ export function queryRecords(projects: Project[], query: RecordQuery): MetricRes
     leftOut: groupBy ? 0 : limitedRows.leftOut,
     groupsLeftOut: limitedGroups.groupsLeftOut,
     rowsInGroupsLeftOut: limitedGroups.rowsLeftOut,
-    ...extras({ missingValues: gaps, absentNames: absent, ranking, holderUsed: substituted, holderAvailable: available }),
+    ...extras({ missingValues: gaps, absentNames: absent, ranking, holderUsed: substituted, holderAvailable: available, alikeNames: alike }),
   };
 }
 

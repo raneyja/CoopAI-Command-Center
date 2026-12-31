@@ -7,6 +7,8 @@ import { RememberStep } from "@/components/RememberStep";
 import { longDate, meaningLabel, reviewImport, reviewLines, scheduleReview } from "@/lib/import";
 import { openManagedProjectRows } from "@/lib/project-page";
 import { distinctTrades } from "@/lib/presets";
+import { reviewSuggestions } from "@/lib/name-review";
+import { NameSuggestions } from "@/components/NameSuggestions";
 
 export default async function ReviewPage({
   params,
@@ -30,6 +32,7 @@ export default async function ReviewPage({
       </>
     );
   }
+  const suggestions = await reviewSuggestions(opened.viewer.stage, opened.viewer, project);
   const saved = project.datasets.find((item) => item.name.toLowerCase() === draft.datasetName.toLowerCase()) ?? null;
   const review = reviewImport(project, draft, saved);
   const tradeIndex = draft.columns.findIndex((column) => column.use === "trade");
@@ -107,6 +110,9 @@ export default async function ReviewPage({
         {lines.map((line) => (
           <p key={line}>{line}</p>
         ))}
+      </section>
+      <NameSuggestions projectId={project.id} suggestions={suggestions} canDecide back={`/projects/${project.id}/sources/import/review`} />
+      <section className="card">
         <ImportSaveForm kind="accept" action={acceptFile} fileName={draft.fileName} error={saveFail}>
           <input type="hidden" name="projectId" value={project.id} />
           {draft.preset === "acc-issues" ? (
