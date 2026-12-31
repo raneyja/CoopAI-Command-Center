@@ -151,6 +151,9 @@ export function Shell({
           <div className="side-foot">
             <div>{viewerName}</div>
             {viewerRole ? <div className="foot-role">{viewerRole}</div> : null}
+            <Link className="nav-link" href="/account">
+              Account
+            </Link>
             <form method="post" action="/api/sign-out">
               <button className="ghost" type="submit">
                 Sign out

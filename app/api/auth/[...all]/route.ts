@@ -1,20 +1,17 @@
 import { getAuth } from "@/lib/auth";
 import { coopaiSignInOn } from "@/lib/signin-config";
 
+const ALLOW = new Set(["/api/auth/callback/google"]);
+
 async function handle(request: Request) {
   if (!coopaiSignInOn()) return Response.json({ error: "closed" }, { status: 503 });
-  if (isMagicLinkSignIn(request)) return Response.json({ error: "closed" }, { status: 404 });
-  const path = new URL(request.url).pathname;
-  if (request.method === "GET" && path.endsWith("/magic-link/verify")) {
-    return Response.json({ error: "closed" }, { status: 405 });
+  const path = normalizedPath(request.url);
+  if (!ALLOW.has(path) || request.method !== "GET") {
+    return Response.json({ error: "closed" }, { status: 404 });
   }
   const auth = await getAuth();
   if (!auth) return Response.json({ error: "closed" }, { status: 503 });
   return auth.handler(request);
-}
-
-function isMagicLinkSignIn(request: Request) {
-  return normalizedPath(request.url) === "/api/auth/sign-in/magic-link";
 }
 
 function normalizedPath(value: string) {

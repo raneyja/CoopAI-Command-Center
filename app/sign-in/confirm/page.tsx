@@ -1,4 +1,5 @@
 import { ConfirmSignIn } from "@/components/ConfirmSignIn";
+import { safeReturnPath } from "@/lib/return-path";
 import { coopaiSignInOn } from "@/lib/signin-config";
 import { redirect } from "next/navigation";
 
@@ -9,11 +10,6 @@ export default async function ConfirmSignInPage({
 }) {
   if (!coopaiSignInOn()) redirect("/");
   const params = await searchParams;
-  const next = safeNext(params.next ?? "/");
+  const next = safeReturnPath(params.next ?? "/");
   return <ConfirmSignIn next={next} />;
-}
-
-function safeNext(value: string) {
-  if (!value.startsWith("/") || value.startsWith("//")) return "/";
-  return value;
 }

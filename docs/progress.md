@@ -33,6 +33,7 @@ Update this file when a step changes. In the status note to the founder, show th
 | 8. Customers | A customer account, with that customer's projects kept apart | Done |
 | 8. Customers | Users inside a customer, then project roles | Done |
 | 8. Customers | Operator removed from the customer app | Done |
+| 8. Customers | One-click invite accept, password sign-in, and forgot password | Done |
 | 9. Licenses | Create and manage a customer subscription | Done |
 | 9. Licenses | Cut, change, and revoke licenses | Done |
 | 9. Licenses | Audit who has a license, and when it changed | Done |

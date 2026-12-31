@@ -4,10 +4,11 @@ import { magicLink } from "better-auth/plugins";
 import { APIError } from "better-auth/api";
 import { appPublicOrigin } from "./origin";
 import { authPool } from "./db";
-import { sendSignInMail } from "./signin-mail";
+import { sendPasswordResetMail, sendSignInMail } from "./signin-mail";
 import { authSecret } from "./runtime-keys";
 import { cookieSecure, coopaiSignInOn, googleReady } from "./signin-config";
 import { emailMaySignIn } from "./signin-access";
+import { safeReturnPath } from "./return-path";
 
 type AuthInstance = Awaited<ReturnType<typeof createAuth>>;
 
@@ -33,7 +34,19 @@ async function createAuth() {
     secret,
     database: database as never,
     trustedOrigins: [origin],
-    emailAndPassword: { enabled: false },
+    emailAndPassword: {
+      enabled: true,
+      disableSignUp: true,
+      minPasswordLength: 10,
+      maxPasswordLength: 128,
+      resetPasswordTokenExpiresIn: 60 * 30,
+      revokeSessionsOnPasswordReset: true,
+      sendResetPassword: async ({ user, token }) => {
+        if (!(await emailMaySignIn(user.email))) return;
+        const resetUrl = `${origin}/sign-in/reset#token=${encodeURIComponent(token)}`;
+        await sendPasswordResetMail(user.email, resetUrl);
+      },
+    },
     socialProviders: googleReady()
       ? {
           google: {
@@ -45,6 +58,12 @@ async function createAuth() {
           },
         }
       : {},
+    account: {
+      accountLinking: {
+        enabled: true,
+        trustedProviders: ["google"],
+      },
+    },
     session: {
       cookieCache: { enabled: false },
     },
@@ -85,15 +104,25 @@ async function createAuth() {
         expiresIn: 60 * 10,
         storeToken: "hashed",
         disableSignUp: false,
-        sendMagicLink: async ({ email, token }) => {
+        sendMagicLink: async ({ email, token, url }) => {
           if (!(await emailMaySignIn(email))) return;
-          const confirmUrl = `${origin}/sign-in/confirm#token=${encodeURIComponent(token)}`;
+          const next = callbackFromMagicUrl(url);
+          const confirmUrl = `${origin}/sign-in/confirm?next=${encodeURIComponent(next)}#token=${encodeURIComponent(token)}`;
           await sendSignInMail(email, confirmUrl);
         },
       }),
       nextCookies(),
     ],
   });
+}
+
+function callbackFromMagicUrl(url: string) {
+  try {
+    const parsed = new URL(url);
+    return safeReturnPath(parsed.searchParams.get("callbackURL") || "/");
+  } catch {
+    return "/";
+  }
 }
 
 export async function deleteSessionsForEmail(email: string) {
@@ -112,4 +141,16 @@ export async function deleteSessionsForAccount(accountId: string) {
     )`,
     [accountId],
   );
+}
+
+export async function userHasPassword(email: string) {
+  const { sql } = await import("./db");
+  const rows = await sql<{ password: string | null }>(
+    `select a.password from "account" a
+     join "user" u on u.id = a."userId"
+     where lower(u.email) = lower($1) and a."providerId" = 'credential'
+     limit 1`,
+    [email],
+  );
+  return Boolean(rows[0]?.password);
 }

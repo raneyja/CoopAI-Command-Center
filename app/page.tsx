@@ -7,7 +7,7 @@ import { Shell } from "@/components/Shell";
 import { openingGreeting } from "@/lib/greeting";
 import { longDate } from "@/lib/import";
 import { findMember } from "@/lib/members";
-import { canCreateProject, customerSeat, ensureFounder, inviteOnly, listChats, portfolioDashboards, readChat, subscriptionLock } from "@/lib/store";
+import { canCreateProject, customerSeat, ensureFounder, inviteOnly, listChats, pendingInvitePath, portfolioDashboards, readChat, subscriptionLock } from "@/lib/store";
 import { visibleProjects } from "@/lib/project-page";
 import { coopaiSignInOn } from "@/lib/signin-config";
 import { redirect } from "next/navigation";
@@ -28,6 +28,8 @@ export default async function ProjectsPage({
   if (viewer) await ensureFounder(viewer.stage, viewer);
   const founderNote = viewer?.founderNote;
   if (viewer && (await inviteOnly(viewer.stage, viewer))) {
+    const pending = await pendingInvitePath(viewer.stage, viewer.email);
+    if (pending) redirect(pending);
     return (
       <Shell viewerName={viewer.name} projects={[]}>
         <h1>CoopAI is invite only.</h1>

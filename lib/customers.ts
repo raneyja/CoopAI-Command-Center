@@ -51,6 +51,22 @@ export function customerHolding(customers: Customer[], person: Person) {
   );
 }
 
+export function customerHoldingEmail(customers: Customer[], email: string) {
+  const key = emailKey(email);
+  if (!key) return null;
+  return (
+    customers.find((customer) =>
+      customer.people.some((seat) => emailKey(seat.email) === key && personHoldsCustomer(seat)),
+    ) ?? null
+  );
+}
+
+export function emailHasCustomerSeat(customers: Customer[], email: string) {
+  const key = emailKey(email);
+  if (!key) return false;
+  return customers.some((customer) => customer.people.some((seat) => emailKey(seat.email) === key));
+}
+
 export function personOnCustomer(customers: Customer[], person: Person, customerId: string) {
   const customer = customerFor(customers, person);
   return Boolean(customer && customer.id === customerId);
@@ -130,7 +146,7 @@ export function placePerson(customers: Customer[], customer: Customer, person: {
     name: person.name ?? "",
   };
   if (!next.sub && !emailKey(next.email)) return false;
-  const current = customerHolding(customers, { sub: next.sub, email: next.email, name: next.name });
+  const current = customerHoldingEmail(customers, next.email) ?? customerHolding(customers, { sub: next.sub, email: next.email, name: next.name });
   if (current && current.id !== customer.id) return false;
   const existing = findCustomerPerson(customer.people, { sub: next.sub, email: next.email, name: next.name });
   if (existing) {
