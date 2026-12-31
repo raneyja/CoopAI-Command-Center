@@ -1,6 +1,7 @@
 import { addCompany, renameCompany } from "@/app/actions";
 import { EditScope, NameEdit } from "@/components/NameEdit";
 import { first, Notice } from "@/components/Notice";
+import { MatchedNames } from "@/components/MatchedNames";
 import { SettingsFrame } from "@/components/SettingsFrame";
 import { openManagedProject } from "@/lib/project-page";
 
@@ -56,6 +57,7 @@ export default async function CompaniesPage({
           <p>An admin changes the companies on this project.</p>
         )}
       </section>
+      <MatchedNames project={project} kind="company" admin={role === "admin"} />
     </SettingsFrame>
   );
 }

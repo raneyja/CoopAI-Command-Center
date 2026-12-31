@@ -14,6 +14,7 @@ import {
   renamePlaceRecord,
   renameMemberRecord,
   renameProjectName,
+  undoNameMatch,
   setMemberRoleRecord,
   updateProjectRecord,
   addProjectName,
@@ -201,4 +202,15 @@ async function requireViewer(back: string) {
 
 function asPerson(viewer: Viewer): Person {
   return { sub: viewer.sub, email: viewer.email, name: viewer.name };
+}
+
+export async function undoMatch(formData: FormData) {
+  const id = String(formData.get("projectId") ?? "");
+  const kind = formData.get("kind") === "trade" ? "trade" : "company";
+  const back = `/projects/${id}/settings/${kind === "trade" ? "trades" : "companies"}`;
+  const viewer = await requireViewer(back);
+  const result = await undoNameMatch(viewer.stage, asPerson(viewer), id, kind, String(formData.get("from") ?? ""));
+  revalidatePath("/", "layout");
+  if (!result.ok) redirect(`${back}?${failQuery(result)}`);
+  redirect(back);
 }

@@ -275,7 +275,7 @@ export function asOfLine(dates: string[]) {
 }
 
 export function tradeName(record: ImportRecord) {
-  return (record.tradeRaw || record.trade || "").trim();
+  return (record.trade || record.tradeRaw || "").trim();
 }
 
 /** Labels each mapped place with the path down to its ancestor at one level of the location tree. */

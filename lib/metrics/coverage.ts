@@ -1,5 +1,7 @@
 import { folded } from "./names";
-import type { AbsentName, MissingValue, NameFilter, Ranking } from "./types";
+import { alikePairs } from "../name-match";
+import type { Project } from "../types";
+import type { AbsentName, AlikeNames, MissingValue, NameFilter, Ranking } from "./types";
 
 const includes = (filter: NameFilter) => (filter.include?.length ?? 0) > 0;
 
@@ -39,6 +41,20 @@ export function absentNames(field: string, filter: NameFilter, values: Iterable<
   for (const value of values) if (value && value.trim()) present.set(folded(value), value.trim());
   const all = [...present.values()];
   return filter.include!.filter((name) => !present.has(folded(name))).map((name) => ({ field, name, related: relatedNames(name, all) }));
+}
+
+/** Pairs of company or trade names in these rows that look like one and are still counted apart. */
+export function alikeIn(projects: Project[], rows: { projectId: string; company?: string; trade?: string }[], kinds: ("company" | "trade")[]): AlikeNames[] {
+  const out: AlikeNames[] = [];
+  for (const project of projects) {
+    const mine = rows.filter((row) => row.projectId === project.id);
+    for (const kind of kinds) {
+      for (const names of alikePairs(project, kind, mine.map((row) => (kind === "company" ? row.company : row.trade) ?? ""))) {
+        if (!out.some((item) => item.kind === kind && item.names[0] === names[0] && item.names[1] === names[1])) out.push({ kind, names });
+      }
+    }
+  }
+  return out;
 }
 
 /** Leaders of an ordered, complete list, including ties. */

@@ -6,6 +6,7 @@ export { calculate, OPERATIONS } from "./calculate";
 export { applyGroupLimit, applyLimit } from "./limit";
 export type {
   AbsentName,
+  AlikeNames,
   MissingValue,
   Ranking,
   ActivityRow,

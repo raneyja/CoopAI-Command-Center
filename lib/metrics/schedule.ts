@@ -16,7 +16,7 @@ import {
   tradeNames,
 } from "./names";
 import { applyGroupLimit, applyLimit } from "./limit";
-import { absentNames, extras, missingValues, rankingOf } from "./coverage";
+import { absentNames, alikeIn, extras, missingValues, rankingOf } from "./coverage";
 import type { ActivityRow, FinishGroup, MetricError, MetricResult, NameFilter, ScheduleQuery, ScheduleResult } from "./types";
 import {
   PLACE_LEVELS,
@@ -159,6 +159,7 @@ export function querySchedule(projects: Project[], query: ScheduleQuery = {}): M
       ranking: !order || order === "name" ? undefined
         : groupBy ? rankingOf(order, grouped.groups, (g) => g.label, measure)
         : order === "count" ? undefined : rankingOf(order, sorted, (row) => row.key, measure),
+      alikeNames: alikeIn(projects, all, ["trade"]),
     }),
   };
 }

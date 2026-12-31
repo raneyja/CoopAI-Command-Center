@@ -9,6 +9,8 @@ import { ValueMatch } from "@/components/ValueMatch";
 import { meaningLabel, valueRows } from "@/lib/import";
 import { comparePlaceNames } from "@/lib/locations";
 import { missingValues, placeGap } from "@/lib/missing-values";
+import { reviewSuggestions } from "@/lib/name-review";
+import { NameSuggestions } from "@/components/NameSuggestions";
 import { openManagedProject } from "@/lib/project-page";
 import type { Meaning } from "@/lib/types";
 
@@ -23,7 +25,7 @@ export default async function ValuesPage({
 }) {
   const opened = await openManagedProject((await params).id);
   if (!opened) return null;
-  const { project, role } = opened;
+  const { project, role, viewer } = opened;
   const query = await searchParams;
   const draft = project.draft;
   if (role === "viewer" || !draft) {
@@ -35,6 +37,7 @@ export default async function ValuesPage({
       </>
     );
   }
+  const suggestions = await reviewSuggestions(viewer.stage, viewer, project);
   const saved = project.datasets.find((item) => item.name.toLowerCase() === draft.datasetName.toLowerCase()) ?? null;
   const places = valueRows(draft, project, saved, "places").map((row) => ({
     ...row,
@@ -66,6 +69,7 @@ export default async function ValuesPage({
           what={first(query.what)}
         />
       )}
+      <NameSuggestions projectId={project.id} suggestions={suggestions} canDecide />
       <AddMissingPlaces
         projectId={project.id}
         values={missingValues(draft, project)}

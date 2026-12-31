@@ -60,6 +60,9 @@ export type AbsentName = { field: string; name: string; related: string[] };
 /** The leaders of a ranking computed over the complete set. */
 export type Ranking = { by: string; leaders: string[]; considered: number };
 
+/** Two names in this result that look like one company or trade and have not been matched. */
+export type AlikeNames = { kind: "company" | "trade"; names: [string, string] };
+
 export type SourceInfo = {
   projectId: string;
   projectName: string;
@@ -159,6 +162,7 @@ export type RecordResult = {
   holderUsed?: number;
   /** Matching rows left without a company that do have a holder. */
   holderAvailable?: number;
+  alikeNames?: AlikeNames[];
 };
 
 export type ProgressRow = {
@@ -203,6 +207,7 @@ export type ProgressResult = {
   sourceDates: Record<string, string>;
   absentNames?: AbsentName[];
   ranking?: Ranking;
+  alikeNames?: AlikeNames[];
   missing: string[];
   leftOut: number;
   groupsLeftOut: number;
@@ -283,6 +288,7 @@ export type ScheduleResult = {
   missingValues?: MissingValue[];
   absentNames?: AbsentName[];
   ranking?: Ranking;
+  alikeNames?: AlikeNames[];
 };
 
 export type KeyQuery = {

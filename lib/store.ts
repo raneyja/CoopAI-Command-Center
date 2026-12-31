@@ -7,6 +7,7 @@ import { LOG_KEEP_MONTHS, keepAudit, logLines, personWho, settleInvites, writeAu
 import { addMonths, clockNow, clockToday } from "./clock";
 import { sql, transaction, type Query } from "./db";
 import { recordCache } from "./record-cache";
+import { applyNameMatches, canonicalName, nameKey } from "./name-match";
 import { forgetInRequest, oncePerRequest } from "./request-scope";
 import { doxelPlaceKey, matchDoxelPlace, missingDoxelPlaces } from "./doxel-places";
 import { applyMissingValues, matchAddedValues, type ConfirmedValue } from "./missing-values";
@@ -82,6 +83,7 @@ import type {
   Dataset,
   ImportRecord,
   ImportVersion,
+  NameKind,
   Ok,
   Person,
   Project,
@@ -1505,14 +1507,16 @@ async function withRows(stage: DataStage, projects: Project[], choice: RowChoice
     const bag = readRecordsFile();
     for (const { dataset, version } of wanted) {
       if (bag[version.id]) version.records = bag[version.id] ?? [];
-      for (const record of version.records ?? []) fillStoredDates(record, dataset.dateOrder);
+      version.records = (version.records ?? []).map((record) => ({ ...record }));
+      for (const record of version.records) fillStoredDates(record, dataset.dateOrder);
     }
+    for (const project of copies) applyNameMatches(project);
     return copies;
   }
   const stamp = ({ dataset, version }: (typeof wanted)[number]) => `${version.revision ?? ""}|${version.acceptedAt}|${dataset.dateOrder}`;
   const missing = wanted.filter((item) => {
     const hit = recordCache.get(stage, item.version.id, stamp(item));
-    if (hit) item.version.records = hit;
+    if (hit) item.version.records = hit.map((record) => ({ ...record }));
     return !hit;
   });
   if (missing.length) {
@@ -1522,10 +1526,114 @@ async function withRows(stage: DataStage, projects: Project[], choice: RowChoice
       if (!records) continue;
       for (const record of records) fillStoredDates(record, item.dataset.dateOrder);
       recordCache.set(stage, item.version.id, stamp(item), records);
-      item.version.records = records;
+      item.version.records = records.map((record) => ({ ...record }));
     }
   }
+  for (const project of copies) applyNameMatches(project);
   return copies;
+}
+
+/**
+ * Records a person's decision that two spellings are one company or trade, or that they are different.
+ * Records already imported are counted under the kept name from then on.
+ */
+export async function decideNameMatch(
+  stage: DataStage,
+  person: Person,
+  projectId: string,
+  input: { kind: NameKind; raw: string; to: string; keep: boolean },
+): Promise<Ok | Fail> {
+  const raw = input.raw.replace(/\s+/g, " ").trim();
+  const to = input.to.replace(/\s+/g, " ").trim();
+  if (!raw || !to || nameKey(raw) === nameKey(to)) return { ok: false, code: "missing-import" };
+  return update(stage, (store) => {
+    const project = heldProject(store, projectId, person);
+    if (!project) return { ok: false, code: "missing-project" };
+    const gate = mayImport(seatRole(store, project, person));
+    if (!gate.ok) return gate;
+    const kind = input.kind;
+    const list = kind === "company" ? "companies" : "trades";
+    const names = project[list];
+    const onList = (name: string) => names.find((item) => nameKey(item) === nameKey(name)) ?? "";
+    project.nameMatches = project.nameMatches ?? [];
+    project.keptApart = project.keptApart ?? [];
+    const kept = canonicalName(project, kind, onList(to) || to);
+    if (!input.keep) {
+      if (!project.keptApart.some((pair) => pair.kind === kind && [nameKey(pair.a), nameKey(pair.b)].sort().join() === [nameKey(raw), nameKey(kept)].sort().join())) {
+        project.keptApart.push({ kind, a: raw, b: kept });
+      }
+    } else {
+      if (!onList(kept)) {
+        // Two new spellings in one file: the kept one joins the project.
+        if (kept.length > 80 || names.length >= 200) return { ok: false, code: "short-name" };
+        names.push(kept);
+      }
+      const from = onList(raw);
+      project.nameMatches = project.nameMatches.filter((match) => !(match.kind === kind && nameKey(match.from) === nameKey(raw)));
+      project.nameMatches.push({ kind, from: from || raw, to: kept });
+      if (from && nameKey(from) !== nameKey(kept)) {
+        // A name already on the project folds into the kept one, and matches that pointed at it follow.
+        for (const match of project.nameMatches) if (match.kind === kind && nameKey(match.to) === nameKey(from)) match.to = kept;
+        project[list] = names.filter((item) => item !== from);
+      }
+      project.keptApart = project.keptApart.filter((pair) => !(pair.kind === kind && [nameKey(pair.a), nameKey(pair.b)].includes(nameKey(raw))));
+      const field = kind === "company" ? "company" : "trade";
+      const spellings = new Set([nameKey(raw), ...(from ? [nameKey(from)] : [])]);
+      for (const dataset of project.datasets) {
+        for (const choice of dataset[list]) {
+          if (spellings.has(nameKey(choice.raw)) || (choice.to && spellings.has(nameKey(choice.to)))) choice.to = kept;
+        }
+        for (const version of dataset.versions ?? []) {
+          for (const record of version.records ?? []) {
+            if (record[field] && spellings.has(nameKey(record[field]!))) record[field] = kept;
+          }
+        }
+      }
+      if (project.draft) {
+        for (const choice of project.draft[list]) if (spellings.has(nameKey(choice.raw))) choice.to = kept;
+        if (!project.draft[list].some((choice) => nameKey(choice.raw) === nameKey(raw))) project.draft[list].push({ raw, to: kept });
+      }
+    }
+    const customer = customerFor(store.customers ?? [], person);
+    if (customer) writeAudit(store, customer.id, person, input.keep ? `Matched ${raw} to ${kept}` : `Kept ${raw} and ${kept} separate`, { action: "mapping-change" });
+    return { ok: true };
+  }, projectId);
+}
+
+/** Removes a confirmed match. Records go back to the spelling in their files on the next read. */
+export async function undoNameMatch(stage: DataStage, person: Person, projectId: string, kind: NameKind, from: string): Promise<Ok | Fail> {
+  return update(stage, (store) => {
+    const project = heldProject(store, projectId, person);
+    if (!project) return { ok: false, code: "missing-project" };
+    const gate = mayAdmin(seatRole(store, project, person));
+    if (!gate.ok) return gate;
+    const match = (project.nameMatches ?? []).find((item) => item.kind === kind && nameKey(item.from) === nameKey(from));
+    if (!match) return { ok: false, code: "missing-import" };
+    project.nameMatches = (project.nameMatches ?? []).filter((item) => item !== match);
+    const list = kind === "company" ? "companies" : "trades";
+    // A folded project name comes back. Every read counts records again from the spellings in their files.
+    if (!project[list].some((item) => nameKey(item) === nameKey(match.from)) && project[list].some((item) => nameKey(item) === nameKey(match.to))) {
+      project[list].push(match.from);
+    }
+    for (const dataset of project.datasets) {
+      dataset[list] = dataset[list].filter((choice) => nameKey(choice.raw) !== nameKey(match.from));
+    }
+    const customer = customerFor(store.customers ?? [], person);
+    if (customer) writeAudit(store, customer.id, person, `Undid the match of ${match.from} to ${match.to}`, { action: "mapping-change" });
+    return { ok: true };
+  }, projectId);
+}
+
+/** Saves what the model suggested for this import, keeping only pairs that name real values. */
+export async function saveModelNames(stage: DataStage, person: Person, projectId: string, pairs: { kind: NameKind; raw: string; to: string }[]): Promise<Ok | Fail> {
+  return update(stage, (store) => {
+    const project = heldProject(store, projectId, person);
+    if (!project?.draft) return { ok: false, code: "missing-import" };
+    const gate = mayImport(seatRole(store, project, person));
+    if (!gate.ok) return gate;
+    project.draft.modelNames = pairs;
+    return { ok: true };
+  });
 }
 
 async function projectFrom(stage: DataStage, id: string, person: Person) {
@@ -2087,6 +2195,7 @@ export async function saveColumns(
       project.draft.statuses = [];
       project.draft.trades = [];
       project.draft.companies = [];
+      delete project.draft.modelNames;
       const customer = customerFor(store.customers ?? [], person);
       if (customer) writeAudit(store, customer.id, person, `Changed the mapping on ${project.draft.datasetName}`, { action: "mapping-change" });
     }
@@ -2860,6 +2969,8 @@ function normalize(value: unknown): StoreFile {
       }
     }
     if (project.draft && !project.draft.preset) project.draft.preset = "";
+    if (!Array.isArray(project.nameMatches)) project.nameMatches = [];
+    if (!Array.isArray(project.keptApart)) project.keptApart = [];
     if (!project.draft) project.draft = null;
   }
   if (!Array.isArray(parsed.customers)) parsed.customers = [];

@@ -1,6 +1,6 @@
 import type { ToolArgs, ToolCall } from "../answer-types";
 import { splitParts } from "./check";
-import { HOLDER_NOTE, conflictSentence, gapSentence, materialGaps } from "./present";
+import { HOLDER_NOTE, alikeSentences, conflictSentence, gapSentence, materialGaps } from "./present";
 import type { Computed } from "./tools";
 
 export type Used = { id: string; call: ToolCall; computed?: Computed };
@@ -80,6 +80,12 @@ export function requiredNotes(question: string, used: Used[], context: Used[]): 
     const viaHolder = c.kind === "records" && (c.result.filters.groupBy === "ball" || Boolean(c.result.filters.ball?.include?.length)) && GROUP_WORDS[0]![0].test(question);
     if (c.kind === "records" && (c.result.holderUsed || viaHolder)) {
       notes.push({ note: HOLDER_NOTE, said: (text) => /\b(hold\w*|held|holder\w*|assign\w*|ball[- ]in[- ]court|responsible|next action|owner\w*)\b/i.test(text) });
+    }
+    for (const [i, pair] of (c.result.alikeNames ?? []).entries()) {
+      notes.push({
+        note: alikeSentences(c)[i]!,
+        said: (text) => mentions(text, pair.names[0]) && mentions(text, pair.names[1]) && /\b(match\w*|combin\w*|same|separat\w*|apart|together)\b/i.test(text),
+      });
     }
     const conflict = conflictSentence(c);
     if (conflict) notes.push({ note: conflict, said: (text) => /inconsisten|conflict|after (its|the|their)?\s*finish|before (its|the|their)?\s*start|out of order/i.test(text) });

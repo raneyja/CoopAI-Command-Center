@@ -119,7 +119,13 @@ function caveats(c: Computed) {
     ...materialGaps(c).map((m) => gapSentence(c, m)),
     c.kind === "records" && c.result.holderUsed && !c.result.filters.companies.include ? HOLDER_NOTE : "",
     conflictSentence(c),
+    ...alikeSentences(c),
   ].filter(Boolean);
+}
+
+/** Names that look like one company or trade. They stay counted apart until a person matches them. */
+export function alikeSentences(c: Computed) {
+  return (c.result.alikeNames ?? []).map((pair) => `${pair.names[0]} and ${pair.names[1]} look like the same ${pair.kind}. They are counted separately until someone matches them on the project. Should they be matched?`);
 }
 
 /** A code-written sentence for one result, used where no model text is available. */
