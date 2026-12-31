@@ -4,7 +4,7 @@ import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { JobOverview } from "../components/JobOverview";
-import { jobOverview, reviewFact } from "../lib/job-overview";
+import { factsNotListedBelow, jobOverview, reviewFact } from "../lib/job-overview";
 import { listedSources } from "../lib/sources";
 import type { Dataset, ImportRecord, ImportVersion, Project, Rank } from "../lib/types";
 
@@ -114,7 +114,14 @@ test("a job with no files says so, and empty lists stay empty", () => {
   );
   assert.equal(overview.owner, "—");
   assert.equal(overview.timeZone, "Mountain (US)");
-  assert.equal(overview.places, "No places yet");
+  assert.deepEqual(
+    overview.facts.map((fact) => [fact.label, fact.value]),
+    [
+      ["Owner", "—"],
+      ["Time zone", "Mountain (US)"],
+      ["Needs review", "None"],
+    ],
+  );
   assert.equal(overview.review, "None");
   assert.equal(overview.reviewCount, 0);
   assert.deepEqual(
@@ -127,6 +134,9 @@ test("a job with no files says so, and empty lists stay empty", () => {
   assert.match(html, /No files accepted yet/);
   assert.match(html, /Manage sources/);
   assert.equal(html.includes("No sources connected"), false);
+  assert.equal(html.includes('job-k">Places'), false);
+  assert.match(html, /Locations/);
+  assert.match(html, /No places yet/);
   for (const word of banned) assert.equal(html.toLowerCase().includes(word), false, html);
 });
 
@@ -149,7 +159,14 @@ test("accepted files keep the same status the Sources page uses", () => {
 
   const overview = jobOverview(job, "2026-12-31");
   assert.equal(overview.owner, "Riley Chen");
-  assert.equal(overview.places, "1 building · 1 level");
+  assert.deepEqual(
+    overview.facts.map((fact) => [fact.label, fact.value]),
+    [
+      ["Owner", "Riley Chen"],
+      ["Time zone", "Mountain (US)"],
+      ["Needs review", "1 source"],
+    ],
+  );
   assert.equal(overview.review, "1 source");
   assert.equal(overview.reviewCount, 1);
   assert.deepEqual(
@@ -172,6 +189,12 @@ test("accepted files keep the same status the Sources page uses", () => {
   assert.match(html, /Current/);
   assert.match(html, /Delete this project/);
   assert.equal(html.includes("No sources connected"), false);
+  assert.equal(html.includes('job-k">Places'), false);
+  assert.match(html, /job-k">Owner/);
+  assert.match(html, /job-k">Time zone/);
+  assert.match(html, /job-k">Needs review/);
+  assert.match(html, /Locations/);
+  assert.match(html, /1 building · 1 level/);
 });
 
 test("review count uses the same source status, including a shell with no rows loaded", () => {
@@ -191,6 +214,36 @@ test("a non-admin sees the job and does not get Delete", () => {
   assert.match(html, /An admin changes this project/);
   assert.match(html, /Yard issues/);
   assert.equal(html.includes("Delete this project"), false);
+  assert.equal(html.includes('job-k">Places'), false);
+  assert.match(html, /job-k">Owner/);
+  assert.match(html, /Locations/);
+});
+
+test("the facts strip leaves out a summary the same page already lists", () => {
+  const overview = jobOverview(project(), "2026-12-31");
+  assert.deepEqual(
+    factsNotListedBelow(
+      [
+        { id: "owner", label: "Owner", value: overview.owner },
+        { id: "places", label: "Places", value: overview.lists[0]!.summary },
+        { id: "review", label: "Needs review", value: overview.review },
+      ],
+      overview.lists,
+    ).map((fact) => fact.label),
+    ["Owner", "Needs review"],
+  );
+  const css = readFileSync("app/globals.css", "utf8");
+  assert.match(css, /\.job-facts \{[\s\S]*?grid-template-columns: repeat\(auto-fit, minmax\(9rem, 1fr\)\)/);
+  assert.equal(css.includes("repeat(4, minmax(0, 1fr))"), false);
+  const page = readFileSync("components/JobOverview.tsx", "utf8");
+  assert.equal(page.includes(">Places<"), false);
+  const locations = readFileSync("app/projects/[id]/settings/locations/page.tsx", "utf8");
+  const trades = readFileSync("app/projects/[id]/settings/trades/page.tsx", "utf8");
+  const companies = readFileSync("app/projects/[id]/settings/companies/page.tsx", "utf8");
+  const sources = readFileSync("app/projects/[id]/sources/page.tsx", "utf8");
+  for (const text of [locations, trades, companies, sources]) {
+    assert.equal(text.includes("job-facts"), false);
+  }
 });
 
 test("General settings reads listed sources and keeps Delete out of the project form", () => {

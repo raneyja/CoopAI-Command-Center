@@ -18,22 +18,12 @@ export function JobOverview({
   return (
     <div className="job-overview">
       <div className="job-facts">
-        <div>
-          <span className="job-k">Owner</span>
-          <strong>{overview.owner}</strong>
-        </div>
-        <div>
-          <span className="job-k">Time zone</span>
-          <strong>{overview.timeZone}</strong>
-        </div>
-        <div>
-          <span className="job-k">Places</span>
-          <strong>{overview.places}</strong>
-        </div>
-        <div>
-          <span className="job-k">Needs review</span>
-          <strong className={overview.reviewCount > 0 ? "job-warn" : undefined}>{overview.review}</strong>
-        </div>
+        {overview.facts.map((fact) => (
+          <div key={fact.id}>
+            <span className="job-k">{fact.label}</span>
+            <strong className={fact.warn ? "job-warn" : undefined}>{fact.value}</strong>
+          </div>
+        ))}
       </div>
 
       <div className="job-split">
