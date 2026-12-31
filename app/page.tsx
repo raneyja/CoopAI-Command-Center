@@ -12,6 +12,7 @@ import { visibleProjects } from "@/lib/project-page";
 import { coopaiSignInOn } from "@/lib/signin-config";
 import { redirect } from "next/navigation";
 import { STRUCTURES } from "@/lib/setup";
+import { seatWord, shellPerson } from "@/lib/shell-person";
 import type { Project } from "@/lib/types";
 
 export default async function ProjectsPage({
@@ -31,19 +32,19 @@ export default async function ProjectsPage({
     const pending = await pendingInvitePath(viewer.stage, viewer.email);
     if (pending) redirect(pending);
     return (
-      <Shell viewerName={viewer.name} projects={[]}>
+      <Shell {...shellPerson(viewer)} projects={[]}>
         <h1>CoopAI is invite only.</h1>
       </Shell>
     );
   }
   const lock = viewer ? await subscriptionLock(viewer.stage, viewer) : null;
   if (viewer && lock) {
-    return <LockedWork viewerName={viewer.name} sentence={lock.sentence} />;
+    return <LockedWork {...shellPerson(viewer)} sentence={lock.sentence} />;
   }
   const seat = viewer ? await customerSeat(viewer.stage, viewer) : null;
   if (viewer && seat?.role === "standard" && projects.length === 0) {
     return (
-      <Shell viewerName={viewer.name} viewerRole="Standard user" projects={[]}>
+      <Shell {...shellPerson(viewer, "Standard user")} projects={[]}>
         <h1>Ask your admin.</h1>
       </Shell>
     );
@@ -70,8 +71,7 @@ export default async function ProjectsPage({
 
   return (
     <Shell
-      viewerName={viewer?.name ?? ""}
-      viewerRole={seat?.role === "standard" ? "Standard user" : seat?.role === "admin" ? "Admin" : undefined}
+      {...shellPerson(viewer, seatWord(seat?.role))}
       projects={projects.map((project) => ({ id: project.id, name: project.name }))}
       chats={chats}
       peopleHref={seat?.role === "admin" ? "/people" : undefined}

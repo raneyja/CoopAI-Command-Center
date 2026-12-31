@@ -3,6 +3,7 @@ import { first, Notice } from "@/components/Notice";
 import { SignedOutFrame } from "@/components/SignedOutFrame";
 import { Shell } from "@/components/Shell";
 import { emailKey } from "@/lib/members";
+import { shellPerson } from "@/lib/shell-person";
 import { signedOutInvite } from "@/lib/invite-view";
 import { coopaiSignInOn } from "@/lib/signin-config";
 import { dataStage } from "@/lib/signin-config";
@@ -97,7 +98,7 @@ export default async function InviteConfirmPage({
 
   if (!viewer) return <SignedOutFrame>{body}</SignedOutFrame>;
   return (
-    <Shell viewerName={viewer.name} projects={[]}>
+    <Shell {...shellPerson(viewer)} projects={[]}>
       {body}
     </Shell>
   );

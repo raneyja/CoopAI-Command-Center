@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { LockedWork } from "@/components/LockedWork";
 import { Shell } from "@/components/Shell";
 import { roleLabelFor } from "@/lib/roles";
+import { seatWord, shellPerson } from "@/lib/shell-person";
 import { openProject, visibleProjects } from "@/lib/project-page";
 import { customerSeat, listChats, subscriptionLock } from "@/lib/store";
 import { redirect } from "next/navigation";
@@ -18,7 +19,7 @@ export default async function ProjectLayout({
   const { id } = await params;
   const viewer = await currentViewer();
   const lock = viewer ? await subscriptionLock(viewer.stage, viewer) : null;
-  if (viewer && lock) return <LockedWork viewerName={viewer.name} sentence={lock.sentence} />;
+  if (viewer && lock) return <LockedWork {...shellPerson(viewer)} sentence={lock.sentence} />;
   const rail = viewer ? listChats(viewer.stage, viewer, id) : Promise.resolve([]);
   rail.catch(() => undefined);
   const opened = await openProject(id);
@@ -37,8 +38,7 @@ export default async function ProjectLayout({
   const [{ projects }, chats, seat] = await Promise.all([visibleProjects(), rail, customerSeat(opened.viewer.stage, opened.viewer)]);
   return (
     <Shell
-      viewerName={opened.viewer.name}
-      viewerRole={roleLabelFor(opened.role)}
+      {...shellPerson(opened.viewer, seatWord(seat?.role) ?? roleLabelFor(opened.role))}
       projects={projects.map((item) => ({ id: item.id, name: item.name }))}
       project={{ id: opened.project.id, name: opened.project.name }}
       chats={chats}
