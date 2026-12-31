@@ -20,7 +20,7 @@ function dataset(id: string, name: string, preset: Dataset["preset"]): Dataset {
 }
 
 function row(id: string, name: string, acceptedAt: string): SourceRow {
-  return { id, name, count: 1, acceptedAt, state: "current" };
+  return { id, name, count: 1, acceptedAt, exportDate: acceptedAt.slice(0, 10), state: "current" };
 }
 
 test("Procore RFIs and Procore punch sit in the Procore group", () => {

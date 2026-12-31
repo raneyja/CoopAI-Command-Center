@@ -3,8 +3,8 @@ import { DeleteImport } from "@/components/DeleteImport";
 import { SourceGroups } from "@/components/SourceGroups";
 import { importResumePath, longDate } from "@/lib/import";
 import { openManagedProject } from "@/lib/project-page";
-import { isoToday, sourceState } from "@/lib/quality";
-import { groupSources } from "@/lib/sources";
+import { isoToday } from "@/lib/quality";
+import { groupSources, listedSources } from "@/lib/sources";
 
 export default async function SourcesPage({ params }: { params: Promise<{ id: string }> }) {
   const opened = await openManagedProject((await params).id);
@@ -12,20 +12,7 @@ export default async function SourcesPage({ params }: { params: Promise<{ id: st
   const { project, role } = opened;
   const canImport = role === "admin" || role === "member";
   const today = isoToday();
-  const rows = project.datasets
-    .map((dataset) => {
-      const current = dataset.versions.find((version) => version.current);
-      return current
-        ? {
-            id: dataset.id,
-            name: dataset.name,
-            count: current.records.length > 0 ? current.records.length : (current.recordCount ?? 0),
-            acceptedAt: current.acceptedAt,
-            state: sourceState(dataset, today),
-          }
-        : null;
-    })
-    .filter((row) => row !== null);
+  const rows = listedSources(project.datasets, today);
   const groups = groupSources(project.datasets, rows);
 
   return (
