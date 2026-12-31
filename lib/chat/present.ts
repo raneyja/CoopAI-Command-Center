@@ -1,6 +1,7 @@
-import { plainAnswer, type Answer, type ListRow, type RankRow } from "../answer-types";
+import { plainAnswer, type Answer, type AnswerSource, type ListRow, type RankRow } from "../answer-types";
 import { longDate, meaningLabel } from "../import";
 import type { AppliedFilters, NameFilter } from "../metrics";
+import { sourceColor } from "../metrics/names";
 import { splitParts } from "./check";
 import { dateConflicts, sourceDates, type Computed } from "./tools";
 
@@ -179,10 +180,21 @@ export function present(question: string, text: string, used: Computed[], gaps: 
   answer.gaps = gaps;
 
   const sources = used.flatMap(sourceDates);
-  const lines = [...new Set(sources.map((s) => [s.name, longDate(s.date)].filter(Boolean).join(" · ")))];
+  const seen = new Set<string>();
+  const listed: AnswerSource[] = [];
+  for (const source of sources) {
+    const id = `${source.projectId}:${source.datasetId}`;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    listed.push({
+      name: source.name,
+      asOf: source.date ? longDate(source.date) : "",
+      color: sourceColor(source.preset),
+    });
+  }
+  answer.sources = listed;
   const dates = [...new Set(sources.map((s) => s.date).filter(Boolean))];
-  answer.sourceLine = lines.join("; ");
-  answer.asOf = dates.length > 1 ? answer.sourceLine : longDate(dates[0] ?? "");
+  answer.asOf = dates.length > 1 ? "Each row uses its own export date" : longDate(dates[0] ?? "");
 
   let shownFrom: Computed | undefined;
   for (const c of used) {

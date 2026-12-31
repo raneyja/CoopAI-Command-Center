@@ -44,9 +44,10 @@ test("evidence comes only from the results the model names", async () => {
 
   const finish = await answerChat([p], "When does the project finish?", history, mockModel(call("query_schedule"), say("It finishes Mar 2, 2027.\nUses: r2")));
   assert.equal(finish.evidence.length, 0);
-  assert.equal(finish.sourceLine, "Primavera P6 · Dec 6, 2026");
+  assert.deepEqual(finish.sources, [{ name: "Primavera P6", asOf: "Dec 6, 2026", color: "#9A9A96" }]);
 
   const outside = await answerChat([p], "What's the weather?", history, mockModel(say("That isn't in the project files.\nUses: none")));
+  assert.deepEqual(outside.sources, []);
   assert.equal(outside.sourceLine, "");
   assert.equal(outside.calls, undefined);
 
@@ -58,7 +59,7 @@ test("evidence comes only from the results the model names", async () => {
     say("Here is open punch by holder.\nUses: r1"),
   ));
   assert.equal(ranked.cardTitle, "Punch items by next action");
-  assert.equal(ranked.sourceLine, "Procore punch · Nov 30, 2026");
+  assert.deepEqual(ranked.sources, [{ name: "Procore punch", asOf: "Nov 30, 2026", color: "#F2A36B" }]);
   assert.equal(ranked.calls?.length, 1);
 
   const unnamed = await answerChat([p], "q", [], mockModel({ call: [["query_records", punch], ["query_schedule", {}]] }, say("9 open."), say("9 open.")));
@@ -69,13 +70,18 @@ test("evidence comes only from the results the model names", async () => {
   assert.equal(takeUsed("Uses: concrete and steel").ids, null);
 });
 
-test("the source line gives each source its own date in one format", async () => {
+test("each used source keeps its own name and one as-of date", async () => {
   const p = await loadDemo();
   const answer = await answerChat([p], "Punch and finish?", [], mockModel(
     { call: [["query_records", punch], ["query_schedule", {}]] },
     say("9 punch items are open and the project finishes Mar 2, 2027.\nUses: r1, r2"),
   ));
-  assert.equal(answer.sourceLine, "Procore punch · Nov 30, 2026; Primavera P6 · Dec 6, 2026");
+  assert.deepEqual(answer.sources, [
+    { name: "Procore punch", asOf: "Nov 30, 2026", color: "#F2A36B" },
+    { name: "Primavera P6", asOf: "Dec 6, 2026", color: "#9A9A96" },
+  ]);
+  assert.equal(answer.sourceLine, "");
+  assert.equal(answer.asOf, "Each row uses its own export date");
 });
 
 test("related names in another source are offered and disclosed", async () => {
