@@ -488,6 +488,11 @@ select {
 .rank { color: var(--muted); font-size: 12px; }
 
 .name-row { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; }
+.name-twice { margin: 0 0 8px; }
+.name-match { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.name-match .hint { margin: 0; }
+.name-match .ghost { padding: 4px 10px; font-size: 13px; }
+.undo-link { border: 0; background: transparent; color: var(--muted); font-size: 13px; padding: 0; cursor: pointer; }
 .edit-quiet {
   margin-left: auto;
   border: 0;

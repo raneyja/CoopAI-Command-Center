@@ -96,6 +96,46 @@ export function knownName(project: Pick<Project, "nameMatches">, kind: NameKind,
   return matched ? canonicalName(project, kind, matched) : "";
 }
 
+export type NameRow = { name: string; looksLike: string; alsoSeen: string[] };
+
+/** The Settings list, with look-alike names placed next to each other until someone decides. */
+export function settingsNameRows(project: Pick<Project, "nameMatches" | "keptApart" | "companies" | "trades">, kind: NameKind): NameRow[] {
+  const names = kind === "company" ? project.companies : project.trades;
+  const pairs = alikePairs(project, kind, names);
+  const looksLike = new Map<string, string>();
+  const followers = new Map<string, string[]>();
+  for (const [first, second] of pairs) {
+    looksLike.set(nameKey(second), first);
+    followers.set(nameKey(first), [...(followers.get(nameKey(first)) ?? []), second]);
+  }
+  const seen = new Set<string>();
+  const ordered: string[] = [];
+  const place = (name: string) => {
+    const key = nameKey(name);
+    if (!key || seen.has(key)) return;
+    seen.add(key);
+    ordered.push(name);
+    for (const next of followers.get(key) ?? []) place(next);
+  };
+  for (const name of names) {
+    if (!looksLike.has(nameKey(name))) place(name);
+  }
+  for (const name of names) place(name);
+  const matches = (project.nameMatches ?? []).filter((match) => match.kind === kind);
+  return ordered.map((name) => ({
+    name,
+    looksLike: looksLike.get(nameKey(name)) ?? "",
+    alsoSeen: matches.filter((match) => nameKey(match.to) === nameKey(name)).map((match) => match.from),
+  }));
+}
+
+/** One short line when look-alike names on the list are still undecided. */
+export function undecidedLine(kind: NameKind, count: number) {
+  if (count <= 0) return "";
+  const noun = kind === "company" ? (count === 1 ? "company" : "companies") : count === 1 ? "trade" : "trades";
+  return `${count} ${noun} may be listed twice.`;
+}
+
 /** Pairs of names in use that look like one company or trade and were not kept apart. */
 export function alikePairs(project: Pick<Project, "nameMatches" | "keptApart">, kind: NameKind, names: string[]) {
   const list = [...new Map(names.filter(Boolean).map((name) => [nameKey(canonicalName(project, kind, name)), canonicalName(project, kind, name)])).values()];

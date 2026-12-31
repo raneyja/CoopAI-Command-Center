@@ -111,7 +111,7 @@ export default async function ReviewPage({
           <p key={line}>{line}</p>
         ))}
       </section>
-      <NameSuggestions projectId={project.id} suggestions={suggestions} canDecide back={`/projects/${project.id}/sources/import/review`} />
+      <NameSuggestions projectId={project.id} suggestions={suggestions} canDecide={role === "admin"} back={`/projects/${project.id}/sources/import/review`} />
       <section className="card">
         <ImportSaveForm kind="accept" action={acceptFile} fileName={draft.fileName} error={saveFail}>
           <input type="hidden" name="projectId" value={project.id} />

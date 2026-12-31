@@ -62,6 +62,58 @@ export function rankingProblem(question: string, used: Used[]): string {
   return "";
 }
 
+const LOW = /\b(fewest|least|lowest|smallest)\b/i;
+
+function groupCounts(c: Computed) {
+  if (c.kind === "progress") return [];
+  return c.result.groups.map((group) => ({ label: group.label, count: group.count }));
+}
+
+function leadersOf(counts: Map<string, number>, low: boolean) {
+  const values = [...counts.values()];
+  if (!values.length) return [] as string[];
+  const target = low ? Math.min(...values) : Math.max(...values);
+  return [...counts.entries()].filter(([, count]) => count === target).map(([label]) => label).sort();
+}
+
+/** True when treating look-alike names as one company or trade would change who leads. */
+export function rankingCouldChange(question: string, used: Used[]) {
+  if (!asksForRanking(question)) return false;
+  const low = LOW.test(question);
+  for (const u of used) {
+    const c = u.computed;
+    if (!c?.result.ranking || !(c.result.alikeNames ?? []).length) continue;
+    if (c.kind === "progress") return true;
+    const counts = new Map(groupCounts(c).map((group) => [group.label, group.count]));
+    if (!counts.size) continue;
+    const before = leadersOf(counts, low).join("\0");
+    const after = new Map(counts);
+    for (const pair of c.result.alikeNames ?? []) {
+      const [a, b] = pair.names;
+      const sum = (after.get(a) ?? 0) + (after.get(b) ?? 0);
+      const keep = leadersOf(counts, low).includes(b) && !leadersOf(counts, low).includes(a) ? b : a;
+      after.delete(a);
+      after.delete(b);
+      after.set(keep, sum);
+    }
+    if (leadersOf(after, low).join("\0") !== before) return true;
+  }
+  return false;
+}
+
+function namesLeader(used: Used[], text: string) {
+  const leaders = used.flatMap((u) => u.computed?.result.ranking?.leaders ?? []);
+  if (!text) return leaders.length > 0;
+  return leaders.some((name) => text.toLowerCase().includes(name.toLowerCase()));
+}
+
+/** Drops a ranking winner when look-alike names could change who leads. */
+export function withoutUnsettledWinner(question: string, text: string, used: Used[]) {
+  if (!rankingCouldChange(question, used) || !namesLeader(used, text)) return text;
+  const kept = splitParts(text).filter((part) => !namesLeader(used, part));
+  return kept.join(" ");
+}
+
 const has = (text: string, n: number) => new RegExp(`(?<![\\d.,])${n}(?![\\d]|[.,]\\d)`).test(text.replace(/(\d),(\d{3})/g, "$1$2"));
 const mentions = (text: string, name: string) => text.toLowerCase().includes(name.toLowerCase());
 
@@ -84,7 +136,7 @@ export function requiredNotes(question: string, used: Used[], context: Used[]): 
     for (const [i, pair] of (c.result.alikeNames ?? []).entries()) {
       notes.push({
         note: alikeSentences(c)[i]!,
-        said: (text) => mentions(text, pair.names[0]) && mentions(text, pair.names[1]) && /\b(match\w*|combin\w*|same|separat\w*|apart|together)\b/i.test(text),
+        said: (text) => mentions(text, pair.names[0]) && mentions(text, pair.names[1]) && /\bsettings\b/i.test(text) && /\b(may be the same|same company|same trade)\b/i.test(text),
       });
     }
     const conflict = conflictSentence(c);

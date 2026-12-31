@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { answerChat } from "../lib/chat/loop";
 import { columnsFor } from "../lib/import";
-import { looksAlike } from "../lib/name-match";
+import { looksAlike, settingsNameRows } from "../lib/name-match";
 import { importSuggestions } from "../lib/name-suggest";
 import { queryProgress, queryRecords } from "../lib/metrics";
 import type { ImportDraft, Person, Project } from "../lib/types";
@@ -87,10 +87,10 @@ test("the demo suggests a near-duplicate company, and confirming combines counts
   // The chat says so and asks, and does not add the counts together.
   const mock = mockModel(
     call("query_records", { sources: ["procore-punch"], groupBy: "company" }),
-    say((results) => `${results[0].groups[0].label} has the most punch items.\nUses: r1`),
+    say("The punch items are counted by company.\nUses: r1"),
   );
   const answer = await answerChat([seen.project], "Which company has the most punch items?", [], mock);
-  assert.match(`${answer.lead} ${answer.rest}`, /Voltex Electric and Voltex Electrical look like the same company.*Should they be matched\?/);
+  assert.match(`${answer.lead} ${answer.rest}`, /Voltex Electric and Voltex Electrical may be the same company.*Settings, then Companies/);
 
   assert.ok((await store.decideNameMatch(S, ada, id, { kind: "company", raw: "Voltex Electrical", to: "Voltex Electric", keep: true })).ok);
   seen = await byCompany(store, id);
@@ -174,4 +174,54 @@ test("a viewer cannot decide a match", async () => {
   await addStandard(ada, viewer, id);
   const result = await store.decideNameMatch(S, viewer, id, { kind: "company", raw: "North Co.", to: "North Co", keep: true });
   assert.equal(result.ok, false);
+});
+
+test("the Companies page offers the match for two look-alike names already on a project", async () => {
+  const store = await import("../lib/store");
+  const id = await projectWith(store, "Look-alike job", ["Northline Mechanical", "Voltex Electric", "Voltex Electrical"], []);
+  const project = (await store.projectShell(S, id, ada))!;
+  const rows = settingsNameRows(project, "company");
+  const electric = rows.findIndex((row) => row.name === "Voltex Electric");
+  const electrical = rows.findIndex((row) => row.name === "Voltex Electrical");
+  assert.equal(electrical, electric + 1);
+  assert.equal(rows[electrical]!.looksLike, "Voltex Electric");
+  assert.equal(rows[electric]!.looksLike, "");
+  const page = readFileSync("app/projects/[id]/settings/companies/page.tsx", "utf8");
+  const list = readFileSync("components/NameList.tsx", "utf8");
+  assert.match(page, /NameList/);
+  assert.match(list, /Looks like/);
+  assert.match(list, /Same company/);
+  assert.match(list, /Keep separate/);
+  assert.doesNotMatch(page, /Names that look the same/);
+});
+
+test("a ranking does not name a winner while look-alike companies could change who leads", async () => {
+  const store = await import("../lib/store");
+  const id = await projectWith(store, "Ranking job", ["Northline Mechanical", "Voltex Electric", "Voltex Electrical"], ["Electrical"]);
+  await accept(store, id, punch("Rank punch", "Hall A", [
+    ["1", "Electrical", "Northline Mechanical"],
+    ["2", "Electrical", "Northline Mechanical"],
+    ["3", "Electrical", "Northline Mechanical"],
+    ["4", "Electrical", "Voltex Electric"],
+    ["5", "Electrical", "Voltex Electric"],
+    ["6", "Electrical", "Voltex Electrical"],
+    ["7", "Electrical", "Voltex Electrical"],
+  ], "2026-12-15"));
+  const project = (await store.projectFor(S, id, ada))!;
+  const ranked = queryRecords([project], { sources: ["procore-punch"], groupBy: "company" });
+  assert.ok(ranked.ok);
+  assert.equal(ranked.groups[0]!.label, "Northline Mechanical");
+  assert.equal(ranked.groups.find((group) => group.label === "Voltex Electric")!.count + ranked.groups.find((group) => group.label === "Voltex Electrical")!.count, 4);
+  const answer = await answerChat([project], "Which company has the most punch items?", [], mockModel(
+    call("query_records", { sources: ["procore-punch"], groupBy: "company" }),
+    say("Northline Mechanical has the most punch items with 3.\nUses: r1"),
+    say("Northline Mechanical has the most punch items with 3.\nUses: r1"),
+  ));
+  const text = `${answer.lead} ${answer.rest}`;
+  assert.match(text, /Voltex Electric and Voltex Electrical may be the same company/);
+  assert.match(text, /Settings, then Companies/);
+  assert.doesNotMatch(text, /Northline Mechanical has the most/);
+  assert.doesNotMatch(text, /\b7\b/);
+  assert.doesNotMatch(text, /couldn't be confirmed/);
+  assert.equal(answer.visual, "none");
 });

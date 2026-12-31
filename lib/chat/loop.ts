@@ -5,7 +5,7 @@ import { addName, addResult, addTyped, checkText, describeFailures, emptyFacts, 
 import { ModelFailure, modelRequest, openAiModel, outputText, replayable, type ChatModel, type ModelItem, type ModelRequest } from "./model";
 import { present, summarize } from "./present";
 import { systemPrompt } from "./prompt";
-import { rankingProblem, requiredNotes, swapProblem, takeUsed, type Used } from "./rules";
+import { rankingCouldChange, rankingProblem, requiredNotes, swapProblem, takeUsed, withoutUnsettledWinner, type Used } from "./rules";
 import { TOOLS, cleanArgs, runTool, toolError, type Computed } from "./tools";
 
 export const HISTORY_TURNS = 8;
@@ -148,9 +148,16 @@ export async function answerChat(projects: Project[], question: string, history:
   };
 
   const finish = (text: string, used: Used[], gaps: string[] = []) => {
-    const missing = requiredNotes(question, used, [...known.values()]).filter((n) => !n.said(text)).map((n) => n.note);
-    const full = missing.length ? `${text}${text.includes("\n") ? "\n" : " "}${missing.join(" ")}` : text;
+    const spoken = withoutUnsettledWinner(question, text, used);
+    const missing = requiredNotes(question, used, [...known.values()]).filter((n) => !n.said(spoken)).map((n) => n.note);
+    const full = missing.length ? `${spoken}${spoken.includes("\n") ? "\n" : spoken ? " " : ""}${missing.join(" ")}` : spoken;
     const answer = present(question, full, used.flatMap((d): Computed[] => (d.computed ? [d.computed] : [])), gaps);
+    // A ranking table would still put one look-alike name in front while the names are undecided.
+    if (rankingCouldChange(question, used)) {
+      answer.visual = "none";
+      answer.rank = [];
+      answer.cardTitle = "";
+    }
     // Results are recomputed on later turns, so only the outcome is kept.
     if (used.length) answer.calls = used.map(({ call }) => ({ ...call, result: { ok: call.result.ok === true } }));
     return answer;
@@ -160,10 +167,11 @@ export async function answerChat(projects: Project[], question: string, history:
   let draftUsed: Used[] = [];
 
   const verifiedOnly = () => {
+    const fallback = (draftUsed.some((d) => d.computed) ? draftUsed : done).filter((d) => d.computed);
+    if (fallback.length && rankingCouldChange(question, fallback)) return finish("", fallback);
     const scoped = factsOf(draftUsed);
     const kept = rankingProblem(question, draftUsed) ? [] : splitParts(draft).filter((part) => checkText(part, scoped).length === 0);
     if (kept.length) return finish(kept.join("\n"), draftUsed, [UNVERIFIED]);
-    const fallback = (draftUsed.some((d) => d.computed) ? draftUsed : done).filter((d) => d.computed);
     if (fallback.length && !rankingProblem(question, fallback)) {
       return finish(fallback.map((d) => summarize(d.computed!)).join("\n"), fallback, [UNVERIFIED]);
     }
@@ -209,7 +217,10 @@ export async function answerChat(projects: Project[], question: string, history:
       const { used, problem } = choose(text, ids);
       const failures = checkText(text, factsOf(used));
       const ranking = problem ? "" : rankingProblem(question, used);
-      if (text && !problem && !ranking && failures.length === 0) {
+      const winner = !problem && !ranking && rankingCouldChange(question, used) && withoutUnsettledWinner(question, text, used) !== text
+        ? "Look-alike names could change this ranking. Do not name a winner. Say the names may be the same company or trade, and name the Settings page to decide on."
+        : "";
+      if (text && !problem && !ranking && !winner && failures.length === 0) {
         const swap = nudged || !allowTools ? "" : swapProblem(question, previous, used);
         if (!swap) return finish(text, used);
         nudged = true;
@@ -220,7 +231,7 @@ export async function answerChat(projects: Project[], question: string, history:
       }
       const reason = !text
         ? "The answer was empty."
-        : problem || ranking || `These are not in the results you named: ${describeFailures(failures)}.`;
+        : problem || ranking || winner || `These are not in the results you named: ${describeFailures(failures)}.`;
       log(`answer check failed${retried ? " after retry" : ""}: ${reason}`);
       if (text) {
         draft = text;

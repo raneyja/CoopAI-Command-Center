@@ -1,7 +1,6 @@
-import { addCompany, renameCompany } from "@/app/actions";
-import { EditScope, NameEdit } from "@/components/NameEdit";
+import { addCompany } from "@/app/actions";
 import { first, Notice } from "@/components/Notice";
-import { MatchedNames } from "@/components/MatchedNames";
+import { NameList } from "@/components/NameList";
 import { SettingsFrame } from "@/components/SettingsFrame";
 import { openManagedProject } from "@/lib/project-page";
 
@@ -22,25 +21,7 @@ export default async function CompaniesPage({
       <Notice n={first(query.n)} name={first(query.name)} child={first(query.child)} parent={first(query.parent)} structure={first(query.structure)} added={first(query.added)} skipped={first(query.skipped)} what={first(query.what)} />
       <section className="card">
         <h2>Companies</h2>
-        {project.companies.length === 0 ? (
-          <p>No companies on this project.</p>
-        ) : (
-          <EditScope>
-            <ul className="tree">
-              {project.companies.map((company) => (
-                <li className="place" key={company}>
-                  <NameEdit
-                    id={company}
-                    name={company}
-                    action={renameCompany}
-                    fields={{ projectId: project.id, from: company }}
-                    canEdit={role === "admin"}
-                  />
-                </li>
-              ))}
-            </ul>
-          </EditScope>
-        )}
+        <NameList project={project} kind="company" admin={role === "admin"} />
         {role === "admin" ? (
           <form action={addCompany} className="add-place stack">
             <input type="hidden" name="projectId" value={project.id} />
@@ -57,7 +38,6 @@ export default async function CompaniesPage({
           <p>An admin changes the companies on this project.</p>
         )}
       </section>
-      <MatchedNames project={project} kind="company" admin={role === "admin"} />
     </SettingsFrame>
   );
 }
