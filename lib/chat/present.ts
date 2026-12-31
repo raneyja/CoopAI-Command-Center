@@ -125,7 +125,10 @@ function caveats(c: Computed) {
 
 /** Names that look like one company or trade. They stay counted apart until a person matches them. */
 export function alikeSentences(c: Computed) {
-  return (c.result.alikeNames ?? []).map((pair) => `${pair.names[0]} and ${pair.names[1]} look like the same ${pair.kind}. They are counted separately until someone matches them on the project. Should they be matched?`);
+  return (c.result.alikeNames ?? []).map((pair) => {
+    const page = pair.kind === "company" ? "Companies" : "Trades";
+    return `${pair.names[0]} and ${pair.names[1]} may be the same ${pair.kind}. Decide on Settings, then ${page}.`;
+  });
 }
 
 /** A code-written sentence for one result, used where no model text is available. */

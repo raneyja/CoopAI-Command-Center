@@ -69,7 +69,7 @@ export default async function ValuesPage({
           what={first(query.what)}
         />
       )}
-      <NameSuggestions projectId={project.id} suggestions={suggestions} canDecide />
+      <NameSuggestions projectId={project.id} suggestions={suggestions} canDecide={role === "admin"} />
       <AddMissingPlaces
         projectId={project.id}
         values={missingValues(draft, project)}

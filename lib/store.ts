@@ -1549,7 +1549,7 @@ export async function decideNameMatch(
   return update(stage, (store) => {
     const project = heldProject(store, projectId, person);
     if (!project) return { ok: false, code: "missing-project" };
-    const gate = mayImport(seatRole(store, project, person));
+    const gate = mayAdmin(seatRole(store, project, person));
     if (!gate.ok) return gate;
     const kind = input.kind;
     const list = kind === "company" ? "companies" : "trades";
