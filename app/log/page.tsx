@@ -1,6 +1,7 @@
 import { LockedWork } from "@/components/LockedWork";
 import { LogTable } from "@/components/CustomerLogCard";
 import { Shell } from "@/components/Shell";
+import { seatWord, shellPerson } from "@/lib/shell-person";
 import { customerLog, customerSeat, listProjectShells, subscriptionLock } from "@/lib/store";
 import { redirect } from "next/navigation";
 import { coopaiSignInOn } from "@/lib/signin-config";
@@ -17,13 +18,13 @@ export default async function CustomerLogPage() {
     );
   }
   const lock = await subscriptionLock(viewer.stage, viewer);
-  if (lock) return <LockedWork viewerName={viewer.name} sentence={lock.sentence} />;
+  if (lock) return <LockedWork {...shellPerson(viewer)} sentence={lock.sentence} />;
   const seat = await customerSeat(viewer.stage, viewer);
   const listed = await customerLog(viewer.stage, viewer);
   const projects = await listProjectShells(viewer.stage, viewer);
   if (!seat || seat.role !== "admin" || !listed) {
     return (
-      <Shell viewerName={viewer.name} projects={projects.map((project) => ({ id: project.id, name: project.name }))}>
+      <Shell {...shellPerson(viewer, seatWord(seat?.role))} projects={projects.map((project) => ({ id: project.id, name: project.name }))}>
         <h1>This page is not here.</h1>
       </Shell>
     );
@@ -31,8 +32,7 @@ export default async function CustomerLogPage() {
 
   return (
     <Shell
-      viewerName={viewer.name}
-      viewerRole="Admin"
+      {...shellPerson(viewer, "Admin")}
       projects={projects.map((project) => ({ id: project.id, name: project.name }))}
       peopleHref="/people"
       logHref="/log"

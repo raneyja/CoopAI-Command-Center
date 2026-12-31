@@ -1,6 +1,7 @@
 import { first, Notice } from "@/components/Notice";
 import { Shell } from "@/components/Shell";
 import { coopaiSignInOn } from "@/lib/signin-config";
+import { shellPerson } from "@/lib/shell-person";
 import { readPendingInvite } from "@/lib/store";
 import { currentViewer } from "@/lib/viewer";
 import { redirect } from "next/navigation";
@@ -17,7 +18,7 @@ export default async function PendingInvitePage({
   const invite = await readPendingInvite(viewer.stage, viewer.email);
 
   return (
-    <Shell viewerName={viewer.name} projects={[]}>
+    <Shell {...shellPerson(viewer)} projects={[]}>
       <Notice n={first(query.n)} name={first(query.name)} />
       {invite.status === "missing" ? (
         <h1>That invite link is not here.</h1>

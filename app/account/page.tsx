@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { Shell } from "@/components/Shell";
 import { userHasPassword } from "@/lib/auth";
 import { googleReady, coopaiSignInOn } from "@/lib/signin-config";
+import { seatWord, shellPerson } from "@/lib/shell-person";
 import { customerSeat, listProjectShells } from "@/lib/store";
 import { currentViewer } from "@/lib/viewer";
 
@@ -22,8 +23,7 @@ export default async function AccountPage({
 
   return (
     <Shell
-      viewerName={viewer.name}
-      viewerRole={seat?.role === "standard" ? "Standard user" : seat?.role === "admin" ? "Admin" : undefined}
+      {...shellPerson(viewer, seatWord(seat?.role))}
       projects={projects.map((project) => ({ id: project.id, name: project.name }))}
       peopleHref={seat?.role === "admin" ? "/people" : undefined}
       logHref={seat?.role === "admin" ? "/log" : undefined}

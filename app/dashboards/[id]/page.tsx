@@ -4,6 +4,7 @@ import { LockedWork } from "@/components/LockedWork";
 import { first, Notice } from "@/components/Notice";
 import { Shell } from "@/components/Shell";
 import { dashboardCharts } from "@/lib/chat/dashboard";
+import { seatWord, shellPerson } from "@/lib/shell-person";
 import { customerSeat, listChats, loadHistory, portfolioDashboards, savedBy, subscriptionLock } from "@/lib/store";
 import { visibleProjectsWithRows } from "@/lib/project-page";
 import { redirect } from "next/navigation";
@@ -28,7 +29,7 @@ export default async function PortfolioDashboardPage({
     );
   }
   const lock = await subscriptionLock(viewer.stage, viewer);
-  if (lock) return <LockedWork viewerName={viewer.name} sentence={lock.sentence} />;
+  if (lock) return <LockedWork {...shellPerson(viewer)} sentence={lock.sentence} />;
   const dashboard = (await portfolioDashboards(viewer.stage, viewer)).find((item) => item.id === id);
   if (!dashboard || !savedBy(dashboard, viewer)) notFound();
   const [charts, seat, chats] = await Promise.all([
@@ -38,7 +39,7 @@ export default async function PortfolioDashboardPage({
   ]);
   const canSave = (seat?.role === "admin" || (seat?.role === "standard" && projects.length > 0)) && savedBy(dashboard, viewer);
   return (
-    <Shell viewerName={viewer.name} projects={projects.map((project) => ({ id: project.id, name: project.name }))} chats={chats}>
+    <Shell {...shellPerson(viewer, seatWord(seat?.role))} projects={projects.map((project) => ({ id: project.id, name: project.name }))} chats={chats}>
       <Notice n={first(query.n)} name={first(query.name)} child={first(query.child)} parent={first(query.parent)} structure={first(query.structure)} />
       <DashboardBoard projectId="" dashboard={dashboard} charts={charts} canSave={canSave} base="/" library="/dashboards" />
     </Shell>

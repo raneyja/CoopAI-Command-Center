@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
+import { AccountMenu } from "@/components/AccountMenu";
 import { RecentChats } from "@/components/RecentChats";
 import { NEW_CHAT } from "@/lib/recent-chats";
 import type { RailChat } from "@/lib/recent-chats";
@@ -11,6 +12,7 @@ type ProjectLink = { id: string; name: string };
 
 export function Shell({
   viewerName,
+  viewerEmail,
   viewerRole,
   projects,
   project,
@@ -22,6 +24,7 @@ export function Shell({
   children,
 }: {
   viewerName: string;
+  viewerEmail?: string;
   viewerRole?: string;
   projects: ProjectLink[];
   project?: ProjectLink;
@@ -148,18 +151,7 @@ export function Shell({
           )}
         </div>
         {viewerName ? (
-          <div className="side-foot">
-            <div>{viewerName}</div>
-            {viewerRole ? <div className="foot-role">{viewerRole}</div> : null}
-            <Link className="nav-link" href="/account">
-              Account
-            </Link>
-            <form method="post" action="/api/sign-out">
-              <button className="ghost" type="submit">
-                Sign out
-              </button>
-            </form>
-          </div>
+          <AccountMenu name={viewerName} email={viewerEmail} role={viewerRole} />
         ) : (
           <div className="side-foot" />
         )}
@@ -180,15 +172,6 @@ export function Shell({
             ) : (
               crumb
             )}
-          </div>
-          <div className="top-meta">
-            {hideWork ? null : (
-              <details className="help">
-                <summary>Help</summary>
-                <p>Portfolio lists every project. Open one for its places, questions, and dashboards.</p>
-              </details>
-            )}
-            {viewerName ? <span className="viewer-name">{viewerName}</span> : null}
           </div>
         </header>
         <div className="content">{children}</div>

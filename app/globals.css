@@ -69,10 +69,112 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .side-scroll { flex: 1; overflow: auto; padding: 8px 12px 28px; }
 
 .side-foot {
+  position: relative;
   border-top: 1px solid var(--line);
-  padding: 14px 20px 18px;
+  padding: 10px 12px 14px;
   color: var(--text);
   font-size: 14px;
+}
+
+.account-chip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin: 0;
+  padding: 8px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.account-chip:hover,
+.account-chip[aria-expanded="true"] {
+  background: var(--active);
+}
+
+.account-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--active);
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.account-chip-text {
+  min-width: 0;
+  flex: 1;
+}
+
+.account-chip-name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+}
+
+.account-menu {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: calc(100% + 8px);
+  z-index: 30;
+  padding: 8px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
+}
+
+.account-menu-id {
+  padding: 8px 10px 10px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+}
+
+.account-menu-name {
+  font-size: 14px;
+}
+
+.account-menu-email,
+.account-menu-role {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.account-item {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--soft);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.account-item:hover {
+  background: var(--active);
+  color: var(--text);
+}
+
+.account-menu form {
+  margin: 0;
 }
 
 .nav-label {
@@ -163,25 +265,6 @@ button.question {
 .crumb-phone { display: none; }
 .crumb-desk { display: inline; }
 
-.top-meta { margin-left: auto; display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; flex: none; }
-.viewer-name { white-space: nowrap; }
-
-.help summary { cursor: pointer; list-style: none; }
-.help summary::-webkit-details-marker { display: none; }
-
-.help p {
-  position: absolute;
-  right: 20px;
-  top: 48px;
-  width: min(280px, calc(100vw - 40px));
-  margin: 0;
-  padding: 12px 14px;
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  color: var(--text);
-  z-index: 5;
-}
 
 .content { padding: 28px 32px 72px; }
 .content:has(.talk) {
