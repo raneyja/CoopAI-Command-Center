@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
 import { RecentChats } from "@/components/RecentChats";
+import { NEW_CHAT } from "@/lib/recent-chats";
 import type { RailChat } from "@/lib/recent-chats";
 
 type ProjectLink = { id: string; name: string };
@@ -18,7 +19,6 @@ export function Shell({
   hideWork = false,
   peopleHref,
   logHref,
-  operatorHref,
   children,
 }: {
   viewerName: string;
@@ -30,7 +30,6 @@ export function Shell({
   hideWork?: boolean;
   peopleHref?: string;
   logHref?: string;
-  operatorHref?: string;
   children: React.ReactNode;
 }) {
   const path = usePathname();
@@ -72,21 +71,15 @@ export function Shell({
           CoopAI
         </Link>
         <div className="side-scroll">
-          {hideWork ? (
-            operatorHref ? (
-              <Link className="nav-link" href={operatorHref}>
-                Operator
-              </Link>
-            ) : null
-          ) : (
+          {hideWork ? null : (
             <>
               <Link className={path === "/" ? "nav-link active" : "nav-link"} href="/">
                 Portfolio
               </Link>
               {project ? null : (
-                <a className="nav-link" href="/">
+                <Link className="nav-link" onClick={startNewChat} href="/">
                   New chat
-                </a>
+                </Link>
               )}
               {project ? null : (
                 <Link className={path.startsWith("/dashboards") ? "nav-link active" : "nav-link"} href="/dashboards">
@@ -103,11 +96,6 @@ export function Shell({
                   Log
                 </Link>
               )}
-              {project || !operatorHref ? null : (
-                <Link className="nav-link" href={operatorHref}>
-                  Operator
-                </Link>
-              )}
               {project ? (
                 <>
                   <div className="nav-label">Project</div>
@@ -117,9 +105,9 @@ export function Shell({
                   <Link className={linkClass(section, "Assistant")} href={`/projects/${project.id}/assistant`}>
                     Assistant
                   </Link>
-                  <a className="nav-link" href={`/projects/${project.id}/assistant`}>
+                  <Link className="nav-link" onClick={startNewChat} href={`/projects/${project.id}/assistant`}>
                     New chat
-                  </a>
+                  </Link>
                   <Link className={linkClass(section, "Dashboards")} href={`/projects/${project.id}/dashboards`}>
                     Dashboards
                   </Link>
@@ -141,11 +129,6 @@ export function Shell({
                   {logHref ? (
                     <Link className={path.startsWith("/log") ? "nav-link active" : "nav-link"} href={logHref}>
                       Log
-                    </Link>
-                  ) : null}
-                  {operatorHref ? (
-                    <Link className="nav-link" href={operatorHref}>
-                      Operator
                     </Link>
                   ) : null}
                   {viewerName ? <RecentChats chats={chats} base={`/projects/${project.id}/assistant`} /> : null}
@@ -209,6 +192,12 @@ export function Shell({
       </div>
     </div>
   );
+}
+
+function startNewChat() {
+  const box = document.getElementById("nav-toggle") as HTMLInputElement | null;
+  if (box) box.checked = false;
+  window.dispatchEvent(new Event(NEW_CHAT));
 }
 
 function sectionName(path: string) {

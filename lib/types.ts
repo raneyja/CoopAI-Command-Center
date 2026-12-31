@@ -227,6 +227,8 @@ export type ImportVersion = {
   needsReview?: boolean;
   scheduleDates?: "current";
   needsScheduleReimport?: boolean;
+  /** Changes whenever the stored records of this version are rewritten. */
+  revision?: string;
 };
 
 export type RejectedImport = {

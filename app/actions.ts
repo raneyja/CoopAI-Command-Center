@@ -9,7 +9,7 @@ import {
   deleteProjectRecord,
   invitePeopleRecord,
   removeMemberRecord,
-  projectFor,
+  projectShell,
   removePlaceRecord,
   renamePlaceRecord,
   renameMemberRecord,
@@ -68,7 +68,7 @@ export async function addPlace(formData: FormData) {
     rank: String(formData.get("rank") ?? ""),
     parentId: String(formData.get("parentId") ?? ""),
   }));
-  revalidatePath(back);
+  revalidatePath("/", "layout");
   finish(back, "place", result);
 }
 
@@ -83,7 +83,7 @@ export async function renamePlaceAction(formData: FormData) {
     String(formData.get("placeId") ?? ""),
     String(formData.get("name") ?? ""),
   ));
-  revalidatePath(back);
+  revalidatePath("/", "layout");
   if (!result.ok) redirect(`${back}?${failQuery(result)}`);
   redirect(back);
 }
@@ -93,7 +93,7 @@ export async function removePlaceAction(formData: FormData) {
   const back = `/projects/${id}/settings/locations`;
   const viewer = await requireViewer(back);
   const result = (await removePlaceRecord(viewer.stage, asPerson(viewer), id, String(formData.get("placeId") ?? "")));
-  revalidatePath(back);
+  revalidatePath("/", "layout");
   if (!result.ok) redirect(`${back}?${failQuery(result)}`);
   redirect(back);
 }
@@ -117,7 +117,7 @@ async function renameNamed(formData: FormData, list: "trades" | "companies", bac
     String(formData.get("from") ?? ""),
     String(formData.get("name") ?? ""),
   ));
-  revalidatePath(back);
+  revalidatePath("/", "layout");
   if (!result.ok) redirect(`${back}?${failQuery(result)}`);
   redirect(back);
 }
@@ -130,7 +130,7 @@ export async function renamePerson(formData: FormData) {
     memberId: String(formData.get("memberId") ?? ""),
     name: String(formData.get("name") ?? ""),
   }));
-  revalidatePath(back);
+  revalidatePath("/", "layout");
   if (!result.ok) redirect(`${back}?${failQuery(result)}`);
   redirect(back);
 }
@@ -147,7 +147,7 @@ async function addNamed(formData: FormData, list: "trades" | "companies", back: 
   const id = String(formData.get("projectId") ?? "");
   const viewer = await requireViewer(back);
   const result = (await addProjectName(viewer.stage, asPerson(viewer), id, list, String(formData.get("name") ?? "")));
-  revalidatePath(back);
+  revalidatePath("/", "layout");
   finish(back, list === "trades" ? "trade" : "company", result);
 }
 
@@ -164,7 +164,7 @@ export async function invitePerson(formData: FormData) {
     people: String(formData.get("people") ?? ""),
     role: String(formData.get("role") ?? ""),
   }));
-  revalidatePath(back);
+  revalidatePath("/", "layout");
   finish(back, "person", result);
 }
 
@@ -189,7 +189,7 @@ export async function removePerson(formData: FormData) {
   const result = (await removeMemberRecord(viewer.stage, asPerson(viewer), id, memberId));
   revalidatePath("/", "layout");
   if (!result.ok) redirect(`${back}?${failQuery(result)}`);
-  const still = (await projectFor(viewer.stage, id, asPerson(viewer)));
+  const still = (await projectShell(viewer.stage, id, asPerson(viewer)));
   redirect(still ? back : "/");
 }
 

@@ -11,7 +11,7 @@ import {
   beginImport,
   cancelImport,
   matchCurrentPlaces,
-  projectFor,
+  projectShell,
   rememberImportStep,
   removeDataset,
   roleForProject,
@@ -42,7 +42,7 @@ export async function uploadFile(formData: FormData) {
   const named = datasetName(String(formData.get("datasetName") ?? ""));
   if (!named.ok) redirect(`${again}&${failQuery(named)}`);
   const bytes = Buffer.from(await file.arrayBuffer());
-  const project = (await projectFor(viewer.stage, id, viewer));
+  const project = (await projectShell(viewer.stage, id, viewer));
   const saved = project?.datasets.find((item) => item.name.toLowerCase() === named.name.toLowerCase()) ?? null;
   const preset = asPreset(String(formData.get("preset") ?? "")) || saved?.preset || "";
   if (preset === "cxalloy-issues" && !saved) redirect(`${again}&${failQuery({ ok: false, code: "bad-file" })}`);
@@ -69,9 +69,9 @@ export async function uploadFile(formData: FormData) {
     trades: [],
     companies: [],
   }));
-  revalidatePath(back);
+  revalidatePath("/", "layout");
   if (!result.ok && result.code === "rejected-file") {
-    const again = (await projectFor(viewer.stage, id, viewer));
+    const again = (await projectShell(viewer.stage, id, viewer));
     const dataset = again?.datasets.find((item) => item.name.toLowerCase() === named.name.toLowerCase());
     if (dataset) redirect(`/projects/${id}/sources/${dataset.id}/history?${failQuery(result)}`);
   }
@@ -88,11 +88,11 @@ export async function continueImport(formData: FormData) {
     dateOrder: String(formData.get("dateOrder") ?? ""),
   }));
   if (!result.ok) redirect(`${back}?${failQuery(result)}`);
-  const project = (await projectFor(viewer.stage, id, viewer));
+  const project = (await projectShell(viewer.stage, id, viewer));
   const draft = project?.draft;
   if (!project || !draft) redirect(`${back}?${failQuery({ ok: false, code: "missing-import" })}`);
   const saved = project.datasets.find((item) => item.name.toLowerCase() === draft.datasetName.toLowerCase()) ?? null;
-  revalidatePath(back);
+  revalidatePath("/", "layout");
   if (!columnGate(draft.columns, draft.preset || "").ok) {
     await rememberImportStep(viewer.stage, viewer, id, "columns");
     redirect(`/projects/${id}/sources/import/columns`);
@@ -115,7 +115,7 @@ export async function saveColumnMap(formData: FormData) {
   const id = String(formData.get("projectId") ?? "");
   const back = `/projects/${id}/sources/import/columns`;
   const viewer = await requireViewer(back);
-  const project = (await projectFor(viewer.stage, id, viewer));
+  const project = (await projectShell(viewer.stage, id, viewer));
   const headers = project?.draft?.headers ?? [];
   const columns: ColumnChoice[] = headers.map((header, index) => {
     const posted = formData.get(`use-${index}`);
@@ -126,7 +126,7 @@ export async function saveColumnMap(formData: FormData) {
     };
   });
   const result = (await saveColumns(viewer.stage, viewer, id, columns));
-  revalidatePath(back);
+  revalidatePath("/", "layout");
   if (!result.ok) redirect(`${back}?${failQuery(result)}`);
   await rememberImportStep(viewer.stage, viewer, id, "values");
   redirect(`/projects/${id}/sources/import/values`);
@@ -154,7 +154,7 @@ export async function addMissingValues(formData: FormData) {
   const result = datasetId
     ? await addMissingQualityPlaces(viewer.stage, viewer, id, datasetId, confirmed)
     : await addMissingValueRecords(viewer.stage, viewer, id, confirmed);
-  revalidatePath(quality);
+  revalidatePath("/", "layout");
   if (!result.ok) redirect(`${quality}?${failQuery(result)}`);
   redirect(`${quality}?n=added&added=${result.added}&skipped=${result.skipped}&what=value`);
 }
@@ -163,7 +163,7 @@ export async function saveMatch(projectId: string, kind: "places" | "statuses" |
   const viewer = await currentViewer();
   if (!viewer) return { ok: false as const, code: "sign-in" as const };
   const result = await saveMatchRecord(viewer.stage, viewer, projectId, kind, raw, to);
-  revalidatePath(`/projects/${projectId}/sources/import/values`);
+  revalidatePath("/", "layout");
   return result;
 }
 
@@ -177,7 +177,7 @@ export async function saveValueMap(formData: FormData) {
     trades: pairs(formData, "trade"),
     companies: pairs(formData, "company"),
   }));
-  revalidatePath(back);
+  revalidatePath("/", "layout");
   if (!result.ok) redirect(`${back}?${failQuery(result)}`);
   await rememberImportStep(viewer.stage, viewer, id, "review");
   redirect(`/projects/${id}/sources/import/review`);
@@ -191,7 +191,7 @@ export async function acceptFile(formData: FormData) {
     scope: String(formData.get("scope") ?? ""),
     oneTrade: formData.get("oneTrade") === "yes",
   }));
-  refreshAssistant(id);
+  revalidatePath("/", "layout");
   if (!result.ok) redirect(`${back}?${failQuery(result)}`);
   redirect(`/projects/${id}/sources`);
 }
@@ -210,7 +210,7 @@ export async function savePlaceMatches(formData: FormData) {
     datasetId,
     raws.map((raw, index) => ({ raw, to: tos[index] ?? "" })),
   ));
-  revalidatePath(back);
+  revalidatePath("/", "layout");
   if (!result.ok) redirect(`${back}?${failQuery(result)}`);
   redirect(`${back}?placed=1`);
 }
@@ -221,15 +221,8 @@ export async function deleteSource(formData: FormData) {
   const back = `/projects/${id}/sources`;
   const viewer = await requireViewer(back);
   await removeDataset(viewer.stage, viewer, id, datasetId);
-  refreshAssistant(id);
-  redirect(back);
-}
-
-function refreshAssistant(projectId: string) {
-  revalidatePath(`/projects/${projectId}/sources`);
-  revalidatePath(`/projects/${projectId}/assistant`);
-  revalidatePath("/");
   revalidatePath("/", "layout");
+  redirect(back);
 }
 
 export async function cancelFile(formData: FormData) {
@@ -237,7 +230,7 @@ export async function cancelFile(formData: FormData) {
   const back = `/projects/${id}/sources`;
   const viewer = await requireViewer(back);
   (await cancelImport(viewer.stage, viewer, id));
-  revalidatePath(back);
+  revalidatePath("/", "layout");
   redirect(back);
 }
 

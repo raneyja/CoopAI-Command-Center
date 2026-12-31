@@ -19,7 +19,7 @@ export default async function QualityPage({
 }) {
   const { id, datasetId } = await params;
   const query = await searchParams;
-  const opened = await openManagedProjectRows(id);
+  const opened = await openManagedProjectRows(id, datasetId);
   if (!opened) return null;
   const { project, role, viewer } = opened;
   const ownBoards = project.dashboards.filter((dashboard) => savedBy(dashboard, viewer));

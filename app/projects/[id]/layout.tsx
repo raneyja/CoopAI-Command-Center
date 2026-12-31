@@ -1,7 +1,6 @@
 import { notFound } from "next/navigation";
 import { LockedWork } from "@/components/LockedWork";
 import { Shell } from "@/components/Shell";
-import { operatorRailHref } from "@/lib/operator-page";
 import { roleLabelFor } from "@/lib/roles";
 import { openProject, visibleProjects } from "@/lib/project-page";
 import { customerSeat, listChats, subscriptionLock } from "@/lib/store";
@@ -18,9 +17,10 @@ export default async function ProjectLayout({
 }) {
   const { id } = await params;
   const viewer = await currentViewer();
-  const operatorHref = viewer ? await operatorRailHref() : undefined;
   const lock = viewer ? await subscriptionLock(viewer.stage, viewer) : null;
-  if (viewer && lock) return <LockedWork viewerName={viewer.name} sentence={lock.sentence} operatorHref={operatorHref} />;
+  if (viewer && lock) return <LockedWork viewerName={viewer.name} sentence={lock.sentence} />;
+  const rail = viewer ? listChats(viewer.stage, viewer, id) : Promise.resolve([]);
+  rail.catch(() => undefined);
   const opened = await openProject(id);
   if (!opened) {
     const visible = await visibleProjects();
@@ -34,9 +34,7 @@ export default async function ProjectLayout({
     }
     notFound();
   }
-  const { projects } = await visibleProjects();
-  const chats = await listChats(opened.viewer.stage, opened.viewer, opened.project.id);
-  const seat = await customerSeat(opened.viewer.stage, opened.viewer);
+  const [{ projects }, chats, seat] = await Promise.all([visibleProjects(), rail, customerSeat(opened.viewer.stage, opened.viewer)]);
   return (
     <Shell
       viewerName={opened.viewer.name}
@@ -47,7 +45,6 @@ export default async function ProjectLayout({
       hideSources={opened.role === "standard"}
       peopleHref={seat?.role === "admin" ? "/people" : undefined}
       logHref={seat?.role === "admin" ? "/log" : undefined}
-      operatorHref={operatorHref}
     >
       {children}
     </Shell>

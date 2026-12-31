@@ -1,13 +1,6 @@
 import { sql } from "./db";
 
 export async function takeRateLimit(key: string, max: number, windowMs: number) {
-  await sql(
-    `create table if not exists rate_limit (
-      key text primary key,
-      count integer not null,
-      reset_at timestamptz not null
-    )`,
-  );
   const resetAt = new Date(Date.now() + windowMs).toISOString();
   const rows = await sql<{ count: number }>(
     `insert into rate_limit (key, count, reset_at)

@@ -2,10 +2,9 @@ import { plainAnswer, type Answer, type ListRow, type RankRow } from "../answer-
 import { longDate, meaningLabel } from "../import";
 import type { AppliedFilters, NameFilter } from "../metrics";
 import { splitParts } from "./check";
-import type { Computed } from "./tools";
+import { dateConflicts, sourceDates, type Computed } from "./tools";
 
 const SCREEN_ROWS = 200;
-const MIXED = "Each row uses its own export date";
 
 const NOUNS: Record<string, [string, string]> = {
   "procore-rfi": ["RFI", "RFIs"],
@@ -30,6 +29,7 @@ function scopeOf(f: AppliedFilters) {
   if (f.critical !== null) bits.push(f.critical ? "critical path" : "not critical");
   if (f.atRisk !== null) bits.push(f.atRisk ? "at risk" : "not at risk");
   if (f.pace) bits.push(f.pace);
+  if (f.holderForCompany && f.companies.include) bits.push("using who holds each item where no company is listed");
   for (const [key, r] of Object.entries(f.ranges ?? {})) {
     const label = { due: "due", created: "created", startsIn: "starting", finishesIn: "finishing" }[key] ?? key;
     bits.push(`${label} ${[r.from && `from ${longDate(r.from)}`, r.to && `through ${longDate(r.to)}`].filter(Boolean).join(" ")}`);
@@ -77,8 +77,11 @@ function rankOf(c: Computed): RankRow[] {
   if (c.kind === "progress") {
     return c.result.rows.map((row) => ({ ...base, label: row.label, count: row.days ?? 0, asOf: longDate(row.reportDate), source: row.source, days: row.days, percent: row.installedPct }));
   }
-  const source = c.result.sources[0]?.name ?? "";
-  return c.result.groups.map((g) => ({ ...base, label: g.label, count: g.count, asOf: longDate(c.result.asOf), source, finish: longDate(g.finish) || "—" }));
+  const files = sourceDates(c);
+  const dates = [...new Set(files.map((f) => f.date))];
+  const source = files[0]?.name ?? "";
+  const asOf = dates.length === 1 ? longDate(dates[0]!) : "";
+  return c.result.groups.map((g) => ({ ...base, label: g.label, count: g.count, asOf, source, finish: longDate(g.finish) || "—" }));
 }
 
 function titleOf(c: Computed) {
@@ -90,14 +93,41 @@ function titleOf(c: Computed) {
   return `${label[0]!.toUpperCase()}${label.slice(1)}${by}`;
 }
 
-function sourceDates(c: Computed) {
+/** Missing values worth stating: they could change what the figure means. */
+export function materialGaps(c: Computed) {
+  if (c.kind === "progress") return [];
   const r = c.result;
-  const shared = /^\d{4}-/.test(r.asOf) ? r.asOf : "";
-  return r.sources.map((s) => ({ name: s.name, date: shared || s.asOf }));
+  return (r.missingValues ?? []).filter((m) => r.total === 0 || m.count >= r.total || m.count / m.outOf >= 0.1);
+}
+
+export function gapSentence(c: Computed, m: { field: string; count: number; outOf: number }) {
+  const what = c.kind === "schedule" ? (m.outOf === 1 ? "activity" : "activities") : noun(c.result.filters.sources, m.outOf);
+  return `${m.count} of ${m.outOf} otherwise matching ${what} ${m.count === 1 ? "has" : "have"} no ${m.field} recorded.`;
+}
+
+export const HOLDER_NOTE = "Where no company is listed, this uses whoever holds the item.";
+
+export function conflictSentence(c: Computed) {
+  if (c.kind !== "schedule") return "";
+  const bad = dateConflicts(c.result);
+  if (!bad.length) return "";
+  return `The dates for ${bad.slice(0, 5).join(", ")} are inconsistent: the start is after the finish.`;
+}
+
+function caveats(c: Computed) {
+  return [
+    ...materialGaps(c).map((m) => gapSentence(c, m)),
+    c.kind === "records" && c.result.holderUsed && !c.result.filters.companies.include ? HOLDER_NOTE : "",
+    conflictSentence(c),
+  ].filter(Boolean);
 }
 
 /** A code-written sentence for one result, used where no model text is available. */
 export function summarize(c: Computed): string {
+  return [summary(c), ...caveats(c)].join(" ");
+}
+
+function summary(c: Computed): string {
   const scope = scopeOf(c.result.filters);
   const tail = scope ? ` (${scope})` : "";
   if (c.kind === "records") return `${c.result.total} ${noun(c.result.filters.sources, c.result.total)}${tail || " across all statuses"}.`;
@@ -124,6 +154,7 @@ function tidy(text: string) {
   return text.replace(/\*\*(.+?)\*\*/g, "$1").replace(/^#{1,6}\s+/gm, "").trim();
 }
 
+/** `used` holds only the results the answer relies on, most important first. */
 export function present(question: string, text: string, used: Computed[], gaps: string[] = []): Answer {
   const answer = plainAnswer(question);
   const clean = tidy(text);
@@ -139,39 +170,32 @@ export function present(question: string, text: string, used: Computed[], gaps: 
   answer.gaps = gaps;
 
   const sources = used.flatMap(sourceDates);
-  const files = [...new Set(sources.map((s) => s.name))];
+  const lines = [...new Set(sources.map((s) => [s.name, longDate(s.date)].filter(Boolean).join(" · ")))];
   const dates = [...new Set(sources.map((s) => s.date).filter(Boolean))];
-  answer.asOf = dates.length > 1 ? MIXED : longDate(dates[0] ?? "");
-  answer.sourceLine = files.length ? [files.join(" · "), answer.asOf].filter(Boolean).join(" · ") : "";
+  answer.sourceLine = lines.join("; ");
+  answer.asOf = dates.length > 1 ? answer.sourceLine : longDate(dates[0] ?? "");
 
-  for (const c of [...used].reverse()) {
-    if (c.show === "chart" && c.kind === "records" && c.result.trend.length >= 3 && answer.visual === "none") {
+  let shownFrom: Computed | undefined;
+  for (const c of used) {
+    if (c.show === "chart" && c.kind === "records" && c.result.trend.length >= 3) {
       answer.visual = "line";
       answer.line = c.result.trend;
-      answer.cardTitle = titleOf(c);
-    }
-  }
-  if (answer.visual === "none") {
-    for (const c of [...used].reverse()) {
-      if (c.show !== "table") continue;
+    } else if (c.show === "table") {
       const rank = rankOf(c);
       if (rank.length) {
-        if (!answer.rank.length) {
-          answer.rank = rank;
-          answer.cardTitle = titleOf(c);
-          answer.visual = "rank";
-        }
-        continue;
-      }
-      if (c.result.filters.groupBy || answer.list.length) continue;
-      answer.list = listOf(c);
-      if (answer.list.length && answer.visual === "none") {
-        answer.visual = "list";
-        answer.cardTitle = titleOf(c);
+        answer.rank = rank;
+        answer.visual = "rank";
+      } else if (!c.result.filters.groupBy) {
+        answer.list = listOf(c);
+        if (answer.list.length) answer.visual = "list";
       }
     }
+    if (answer.visual !== "none") {
+      answer.cardTitle = titleOf(c);
+      shownFrom = c;
+      break;
+    }
   }
-  if (answer.visual === "list") answer.sourceLine = "";
   if (answer.visual === "none") {
     const seen = new Set<string>();
     answer.evidence = used
@@ -186,7 +210,9 @@ export function present(question: string, text: string, used: Computed[], gaps: 
       .slice(0, SCREEN_ROWS);
   }
   const shown = answer.list.length ? answer.list : answer.evidence;
-  const total = used.reduce((max, c) => (c.kind === "progress" || c.result.filters.groupBy ? max : Math.max(max, c.result.total)), 0);
+  const total = shownFrom
+    ? shownFrom.result.total
+    : used.reduce((max, c) => (c.kind !== "records" ? max : Math.max(max, c.result.total)), 0);
   answer.more = shown.length ? Math.max(0, total - shown.length) : 0;
   return answer;
 }

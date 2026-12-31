@@ -1,6 +1,6 @@
 import { plainAnswer, type Answer } from "../answer-types";
 import type { Project, SavedCall, SavedChart } from "../types";
-import { MAX_TOOL_CALLS, answerChat, type ChatOptions } from "./loop";
+import { MAX_TOOL_CALLS, answerChat, historyLoader, type ChatOptions } from "./loop";
 import { present, summarize } from "./present";
 import { cleanArgs, runTool, type Computed } from "./tools";
 
@@ -41,7 +41,12 @@ export async function refreshChart(projects: Project[], chart: SavedChart, optio
   if (!calls.length) return answerChat(projects, chart.question, [], options);
   const computed: Computed[] = [];
   const gaps = new Set<string>();
+  const ensure = historyLoader(options.loadHistory);
   for (const call of calls) {
+    if (!(await ensure(call.args))) {
+      gaps.add(gapFor(""));
+      continue;
+    }
     const run = runTool(projects, call.name, call.args);
     if (run.computed) computed.push(run.computed);
     else gaps.add(gapFor(run.output.error));

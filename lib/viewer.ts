@@ -1,3 +1,4 @@
+import { oncePerRequest } from "./request-scope";
 import { headers } from "next/headers";
 import { getIdentity } from "../cursor/identity.js";
 import { founderMatchProblem } from "./signin-access";
@@ -16,7 +17,11 @@ export type Viewer = {
   founderNote?: string;
 };
 
-export async function currentViewer(): Promise<Viewer | null> {
+export function currentViewer(): Promise<Viewer | null> {
+  return oncePerRequest("viewer", resolveViewer);
+}
+
+async function resolveViewer(): Promise<Viewer | null> {
   if (coopaiSignInOn()) {
     const session = await currentCoopaiSession();
     if (session?.sub) {

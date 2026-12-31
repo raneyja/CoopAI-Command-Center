@@ -1,11 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import React, { useState } from "react";
-import { chatHref, railExpandLabel, visibleRailChats, type RailChat } from "@/lib/recent-chats";
+import React, { useEffect, useState } from "react";
+import { CHAT_SAVED, chatHref, railExpandLabel, visibleRailChats, withSavedChats, type RailChat } from "@/lib/recent-chats";
 
-export function RecentChats({ chats, base }: { chats: RailChat[]; base: string }) {
+export function RecentChats({ chats: listed, base }: { chats: RailChat[]; base: string }) {
   const [expanded, setExpanded] = useState(false);
+  const [live, setLive] = useState(0);
+  useEffect(() => {
+    const update = () => setLive((n) => n + 1);
+    update();
+    window.addEventListener(CHAT_SAVED, update);
+    return () => window.removeEventListener(CHAT_SAVED, update);
+  }, []);
+  const chats = live ? withSavedChats(base, listed) : listed;
   const shown = visibleRailChats(chats, expanded);
   const more = railExpandLabel(chats.length, expanded);
   return (

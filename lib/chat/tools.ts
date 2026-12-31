@@ -10,6 +10,9 @@ import {
   SCHEDULE_SORTS,
   calculate,
   describeProjects,
+  namesBySource,
+  type AbsentName,
+  type MissingValue,
   queryProgress,
   queryRecords,
   querySchedule,
@@ -81,13 +84,14 @@ export const TOOLS: ToolSchema[] = [
     search: { type: "string", description: "Only return names containing this text." },
     projects,
   }),
-  tool("query_records", "Counts, lists, groups, or trends RFIs, punch items, and issues. Returns the total, how many of those are overdue, and the matching records.", {
+  tool("query_records", "Counts, lists, groups, or trends RFIs, punch items, and issues. Returns the total, how many of those are overdue, and the matching records. To rank across several sources, pass them all in one call with groupBy; never combine separate rankings.", {
     sources: list("Record sources to include.", { type: "string", enum: [...RECORD_SOURCES] }),
     status,
     places,
     trades,
     companies: names("Company names"),
     ball: names("Who holds the record next (assignee or ball in court)"),
+    holderForCompany: { type: "boolean", description: "true uses the holder wherever the company is blank, for the companies filter and company grouping. Applied automatically when the chosen sources have no companies at all. When holderUsed is returned, say the holder was used." },
     projects,
     overdue: bool("true keeps only overdue records."),
     daysOpenGreaterThan: { type: "number", minimum: 0, description: "Only open records open strictly more than this many days." },
@@ -126,7 +130,7 @@ export const TOOLS: ToolSchema[] = [
     startsIn: range("Current start date"),
     finishesIn: range("Current finish date"),
     groupBy: choice(SCHEDULE_GROUPINGS, "Start, finish, and count per group. building, hall, level, and zone roll up to that level of the location tree."),
-    sort: choice(SCHEDULE_SORTS, "finish: latest finish first (default for groups). finishSoonest: earliest finish first. start: earliest start first. name: alphabetical."),
+    sort: choice(SCHEDULE_SORTS, "finish: latest finish first (default for groups). finishSoonest: earliest finish first. start: earliest start first. count: most activities first. name: alphabetical."),
     limit,
     show: show(["text", "table"], "table shows the groups, or the activities when ungrouped. Default: table for groups or critical/at-risk lists, otherwise text."),
   }),
@@ -172,7 +176,22 @@ function rankChoices(choices: string[], name: string) {
 }
 
 function fromMetric(err: MetricError) {
-  return toolError(err.code, err.filter, err.name, err.choices);
+  return { ...toolError(err.code, err.filter, err.name, err.choices), ...coverage(undefined, err.absentNames) };
+}
+
+function coverage(missing?: MissingValue[], absent?: AbsentName[]): ToolOutput {
+  return compact({
+    missingValues: missing?.map((m) => ({ without: m.field, count: m.count, outOf: m.outOf })),
+    notInThisSource: absent?.map((a) => ({ argument: a.field, name: a.name, relatedNames: a.related })),
+  });
+}
+
+/** With no companies in any chosen source, a company question falls back to holders. */
+function holderDefault(scope: Project[], args: ToolArgs) {
+  if (args.holderForCompany !== undefined || !(args.companies || args.groupBy === "company") || !Array.isArray(args.sources)) return false;
+  const bySource = namesBySource(scope);
+  const chosen = args.sources.map((s) => bySource[String(s)]).filter(Boolean);
+  return chosen.length > 0 && chosen.every((s) => s!.companies.length === 0) && chosen.some((s) => s!.ball.length > 0);
 }
 
 /** Drops empty values so results stay short. Zero counts that matter are kept by the caller. */
@@ -204,8 +223,8 @@ function appliedFilters(filters: AppliedFilters): ToolOutput {
   return out;
 }
 
-function files(sources: SourceInfo[], multi: boolean) {
-  return sources.map((s) => compact({ file: s.name, asOf: s.asOf, project: multi ? s.projectName : "" }));
+function files(sources: SourceInfo[], multi: boolean, own: Record<string, string> = {}) {
+  return sources.map((s) => compact({ file: s.name, asOf: own[s.datasetId] || s.asOf, project: multi ? s.projectName : "" }));
 }
 
 function capNames(values: string[], search: string) {
@@ -222,6 +241,12 @@ export function describe(projects: Project[], search = ""): ToolOutput {
     projects: d.projects.map((p) => p.name),
     sources: d.sources.map((s) => compact({ source: s.preset, file: s.name, asOf: s.asOf, project: multi ? s.projectName : "", supports: s.calculations })),
   };
+  const needle = search.toLowerCase().trim();
+  out.namesBySource = Object.fromEntries(Object.entries(namesBySource(projects)).map(([source, held]) => [source, compact({
+    trades: capNames(held.trades, needle).shown,
+    companies: capNames(held.companies, needle).shown,
+    ball: capNames(held.ball, needle).shown,
+  })]));
   if (d.placeLevels.length) out.placeLevels = d.placeLevels;
   const groups: [string, string[]][] = [
     ["places", d.places],
@@ -298,7 +323,19 @@ function rowCap(args: ToolArgs) {
   return typeof args.limit === "number" ? Math.min(args.limit, MAX_ROWS) : ROWS;
 }
 
-export type ToolRun = { output: ToolOutput; computed?: Computed };
+export function dateConflicts(r: ScheduleResult) {
+  const bad = (s: { start: string; finish: string }) => Boolean(s.start && s.finish && s.start > s.finish);
+  if (r.filters.groupBy) return r.groups.filter(bad).map((g) => g.label);
+  return bad(r) ? ["this set of activities"] : [];
+}
+
+export type ToolRun = { output: ToolOutput; computed?: Computed; args?: ToolArgs };
+
+/** Each source a result used, with the date that source describes. */
+export function sourceDates(c: Computed) {
+  const own = c.kind === "records" ? {} : c.result.sourceDates;
+  return c.result.sources.map((s) => ({ ...s, date: own[s.datasetId] || s.asOf }));
+}
 
 export function runTool(scope: Project[], name: string, input: unknown, facts?: Facts): ToolRun {
   const schema = TOOLS.find((t) => t.name === name);
@@ -337,6 +374,8 @@ export function runTool(scope: Project[], name: string, input: unknown, facts?: 
         const other = args.sources.find((s) => !(RECORD_SOURCES as readonly unknown[]).includes(s));
         if (other) return { output: toolError("unsupported-filter", "sources", String(other), [...RECORD_SOURCES]) };
       }
+      const fellBack = !byKey && holderDefault(scope, args);
+      if (fellBack) args.holderForCompany = true;
       const r = byKey ? recordsByKeys(scope, args as KeyQuery) : queryRecords(scope, args as RecordQuery);
       if (!r.ok) return { output: fromMetric(r) };
       const grouped = Boolean(r.filters.groupBy);
@@ -363,9 +402,15 @@ export function runTool(scope: Project[], name: string, input: unknown, facts?: 
         missingDueDate: r.missingDue,
         missingCreatedDate: r.missingCreated,
         missingKeys: r.missingKeys,
+        ...coverage(r.missingValues, r.absentNames),
+        ranking: r.ranking,
+        holderUsed: r.holderUsed,
+        holderNote: r.holderUsed
+          ? "holderUsed records have no company, so whoever holds them was used. Say that in the answer."
+          : r.holderAvailable ? `${r.holderAvailable} records have no company but do have a holder. Call again with holderForCompany true to use it.` : "",
       }, ["total", "overdue"]);
       const fallback: Show = r.trend.length >= 3 ? "chart" : byKey || groups.length > 1 ? "table" : "text";
-      return { output, computed: { kind: "records", result: r, show: pick(fallback) } };
+      return { output, computed: { kind: "records", result: r, show: pick(fallback) }, ...(fellBack ? { args: { ...cleaned, holderForCompany: true } } : {}) };
     }
 
     if (name === "query_progress") {
@@ -395,7 +440,7 @@ export function runTool(scope: Project[], name: string, input: unknown, facts?: 
       const output = compact({
         ok: true,
         filters: appliedFilters(r.filters),
-        files: r.sources.map((s) => compact({ file: s.name, asOf: r.asOf.startsWith("Each") ? s.asOf : r.asOf || s.asOf, project: multi ? s.projectName : "" })),
+        files: files(r.sources, multi, r.sourceDates),
         total: r.total,
         rows: rows.map((row) => compact({
           label: row.label,
@@ -413,6 +458,8 @@ export function runTool(scope: Project[], name: string, input: unknown, facts?: 
         }, ["installedPct", "plannedPct", "daysAheadBehind", "installed", "quantityTotal"])),
         rowsLeftOut: r.total - rows.length,
         noDataFor: r.missing,
+        ...coverage(undefined, r.absentNames),
+        ranking: r.ranking,
       }, ["total"]);
       return { output, computed: { kind: "progress", result: r, show: pick(r.rows.length > 1 ? "table" : "text") } };
     }
@@ -427,7 +474,7 @@ export function runTool(scope: Project[], name: string, input: unknown, facts?: 
       const output = compact({
         ok: true,
         filters: appliedFilters(r.filters),
-        files: r.sources.map((s) => compact({ file: s.name, asOf: multi ? s.asOf : r.dataDate, project: multi ? s.projectName : "" })),
+        files: files(r.sources, multi, r.sourceDates),
         total: r.total,
         start: r.start,
         finish: r.finish,
@@ -442,6 +489,9 @@ export function runTool(scope: Project[], name: string, input: unknown, facts?: 
         rowsInGroupsLeftOut: r.rowsInGroupsLeftOut + hiddenGroups.reduce((s, g) => s + g.count, 0),
         rows: rows.map((row) => activityOut(row, multi)),
         rowsLeftOut: grouped ? 0 : r.total - rows.length,
+        ...coverage(r.missingValues, r.absentNames),
+        ranking: r.ranking,
+        inconsistentDates: dateConflicts(r),
         baselineNote: r.filters.atRisk !== null && !r.baselineChecked ? r.baselineNote : "",
       }, ["total"]);
       const flagged = r.filters.critical === true || r.filters.atRisk === true || Boolean(r.filters.keys);

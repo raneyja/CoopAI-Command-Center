@@ -1,11 +1,15 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
-import { continueChat, type Turn } from "@/app/ask-actions";
+import type { Turn } from "@/lib/chat/serve";
+import { postChat } from "@/lib/chat-client";
+import { NEW_CHAT, noteSavedChat } from "@/lib/recent-chats";
 import { AnswerCard } from "@/components/AnswerCard";
 import { Composer } from "@/components/Composer";
 import type { Dashboard } from "@/lib/types";
+
+/** True once a link is followed, before the next page has replaced this one. */
+let leaving = false;
 
 export function Conversation({
   projectId,
@@ -20,6 +24,7 @@ export function Conversation({
   greeting,
   fit = false,
   onStarted,
+  opening = "",
 }: {
   projectId: string;
   placeholder: string;
@@ -33,15 +38,18 @@ export function Conversation({
   greeting: string;
   fit?: boolean;
   onStarted?: () => void;
+  opening?: string;
 }) {
-  const router = useRouter();
   const [turns, setTurns] = useState(initialTurns);
   const [chatId, setChatId] = useState(initialChatId);
-  const [pending, setPending] = useState("");
+  const [pending, setPending] = useState(opening);
   const [pendingImage, setPendingImage] = useState("");
   const [sending, setSending] = useState(false);
   const [failed, setFailed] = useState("");
   const endRef = useRef<HTMLDivElement>(null);
+  // Bumped when this conversation is left, so a late answer cannot pull the person back.
+  const visit = useRef(0);
+  const mounted = useRef(true);
   const empty = turns.length === 0 && !pending && !pendingImage;
 
   useEffect(() => {
@@ -50,13 +58,18 @@ export function Conversation({
   }, [turns, pending, pendingImage]);
 
   async function send(question: string, image: string) {
+    const mine = visit.current;
+    leaving = false;
     onStarted?.();
     setSending(true);
     setPending(question);
     setPendingImage(image);
     setFailed("");
     try {
-      const result = await continueChat({ projectId, chatId, question, image, prior: chatId ? [] : turns });
+      const result = await postChat({ projectId, chatId, question, image, prior: chatId ? [] : turns });
+      const home = projectId ? `/projects/${projectId}/assistant` : "/";
+      if (result.ok && result.chatId) noteSavedChat(home, { id: result.chatId, title: turns.find((turn) => turn.question)?.question || question });
+      if (mine !== visit.current || !mounted.current) return;
       if (!result.ok) {
         setFailed("The answer did not come back.");
         setSending(false);
@@ -67,13 +80,46 @@ export function Conversation({
       setSending(false);
       setTurns((current) => [...current, { question, answer: result.answer, image: result.image }]);
       setChatId(result.chatId);
-      const path = projectId ? `/projects/${projectId}/assistant?chat=${result.chatId}` : `/?chat=${result.chatId}`;
-      router.replace(path);
+      // The answer is already on screen, so only the address changes.
+      if (result.chatId && window.location.pathname === home && !leaving) window.history.replaceState(null, "", `${home}?chat=${result.chatId}`);
     } catch {
+      if (mine !== visit.current || !mounted.current) return;
       setFailed("The answer did not come back.");
       setSending(false);
     }
   }
+
+  useEffect(() => {
+    const reset = () => {
+      visit.current += 1;
+      setTurns([]);
+      setChatId("");
+      setPending("");
+      setPendingImage("");
+      setSending(false);
+      setFailed("");
+    };
+    const follow = (event: MouseEvent) => {
+      const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
+      if (link && !event.metaKey && !event.ctrlKey && !event.shiftKey) leaving = true;
+    };
+    mounted.current = true;
+    window.addEventListener(NEW_CHAT, reset);
+    document.addEventListener("click", follow, true);
+    return () => {
+      mounted.current = false;
+      window.removeEventListener(NEW_CHAT, reset);
+      document.removeEventListener("click", follow, true);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!opening) return;
+    const timer = setTimeout(() => void send(opening, ""), 0);
+    return () => clearTimeout(timer);
+    // Runs once for the question in the address.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [opening]);
 
   const thread = (
     <>
@@ -86,7 +132,12 @@ export function Conversation({
         <div className="thread convo">
           {pending ? <p className="bubble">{pending}</p> : null}
           {pendingImage ? <img className="chat-image" src={pendingImage} alt="Attached image" /> : null}
-          {failed ? <p className="lead">{failed}</p> : <p className="quiet-line">Looking through the project…</p>}
+          {failed ? <p className="lead">{failed}</p> : (
+              <p className="quiet-line" role="status" aria-live="polite">
+                <span className="working-dot" aria-hidden="true" />
+                Working on your answer…
+              </p>
+            )}
         </div>
       ) : null}
       <div ref={endRef} />

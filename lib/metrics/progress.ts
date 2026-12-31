@@ -26,6 +26,7 @@ import {
   unknownFields,
 } from "./validate";
 import { applyGroupLimit, applyLimit } from "./limit";
+import { absentNames, extras, rankingOf } from "./coverage";
 
 type CaptureRow = {
   project: Project;
@@ -84,9 +85,13 @@ export function queryProgress(projects: Project[], query: ProgressQuery = {}): M
     single = found.single;
   }
 
+  const absent = [
+    ...absentNames("trades", trades, inProjects.map((row) => tradeName(row.record))),
+    ...absentNames("places", places, inProjects.flatMap((row) => [row.record.floorRaw || "", row.record.zoneRaw || ""]).filter((name) => !rollupPlace(name))),
+  ];
   if (rows.length === 0) {
     if (inProjects.length === 0) return error("missing-source", "sources", "doxel-progress", acceptedSources(projects).map((item) => item.preset));
-    return noData(inProjects, trades, places, categories);
+    return { ...noData(inProjects, trades, places, categories), ...extras({ absentNames: absent }) };
   }
 
   const missing = missingRequested(rows, trades, places, categories, groupBy);
@@ -94,6 +99,10 @@ export function queryProgress(projects: Project[], query: ProgressQuery = {}): M
   if (pace === "ahead") rows = rows.filter((row) => (row.days ?? 0) > 0);
   rows = sortProgress(rows, sort || (groupBy ? "behind" : ""));
   const total = rows.length;
+  const order = sort || (groupBy ? "behind" : "");
+  const ranking = order && order !== "label"
+    ? rankingOf(order, rows, (row) => row.label, (row) => (order.startsWith("percent") ? row.installedPct : order === "close" ? Math.abs(row.days ?? 9999) : row.days))
+    : undefined;
   const limitedRows = applyLimit(rows, limit ?? null);
   const limitedGroups = groupBy
     ? applyGroupLimit(rows, limit ?? null, () => 1)
@@ -109,11 +118,13 @@ export function queryProgress(projects: Project[], query: ProgressQuery = {}): M
     sources: used,
     asOf: asOfLine(rows.map((row) => row.reportDate).concat(scoped.map((row) => row.record.reportDate || ""))),
     filters,
+    sourceDates: latestDates(scoped.length ? scoped : inProjects),
     single: pace ? total === 1 : single,
     missing,
     leftOut: groupBy ? 0 : limitedRows.leftOut,
     groupsLeftOut: limitedGroups.groupsLeftOut,
     rowsInGroupsLeftOut: limitedGroups.rowsLeftOut,
+    ...extras({ absentNames: absent, ranking }),
   };
 }
 
@@ -513,4 +524,12 @@ function sortProgress(rows: ProgressRow[], sort: string) {
   if (sort === "label") return copy.sort((a, b) => a.label.localeCompare(b.label));
   if (sort === "behind") return copy.sort((a, b) => (a.days ?? 9999) - (b.days ?? 9999) || a.label.localeCompare(b.label));
   return copy;
+}
+
+function latestDates(rows: CaptureRow[]) {
+  const out: Record<string, string> = {};
+  for (const { dataset, record } of rows) {
+    if (record.reportDate && record.reportDate > (out[dataset.id] ?? "")) out[dataset.id] = record.reportDate;
+  }
+  return out;
 }

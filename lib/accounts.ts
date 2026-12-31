@@ -148,14 +148,6 @@ type AccountQuery = <T = Record<string, unknown>>(text: string, params?: unknown
 
 export async function persistAccounts(accounts: AccountRow[], query: AccountQuery = sql) {
   if (process.env.COOPAI_STORE) return;
-  await query(
-    `create table if not exists coopai_accounts (
-      id text primary key,
-      email text not null unique,
-      name text not null default '',
-      created_at timestamptz not null default now()
-    )`,
-  );
   for (const account of accounts) {
     await query(
       `update coopai_accounts
@@ -175,14 +167,6 @@ export async function persistAccounts(accounts: AccountRow[], query: AccountQuer
 
 export async function readAccounts() {
   if (process.env.COOPAI_STORE) return [] as AccountRow[];
-  await sql(
-    `create table if not exists coopai_accounts (
-      id text primary key,
-      email text not null unique,
-      name text not null default '',
-      created_at timestamptz not null default now()
-    )`,
-  );
   return sql<AccountRow>("select id, email, name from coopai_accounts order by email");
 }
 

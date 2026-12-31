@@ -237,6 +237,16 @@ function checkProject(projects: Project[], names: Names) {
   coveredRecords.add("ball");
   if (held.ok) assert.equal(held.rows.every((row) => row.ball.trim() === holder), true);
 
+  const standIn = queryRecords(projects, { sources: [names.recordSource], status: "open", groupBy: "company", holderForCompany: true });
+  assert.equal(standIn.ok, true);
+  if (!standIn.ok) return;
+  coveredRecords.add("holderForCompany");
+  assert.equal(standIn.filters.holderForCompany, true);
+  const expected = open.rows.map((row) => row.company || row.ball.trim()).sort();
+  assert.deepEqual(standIn.rows.map((row) => row.company).sort(), expected);
+  assert.equal(standIn.holderUsed ?? 0, open.rows.filter((row) => !row.company && row.ball.trim()).length);
+  assert.equal(queryRecords(projects, { sources: [names.recordSource], holderForCompany: "yes" as never }).ok, false);
+
   const trend = queryRecords(projects, { sources: [names.recordSource], status: "open", trend: true });
   assert.equal(trend.ok, true);
   if (!trend.ok) return;

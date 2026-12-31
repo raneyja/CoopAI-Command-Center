@@ -41,6 +41,7 @@ import {
   unknownFields,
 } from "./validate";
 import { applyGroupLimit, applyLimit } from "./limit";
+import { absentNames, extras, missingValues, rankingOf } from "./coverage";
 
 export function queryRecords(projects: Project[], query: RecordQuery): MetricResult<RecordResult> {
   const extra = unknownFields(query, RECORD_QUERY_FIELDS);
@@ -64,7 +65,9 @@ export function queryRecords(projects: Project[], query: RecordQuery): MetricRes
   if ("ok" in places) return places;
   const trades = named(checkNameFilter(query.trades, "trades"), tradeNames(projects), "trades");
   if ("ok" in trades) return trades;
-  const companies = named(checkNameFilter(query.companies, "companies"), companyNames(projects), "companies");
+  const useHolder = checkBoolean(query.holderForCompany, "holderForCompany");
+  if (useHolder && typeof useHolder === "object") return useHolder;
+  const companies = named(checkNameFilter(query.companies, "companies"), useHolder ? [...new Set([...companyNames(projects), ...ballNames(projects)])] : companyNames(projects), "companies");
   if ("ok" in companies) return companies;
   const ball = named(checkNameFilter(query.ball, "ball"), ballNames(projects), "ball");
   if ("ok" in ball) return ball;
@@ -101,6 +104,7 @@ export function queryRecords(projects: Project[], query: RecordQuery): MetricRes
   filters.trades = trades;
   filters.companies = companies;
   if (ball.include || ball.exclude) filters.ball = ball;
+  if (useHolder) filters.holderForCompany = true;
   filters.projects = namedProjects;
   filters.overdue = overdue ?? null;
   filters.daysOpenGreaterThan = daysOpenGreaterThan ?? null;
@@ -121,12 +125,12 @@ export function queryRecords(projects: Project[], query: RecordQuery): MetricRes
     due,
     created,
   };
-  const current = currentRecordRows(projects, sources as RecordSource[]);
+  const current = currentRecordRows(projects, sources as RecordSource[], Boolean(useHolder));
   const matched = sortRows(filterRows(current, projects, rowFilter), sort);
   const grouped = groupBy
     ? groupRows(matched, current.filter((row) => projectAllowed(row, namedProjects) && sources.includes(row.preset)), labeler(projects, groupBy), sort)
-    : { groups: [] as GroupRow[], ungrouped: 0 };
-  const trendResult = trend === true ? trendPoints(projects, sources as RecordSource[], rowFilter) : [];
+    : { groups: [] as GroupRow[], values: [] as unknown[], ungrouped: 0 };
+  const trendResult = trend === true ? trendPoints(projects, sources as RecordSource[], rowFilter, Boolean(useHolder)) : [];
   if (!Array.isArray(trendResult)) return trendResult;
 
   const pool = filterRows(current, projects, { ...rowFilter, overdue: null, daysOpenGreaterThan: null });
@@ -136,6 +140,29 @@ export function queryRecords(projects: Project[], query: RecordQuery): MetricRes
   const missingCreated = created
     ? filterRows(current, projects, { ...rowFilter, created: null }).filter((row) => !row.created).length
     : daysOpenGreaterThan != null ? pool.filter((row) => !row.created).length : 0;
+  const gaps = missingValues(current, [
+    { field: "trade", filter: trades, blank: (row) => !row.trade },
+    { field: "company", filter: companies, blank: (row) => !row.company },
+    { field: "place", filter: places, blank: (row) => !row.place },
+    { field: "holder", filter: ball, blank: (row) => !(row.ball || "").trim() },
+  ], (row, skip) => rowPasses(row, projects, rowFilter, skip));
+  const inScope = current.filter((row) => projectAllowed(row, namedProjects));
+  const absent = [
+    ...absentNames("trades", trades, inScope.map((row) => row.trade)),
+    ...absentNames("companies", companies, inScope.map((row) => row.company)),
+    ...absentNames("ball", ball, inScope.map((row) => row.ball || "")),
+  ];
+  const byCompany = groupBy === "company" || Boolean(companies.include?.length);
+  const substituted = useHolder && byCompany ? matched.filter((row) => fromHolder.has(row)).length : 0;
+  const available = !useHolder && byCompany
+    ? current.filter((row) => !row.company && (row.ball || "").trim() && rowPasses(row, projects, rowFilter, "company")).length
+    : 0;
+  const rankBy = sort === "overdue" ? "overdue" : sort === "" || sort === "count" ? "count" : sort;
+  const ranking = groupBy
+    ? rankingOf(rankBy, grouped.groups.map((g, i) => ({ label: g.label, value: grouped.values[i] })), (g) => g.label, (g) => g.value)
+    : sort && sort !== "count" && !trend
+      ? rankingOf(sort, matched, (row) => row.key, (row) => (sort === "oldest" ? row.created : sort === "due" ? row.due : sort === "daysOpen" ? row.daysOpen : row.overdueDays))
+      : undefined;
   const limitedRows = applyLimit(matched, limit ?? null);
   const limitedGroups = groupBy
     ? applyGroupLimit(grouped.groups, limit ?? null, (row) => row.count)
@@ -159,6 +186,7 @@ export function queryRecords(projects: Project[], query: RecordQuery): MetricRes
     leftOut: groupBy ? 0 : limitedRows.leftOut,
     groupsLeftOut: limitedGroups.groupsLeftOut,
     rowsInGroupsLeftOut: limitedGroups.rowsLeftOut,
+    ...extras({ missingValues: gaps, absentNames: absent, ranking, holderUsed: substituted, holderAvailable: available }),
   };
 }
 
@@ -223,14 +251,26 @@ function sourcesFor(projects: Project[], namedProjects: NameFilter, presets: str
   return acceptedSources(projects).filter((item) => presets.includes(item.preset) && nameAllowed(item.projectName, namedProjects));
 }
 
-function currentRecordRows(projects: Project[], sources: RecordSource[]) {
+const fromHolder = new WeakSet<RecordRow>();
+
+function withHolders(rows: RecordRow[], useHolder: boolean) {
+  if (!useHolder) return rows;
+  for (const row of rows) {
+    if (row.company || !(row.ball || "").trim()) continue;
+    row.company = row.ball.trim();
+    fromHolder.add(row);
+  }
+  return rows;
+}
+
+function currentRecordRows(projects: Project[], sources: RecordSource[], useHolder: boolean) {
   const rows: RecordRow[] = [];
   for (const project of projects) {
     for (const dataset of project.datasets) {
       if (!isRecordSource(dataset.preset) || !sources.includes(dataset.preset)) continue;
       const version = currentVersion(dataset);
       if (!version) continue;
-      rows.push(...versionRows(project, dataset, version.exportDate, version.records));
+      rows.push(...withHolders(versionRows(project, dataset, version.exportDate, version.records), useHolder));
     }
   }
   return rows;
@@ -284,20 +324,22 @@ function toRow(project: Project, dataset: Dataset, asOf: string, record: ImportR
 }
 
 function filterRows(rows: RecordRow[], projects: Project[], filter: RowFilter) {
-  return rows.filter((row) => {
-    if (!projectAllowed(row, filter.projects)) return false;
-    if (filter.status.include?.length && !filter.status.include.includes(row.meaning)) return false;
-    if (filter.status.exclude?.includes(row.meaning)) return false;
-    if (!placeFilterMatch(projects, row, filter.places)) return false;
-    if (!nameAllowed(row.trade, filter.trades)) return false;
-    if (!nameAllowed(row.company, filter.companies)) return false;
-    if (!nameAllowed(row.ball || "", filter.ball)) return false;
-    if (!inRange(row.due, filter.due) || !inRange(row.created, filter.created)) return false;
-    if (filter.overdue === true && row.overdueDays === null) return false;
-    if (filter.overdue === false && row.overdueDays !== null) return false;
-    if (filter.daysOpenGreaterThan !== null && (row.daysOpen === null || row.daysOpen <= filter.daysOpenGreaterThan)) return false;
-    return true;
-  });
+  return rows.filter((row) => rowPasses(row, projects, filter));
+}
+
+function rowPasses(row: RecordRow, projects: Project[], filter: RowFilter, skip = "") {
+  if (!projectAllowed(row, filter.projects)) return false;
+  if (filter.status.include?.length && !filter.status.include.includes(row.meaning)) return false;
+  if (filter.status.exclude?.includes(row.meaning)) return false;
+  if (skip !== "place" && !placeFilterMatch(projects, row, filter.places)) return false;
+  if (skip !== "trade" && !nameAllowed(row.trade, filter.trades)) return false;
+  if (skip !== "company" && !nameAllowed(row.company, filter.companies)) return false;
+  if (skip !== "holder" && !nameAllowed(row.ball || "", filter.ball)) return false;
+  if (!inRange(row.due, filter.due) || !inRange(row.created, filter.created)) return false;
+  if (filter.overdue === true && row.overdueDays === null) return false;
+  if (filter.overdue === false && row.overdueDays !== null) return false;
+  if (filter.daysOpenGreaterThan !== null && (row.daysOpen === null || row.daysOpen <= filter.daysOpenGreaterThan)) return false;
+  return true;
 }
 
 function projectAllowed(row: RecordRow, filter: NameFilter) {
@@ -333,7 +375,7 @@ function groupLabel(row: RecordRow, groupBy: string) {
   return row.place;
 }
 
-function groupRows(matched: RecordRow[], wider: RecordRow[], groupLabel: (row: RecordRow) => string, sort: string): { groups: GroupRow[]; ungrouped: number } {
+function groupRows(matched: RecordRow[], wider: RecordRow[], groupLabel: (row: RecordRow) => string, sort: string): { groups: GroupRow[]; values: unknown[]; ungrouped: number } {
   const groups = new Map<string, RecordRow[]>();
   let ungrouped = 0;
   for (const row of matched) {
@@ -367,11 +409,12 @@ function groupRows(matched: RecordRow[], wider: RecordRow[], groupLabel: (row: R
   });
   return {
     groups: rows.map(({ oldest: _oldest, daysOpen: _daysOpen, due: _due, ...row }) => row),
+    values: rows.map((row): unknown => (sort === "oldest" ? row.oldest : sort === "due" ? row.due : sort === "daysOpen" ? row.daysOpen : sort === "overdue" ? row.overdue : row.count)),
     ungrouped,
   };
 }
 
-function trendPoints(projects: Project[], sources: RecordSource[], filter: RowFilter): MetricError | { date: string; count: number }[] {
+function trendPoints(projects: Project[], sources: RecordSource[], filter: RowFilter, useHolder: boolean): MetricError | { date: string; count: number }[] {
   const datesBySource = new Map<string, Set<string>>();
   const dates = new Map<string, number>();
   for (const project of projects) {
@@ -381,7 +424,7 @@ function trendPoints(projects: Project[], sources: RecordSource[], filter: RowFi
       const seen = datesBySource.get(dataset.preset) ?? new Set<string>();
       for (const version of dataset.versions) {
         seen.add(version.exportDate);
-        const rows = filterRows(versionRows(project, dataset, version.exportDate, version.records), projects, filter);
+        const rows = filterRows(withHolders(versionRows(project, dataset, version.exportDate, version.records), useHolder), projects, filter);
         dates.set(version.exportDate, (dates.get(version.exportDate) ?? 0) + rows.length);
       }
       datesBySource.set(dataset.preset, seen);

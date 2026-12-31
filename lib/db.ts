@@ -9,12 +9,19 @@ const published = (process.env.CURSOR_APP_ID?.trim() ?? "") !== "";
 const cache = globalThis as unknown as {
   dbPool?: pg.Pool;
   dbLocal?: Promise<PGlite>;
+  dbObserve?: (text: string) => void;
   dbAuthPool?: ReturnType<typeof createPglitePool> | pg.Pool;
 };
 
-type Query = <T = Record<string, unknown>>(text: string, params?: unknown[]) => Promise<T[]>;
+export type Query = <T = Record<string, unknown>>(text: string, params?: unknown[]) => Promise<T[]>;
+
+/** Lets tests count the statements sent to the database. */
+export function observeQueries(observe?: (text: string) => void) {
+  cache.dbObserve = observe;
+}
 
 export async function sql<T = Record<string, unknown>>(text: string, params: unknown[] = []): Promise<T[]> {
+  cache.dbObserve?.(text);
   if (databaseUrl !== "") {
     cache.dbPool ??= new pg.Pool({ connectionString: databaseUrl, max: 5 });
     return (await cache.dbPool.query(text, params)).rows as T[];
@@ -33,13 +40,19 @@ export async function authPool() {
   return cache.dbAuthPool;
 }
 
-export async function transaction<T>(fn: (query: Query) => Promise<T>): Promise<T> {
+export async function transaction<T>(run: (query: Query) => Promise<T>): Promise<T> {
+  cache.dbObserve?.("begin");
+  const fn = (query: Query) => run((text, params) => {
+    cache.dbObserve?.(text);
+    return query(text, params);
+  });
   if (databaseUrl !== "") {
     cache.dbPool ??= new pg.Pool({ connectionString: databaseUrl, max: 5 });
     const client = await cache.dbPool.connect();
     try {
       await client.query("begin");
       const result = await fn(async (text, params = []) => (await client.query(text, params)).rows as never);
+      cache.dbObserve?.("commit");
       await client.query("commit");
       return result;
     } catch (error) {
@@ -50,7 +63,9 @@ export async function transaction<T>(fn: (query: Query) => Promise<T>): Promise<
     }
   }
   const db = await local();
-  return db.transaction(async (tx) => fn(async (text, params = []) => (await tx.query(text, params)).rows as never));
+  const result = await db.transaction(async (tx) => fn(async (text, params = []) => (await tx.query(text, params)).rows as never));
+  cache.dbObserve?.("commit");
+  return result;
 }
 
 async function local(): Promise<PGlite> {

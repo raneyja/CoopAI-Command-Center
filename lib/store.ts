@@ -3,9 +3,11 @@ import path from "node:path";
 import type { Answer } from "./answer-types";
 import type { SavedCall } from "./types";
 import { accountPreflight, persistAccounts, populateAccounts } from "./accounts";
-import { keepAudit, logLines, personWho, settleInvites, writeAudit } from "./audit";
-import { clockNow, clockToday } from "./clock";
-import { sql, transaction } from "./db";
+import { LOG_KEEP_MONTHS, keepAudit, logLines, personWho, settleInvites, writeAudit } from "./audit";
+import { addMonths, clockNow, clockToday } from "./clock";
+import { sql, transaction, type Query } from "./db";
+import { recordCache } from "./record-cache";
+import { forgetInRequest, oncePerRequest } from "./request-scope";
 import { doxelPlaceKey, matchDoxelPlace, missingDoxelPlaces } from "./doxel-places";
 import { applyMissingValues, matchAddedValues, type ConfirmedValue } from "./missing-values";
 import { missingSchedulePlaces } from "./schedule-places";
@@ -74,7 +76,9 @@ import type {
   DataStage,
   Fail,
   ImportDraft,
+  Dataset,
   ImportRecord,
+  ImportVersion,
   Ok,
   Person,
   Project,
@@ -99,8 +103,12 @@ type StoreFile = {
 
 export type RailChat = { id: string; title: string };
 
-export async function listProjects(stage: DataStage, person: Person) {
-  return visibleProjects(await read(stage), person);
+/** Which stored versions to load. Without a choice every version of the permitted projects is loaded. */
+export type RowChoice = (dataset: Dataset, version: ImportVersion) => boolean;
+export const currentRows: RowChoice = (_dataset, version) => version.current;
+
+export async function listProjects(stage: DataStage, person: Person, choice?: RowChoice) {
+  return withRows(stage, visibleProjects(await readShell(stage), person), choice);
 }
 
 export async function listProjectShells(stage: DataStage, person: Person) {
@@ -183,10 +191,7 @@ export async function readAccountStore(stage: DataStage) {
     settleStore(store);
     return store;
   }
-  const rows = await sql<{ document: unknown }>("select document from app_store where stage = $1", [stage]);
-  const store = normalize(rows[0]?.document);
-  settleStore(store);
-  return store;
+  return readShell(stage);
 }
 
 export async function readSignInPeople(stage: DataStage) {
@@ -656,7 +661,7 @@ export async function customerLog(stage: DataStage, person: Person) {
   }
   return {
     name: customer.name,
-    lines: logLines(store, customer.id, false),
+    lines: logLines(await auditFor(stage, store, customer.id, false), customer.id, false),
   };
 }
 
@@ -704,7 +709,7 @@ export async function doorCustomer(stage: DataStage, customerId: string) {
       role: invite.role === "standard" ? "standard" : "admin",
       status: inviteStatus(invite),
     })),
-    log: logLines(store, customer.id, false).map((line) => ({
+    log: logLines(await auditFor(stage, store, customer.id, false), customer.id, false).map((line) => ({
       who: line.who,
       what: doorLogWhat(line.action, line.what),
       when: line.when,
@@ -953,11 +958,62 @@ export async function operatorCustomerLog(stage: DataStage, person: Person, cust
   if (!customer) return null;
   return {
     name: customer.name,
-    lines: logLines(store, customer.id, true),
+    lines: logLines(await auditFor(stage, store, customer.id, true), customer.id, true),
   };
 }
 
+async function auditFor(stage: DataStage, store: StoreFile, customerId: string, includeOperator: boolean) {
+  if (process.env.COOPAI_STORE) return store;
+  const ids = includeOperator ? [customerId, ""] : [customerId];
+  const rows = await sql<{ line: AuditLine }>(
+    "select line from app_audit where stage = $1 and customer_id = any($2::text[]) and at > $3 order by seq",
+    [stage, ids, auditCutoff()],
+  );
+  return { audit: rows.map((row) => row.line) };
+}
+
+function auditCutoff() {
+  return addMonths(clockNow(), -LOG_KEEP_MONTHS).toISOString();
+}
+
+async function appendAudit(query: Query, stage: DataStage, lines: AuditLine[]) {
+  if (lines.length === 0) return;
+  await query(
+    `with expired as (delete from app_audit where stage = $1 and at <= $3)
+     insert into app_audit (stage, customer_id, at, line)
+     select $1, coalesce(l->>'customerId', ''), l->>'at', l from jsonb_array_elements($2::jsonb) with ordinality as x(l, n) order by n`,
+    [stage, JSON.stringify(lines), auditCutoff()],
+  );
+}
+
+const sameActor = (line: AuditLine, person: Person) => (line.actorId ? line.actorId === person.sub : line.who === personWho(person));
+
+/** Writes at most one line of a kind per person per day. An ordinary visit only reads. */
+async function noteDaily(stage: DataStage, customerId: string, person: Person, what: string, action: string, matches: (line: AuditLine) => boolean) {
+  const today = clockToday();
+  const noted = async (query: Query) => {
+    const rows = await query<{ line: AuditLine }>(
+      "select line from app_audit where stage = $1 and customer_id = $2 and at >= $3 and at < $4 and (line->>'what' = $5 or line->>'action' = $6)",
+      [stage, customerId, today, new Date(Date.parse(today) + 86_400_000).toISOString().slice(0, 10), what, action],
+    );
+    return rows.some(({ line }) => matches(line) && sameActor(line, person) && line.at.slice(0, 10) === today);
+  };
+  if (await noted(sql)) return { ok: true };
+  await transaction(async (query) => {
+    await query("select pg_advisory_xact_lock(hashtext($1))", [`audit:${stage}:${customerId}`]);
+    if (await noted(query)) return;
+    await appendAudit(query, stage, [writeAudit({ audit: [] }, customerId, person, what, { action, targetEmail: person.email })]);
+  });
+  return { ok: true };
+}
+
 export async function noteSignIn(stage: DataStage, person: Person) {
+  if (!process.env.COOPAI_STORE) {
+    const store = await readShell(stage);
+    const customer = customerFor(store.customers ?? [], person);
+    if (!customer && !isOperator(store, person)) return { ok: true };
+    return noteDaily(stage, customer?.id ?? "", person, "Signed in", "sign-in", (line) => line.what === "Signed in");
+  }
   return update(stage, (store) => {
     const customer = customerFor(store.customers ?? [], person);
     const customerId = customer?.id ?? (isOperator(store, person) ? "" : "");
@@ -977,6 +1033,13 @@ export async function noteSignIn(stage: DataStage, person: Person) {
 }
 
 export async function noteAccessDenied(stage: DataStage, person: Person, customerId = "") {
+  if (!process.env.COOPAI_STORE) {
+    const store = await readShell(stage);
+    const customer = customerId
+      ? (store.customers ?? []).find((item) => item.id === customerId)
+      : customerFor(store.customers ?? [], person);
+    return noteDaily(stage, customer?.id ?? "", person, "Access denied", "access-denied", (line) => line.action === "access-denied");
+  }
   return update(stage, (store) => {
     const customer = customerId
       ? (store.customers ?? []).find((item) => item.id === customerId)
@@ -1194,7 +1257,7 @@ export async function portfolioQuestions(stage: DataStage, person: Person) {
   const store = await readShell(stage);
   const customer = customerFor(store.customers ?? [], person);
   if (!customer || lockOn(store, person)) return [];
-  return structuredClone(portfolioBag(store, customer.id).questions);
+  return portfolioBag(store, customer.id).questions;
 }
 
 export async function rememberQuestion(stage: DataStage, person: Person, projectId: string, text: string): Promise<Ok | Fail> {
@@ -1220,21 +1283,51 @@ function remember(current: string[], question: string) {
   return [line, ...current.filter((item) => item !== line)].slice(0, 8);
 }
 
+type ChatRow = { id: string; project_id: string; owner: string; customer_id: string; turns: StoredTurn[] };
+
+const chatFrom = (row: ChatRow): StoredChat => ({
+  id: row.id,
+  projectId: row.project_id,
+  owner: row.owner,
+  ...(row.customer_id ? { customerId: row.customer_id } : {}),
+  turns: Array.isArray(row.turns) ? row.turns : [],
+});
+
 export async function readChat(stage: DataStage, person: Person, chatId: string) {
   const store = await readShell(stage);
-  const chat = store.chats?.find((item) => item.id === chatId && item.owner === person.sub);
+  let chat: StoredChat | undefined;
+  if (process.env.COOPAI_STORE) {
+    chat = store.chats?.find((item) => item.id === chatId && item.owner === person.sub);
+  } else {
+    if (!chatId || !customerFor(store.customers ?? [], person) || lockOn(store, person)) return null;
+    const rows = await sql<ChatRow>(
+      "select id, project_id, owner, customer_id, turns from app_chats where stage = $1 and owner = $2 and id = $3 limit 1",
+      [stage, person.sub, chatId],
+    );
+    chat = rows[0] && chatFrom(rows[0]);
+  }
   if (!chat || !chatOpen(store, person, chat)) return null;
-  return structuredClone(chat);
+  return chat;
 }
 
 export async function listChats(stage: DataStage, person: Person, projectId: string): Promise<RailChat[]> {
   const store = await readShell(stage);
+  if (!process.env.COOPAI_STORE) {
+    if (!chatOpen(store, person, { projectId })) return [];
+    const rows = await sql<{ id: string; title: string; customer_id: string }>(
+      `select id, title, customer_id from app_chats
+        where stage = $1 and owner = $2 and project_id = $3 and jsonb_array_length(turns) > 0
+        order by touched desc`,
+      [stage, person.sub, projectId],
+    );
+    return rows.filter((row) => chatOpen(store, person, { projectId, customerId: row.customer_id })).map(({ id, title }) => ({ id, title }));
+  }
   return (store.chats ?? [])
     .filter((chat) => chat.owner === person.sub && chat.projectId === projectId && chat.turns.length > 0 && chatOpen(store, person, chat))
     .map((chat) => ({ id: chat.id, title: chatTitle(chat) }));
 }
 
-function chatTitle(chat: StoredChat) {
+function chatTitle(chat: Pick<StoredChat, "turns">) {
   return chat.turns.map((turn) => turn.question.replace(/\s+/g, " ").trim()).find(Boolean) ?? "";
 }
 
@@ -1243,6 +1336,43 @@ export async function writeTurn(
   person: Person,
   input: { chatId: string; projectId: string; question: string; answer: Answer; image?: string; prior: StoredTurn[] },
 ): Promise<string> {
+  const turn = { question: input.question, answer: input.answer, image: input.image };
+  const opening = () => [...input.prior, turn].filter((item) => item.question || item.image).slice(-40);
+  if (!process.env.COOPAI_STORE) {
+    await readShell(stage);
+    return transaction(async (query) => {
+      // A shared lock keeps access from changing while the turn is saved.
+      const stored = await query<{ document: unknown }>("select document from app_store where stage = $1 for share", [stage]);
+      const store = normalize(stored[0]?.document);
+      settleStore(store);
+      const customer = customerFor(store.customers ?? [], person);
+      if (!customer || lockOn(store, person)) return "";
+      if (input.projectId && !heldProject(store, input.projectId, person)) return "";
+      const key = [stage, person.sub, input.projectId];
+      const found = input.chatId
+        ? await query<ChatRow>(
+            "select id, project_id, owner, customer_id, turns from app_chats where stage = $1 and owner = $2 and project_id = $3 and id = $4 for update",
+            [...key, input.chatId],
+          )
+        : [];
+      if (found[0]) {
+        const turns = [...chatFrom(found[0]).turns, turn].slice(-40);
+        await query(
+          `update app_chats set turns = $5::jsonb, title = $6, customer_id = $7, touched = nextval('app_chats_order')
+            where stage = $1 and owner = $2 and project_id = $3 and id = $4`,
+          [...key, input.chatId, JSON.stringify(turns), chatTitle({ turns }), customer.id],
+        );
+        return input.chatId;
+      }
+      const id = crypto.randomUUID();
+      const turns = opening();
+      await query(
+        "insert into app_chats (stage, owner, project_id, id, customer_id, title, turns) values ($1, $2, $3, $4, $5, $6, $7::jsonb)",
+        [...key, id, customer.id, chatTitle({ turns }), JSON.stringify(turns)],
+      );
+      return id;
+    });
+  }
   let id = "";
   await update(stage, (store) => {
     const customer = customerFor(store.customers ?? [], person);
@@ -1251,42 +1381,86 @@ export async function writeTurn(
     if (!store.chats) store.chats = [];
     const owned = store.chats.find((chat) => chat.id === input.chatId && chat.owner === person.sub && chat.projectId === input.projectId);
     if (owned) {
-      owned.turns = [...owned.turns, { question: input.question, answer: input.answer, image: input.image }].slice(-40);
+      owned.turns = [...owned.turns, turn].slice(-40);
       owned.customerId = customer.id;
       store.chats = [owned, ...store.chats.filter((chat) => chat !== owned)];
       id = owned.id;
       return { ok: true };
     }
     id = crypto.randomUUID();
-    const turns = [...input.prior, { question: input.question, answer: input.answer, image: input.image }].filter((turn) => turn.question || turn.image).slice(-40);
-    store.chats = [{ id, projectId: input.projectId, owner: person.sub, customerId: customer.id, turns }, ...store.chats];
+    store.chats = [{ id, projectId: input.projectId, owner: person.sub, customerId: customer.id, turns: opening() }, ...store.chats];
     return { ok: true };
   });
   return id;
 }
 
-export async function projectFor(stage: DataStage, id: string, person: Person) {
-  return projectFrom(stage, id, person, true);
+export async function projectFor(stage: DataStage, id: string, person: Person, choice?: RowChoice) {
+  const project = await projectFrom(stage, id, person);
+  return project ? (await withRows(stage, [project], choice))[0]! : null;
+}
+
+/** Adds older versions to projects already opened, after checking access again. */
+export async function loadHistory(stage: DataStage, person: Person, projects: Project[]) {
+  forgetInRequest(`store:${stage}`);
+  const store = await readShell(stage);
+  const allowed = projects.flatMap((project) => {
+    const fresh = heldProject(store, project.id, person);
+    return fresh ? [fresh] : [];
+  });
+  if (allowed.length !== projects.length) return false;
+  const full = await withRows(stage, allowed);
+  const loaded = new Map(full.flatMap((project) => project.datasets.flatMap((dataset) => (dataset.versions ?? []).map((v) => [v.id, v.records] as const))));
+  for (const project of projects) {
+    for (const dataset of project.datasets) {
+      for (const version of dataset.versions ?? []) version.records = loaded.get(version.id) ?? version.records;
+    }
+  }
+  return true;
 }
 
 export async function projectShell(stage: DataStage, id: string, person: Person) {
-  return projectFrom(stage, id, person, false);
+  return projectFrom(stage, id, person);
 }
 
-export async function loadProjectRows(stage: DataStage, project: Project) {
-  const bag = await readRecords(stage);
-  for (const dataset of project.datasets) {
-    for (const version of dataset.versions ?? []) {
-      if (bag[version.id]) version.records = structuredClone(bag[version.id] ?? []);
-      if (dataset.preset === "p6-schedule" && version.scheduleDates !== "current") version.needsScheduleReimport = true;
+/** Only called with projects that already passed the permission check. */
+async function withRows(stage: DataStage, projects: Project[], choice: RowChoice = () => true): Promise<Project[]> {
+  const copies = projects.map((project) => ({
+    ...project,
+    datasets: project.datasets.map((dataset) => ({ ...dataset, versions: (dataset.versions ?? []).map((version) => ({ ...version })) })),
+  }));
+  const wanted = copies.flatMap((project) =>
+    project.datasets.flatMap((dataset) => dataset.versions.filter((version) => choice(dataset, version)).map((version) => ({ dataset, version }))),
+  );
+  if (wanted.length === 0) return copies;
+  if (process.env.COOPAI_STORE) {
+    const bag = readRecordsFile();
+    for (const { dataset, version } of wanted) {
+      if (bag[version.id]) version.records = bag[version.id] ?? [];
       for (const record of version.records ?? []) fillStoredDates(record, dataset.dateOrder);
     }
+    return copies;
   }
-  return project;
+  const stamp = ({ dataset, version }: (typeof wanted)[number]) => `${version.revision ?? ""}|${version.acceptedAt}|${dataset.dateOrder}`;
+  const missing = wanted.filter((item) => {
+    const hit = recordCache.get(stage, item.version.id, stamp(item));
+    if (hit) item.version.records = hit;
+    return !hit;
+  });
+  if (missing.length) {
+    const bag = await readRecordRows(sql, stage, missing.map((item) => item.version.id));
+    for (const item of missing) {
+      const records = bag[item.version.id];
+      if (!records) continue;
+      for (const record of records) fillStoredDates(record, item.dataset.dateOrder);
+      recordCache.set(stage, item.version.id, stamp(item), records);
+      item.version.records = records;
+    }
+  }
+  return copies;
 }
 
-async function projectFrom(stage: DataStage, id: string, person: Person, rows: boolean) {
-  const store = rows ? await read(stage) : await readShell(stage);
+async function projectFrom(stage: DataStage, id: string, person: Person) {
+  const store = await readShell(stage);
   const project = heldProject(store, id, person);
   if (!project) return null;
   const member = findMember(project.members, person);
@@ -1299,10 +1473,9 @@ async function projectFrom(stage: DataStage, id: string, person: Person, rows: b
       if (customer) placePerson(draft.customers ?? [], customer, person);
       return { ok: true as const };
     });
-    const fresh = heldProject(rows ? await read(stage) : await readShell(stage), id, person);
-    return fresh ? structuredClone(fresh) : null;
+    return heldProject(await readShell(stage), id, person);
   }
-  return structuredClone(project);
+  return project;
 }
 
 export async function createProjectRecord(
@@ -1494,10 +1667,12 @@ function withFileWrite<T>(fn: () => T): Promise<T> {
   return run;
 }
 
-async function update<T extends { ok: boolean }>(stage: DataStage, fn: (store: StoreFile) => T, rows = false): Promise<T> {
+/** `rowsOf` names the one project whose records this change reads or rewrites. */
+async function update<T extends { ok: boolean }>(stage: DataStage, fn: (store: StoreFile) => T, rowsOf?: string): Promise<T> {
   if (process.env.COOPAI_STORE) {
+    const rows = rowsOf !== undefined;
     return withFileWrite(() => {
-      const draft = structuredClone(rows ? readFullFileStore() : readFileShell());
+      const draft = rows ? readFullFileStore() : readFileShell();
       const before = settleStore(draft);
       populateAccounts(draft);
       const result = fn(draft);
@@ -1508,34 +1683,119 @@ async function update<T extends { ok: boolean }>(stage: DataStage, fn: (store: S
         writeSplitStore(draft, rows);
         dropRecordIds(versionIds);
       }
+      forgetInRequest(`store:${stage}`);
       return result;
     });
   }
-  return transaction(async (query) => {
-    await query(
-      "insert into app_store (stage, document) values ($1, '{\"projects\":[]}'::jsonb) on conflict (stage) do nothing",
-      [stage],
-    );
-    await query(
-      "create table if not exists app_records (stage text not null, version_id text not null, records jsonb not null, primary key (stage, version_id))",
-    );
-    const stored = await query<{ document: unknown }>("select document from app_store where stage = $1 for update", [stage]);
-    const draft = structuredClone(normalize(stored[0]?.document));
-    if (inlineRecords(draft)) await saveSplit(query, stage, draft, true);
-    if (rows) putRecords(draft, await readRecordRows(query, stage));
-    const before = settleStore(draft);
-    populateAccounts(draft);
-    const result = fn(draft);
-    const after = settleStore(draft);
-    populateAccounts(draft);
-    const versionIds = [...before.versionIds, ...after.versionIds];
-    if (result.ok || before.changed || after.changed) await saveSplit(query, stage, draft, rows || versionIds.length > 0);
-    if (versionIds.length > 0) {
-      await query("delete from app_records where stage = $1 and version_id = any($2::text[])", [stage, versionIds]);
+  if (rowsOf === undefined) {
+    const trial = structuredClone(await readShell(stage));
+    const outcome = apply(trial, fn);
+    if (!outcome.changed) return outcome.result;
+  }
+  try {
+    return await transaction(async (query) => {
+      const draft = await lockStore(query, stage);
+      const project = rowsOf === undefined ? undefined : draft.projects.find((item) => item.id === rowsOf);
+      const loaded = new Map<string, string>();
+      if (project) {
+        const bag = await readRecordRows(query, stage, versionIdsOf([project]));
+        putRecords({ projects: [project] }, bag);
+        for (const [id, records] of Object.entries(bag)) loaded.set(id, JSON.stringify(records));
+      }
+      const held = new Set(versionIdsOf(draft.projects));
+      const outcome = apply(draft, fn);
+      if (!outcome.changed) return outcome.result;
+      if (outcome.save) {
+        if (project) await saveRows(query, stage, project, loaded);
+        const live = new Set(versionIdsOf(draft.projects));
+        await dropRows(query, stage, [...held].filter((id) => !live.has(id)));
+        await saveStore(query, stage, draft, outcome);
+      }
+      return outcome.result;
+    });
+  } finally {
+    forgetInRequest(`store:${stage}`);
+  }
+}
+
+function apply<T extends { ok: boolean }>(draft: StoreFile, fn: (store: StoreFile) => T) {
+  const original = JSON.stringify(draft);
+  const accounts = new Map((draft.accounts ?? []).map((row) => [row.id, JSON.stringify(row)]));
+  const before = settleStore(draft);
+  populateAccounts(draft);
+  const result = fn(draft);
+  const after = settleStore(draft);
+  populateAccounts(draft);
+  const save = result.ok || before.changed || after.changed;
+  const document = JSON.stringify(draft);
+  return {
+    result,
+    save,
+    changed: save && (document !== original || (draft.audit ?? []).length > 0),
+    accounts: (draft.accounts ?? []).filter((row) => accounts.get(row.id) !== JSON.stringify(row)),
+  };
+}
+
+async function lockStore(query: Query, stage: DataStage) {
+  const select = () => query<{ document: unknown }>("select document from app_store where stage = $1 for update", [stage]);
+  let stored = await select();
+  if (!stored[0]) {
+    await query("insert into app_store (stage, document) values ($1, '{\"projects\":[]}'::jsonb) on conflict (stage) do nothing", [stage]);
+    stored = await select();
+  }
+  let draft = normalize(stored[0]?.document);
+  if (inlineParts(draft)) {
+    await query("select app_store_split($1)", [stage]);
+    draft = normalize((await select())[0]?.document);
+  }
+  if (inlineRecords(draft)) {
+    for (const project of draft.projects) await saveRows(query, stage, project, new Map(), true);
+    await writeDocument(query, stage, draft);
+  }
+  return draft;
+}
+
+const inlineParts = (store: StoreFile) => (store.chats ?? []).length > 0 || (store.audit ?? []).length > 0;
+
+async function saveStore(query: Query, stage: DataStage, draft: StoreFile, outcome: { accounts: AccountRow[] }) {
+  await appendAudit(query, stage, draft.audit ?? []);
+  await writeDocument(query, stage, draft);
+  if (outcome.accounts.length) await persistAccounts(outcome.accounts, query);
+}
+
+async function writeDocument(query: Query, stage: DataStage, draft: StoreFile) {
+  stripRecords(draft);
+  const { chats: _chats, audit: _audit, ...document } = draft;
+  await query("update app_store set document = $2::jsonb where stage = $1", [stage, JSON.stringify(document)]);
+}
+
+function versionIdsOf(projects: Project[]) {
+  return projects.flatMap((project) => project.datasets.flatMap((dataset) => (dataset.versions ?? []).map((version) => version.id)));
+}
+
+async function saveRows(query: Query, stage: DataStage, project: Project, loaded: Map<string, string>, inlineOnly = false) {
+  for (const dataset of project.datasets) {
+    for (const version of dataset.versions ?? []) {
+      const records = version.records ?? [];
+      if (inlineOnly && records.length === 0) continue;
+      summarize(version);
+      version.records = [];
+      const text = JSON.stringify(records);
+      if (loaded.get(version.id) === text) continue;
+      version.revision = crypto.randomUUID();
+      recordCache.drop(stage, version.id);
+      await query(
+        "insert into app_records (stage, version_id, records) values ($1, $2, $3::jsonb) on conflict (stage, version_id) do update set records = excluded.records",
+        [stage, version.id, text],
+      );
     }
-    await persistAccounts(draft.accounts ?? [], query);
-    return result;
-  });
+  }
+}
+
+async function dropRows(query: Query, stage: DataStage, ids: string[]) {
+  if (ids.length === 0) return;
+  for (const id of ids) recordCache.drop(stage, id);
+  await query("delete from app_records where stage = $1 and version_id = any($2::text[])", [stage, ids]);
 }
 
 export async function inviteMemberRecord(
@@ -1874,7 +2134,7 @@ export async function addMissingQualityPlaces(
       return { ok: false, code: "need-place-name" };
     }
     return { ok: true, added: result.added, skipped: result.skipped };
-  }, true);
+  }, projectId);
 }
 
 function qualityPlaceId(preset: string, raw: string, locations: Project["locations"]) {
@@ -2029,7 +2289,7 @@ export async function acceptImport(
     const customer = customerFor(store.customers ?? [], person);
     if (customer) writeAudit(store, customer.id, person, `Imported ${fileName || datasetName}`, { action: "file-import" });
     return { ok: true };
-  }, true);
+  }, projectId);
 }
 
 export async function addProjectName(
@@ -2110,7 +2370,7 @@ export async function renameProjectName(
     names[index] = name;
     retargetName(project, list, from, name);
     return { ok: true };
-  }, true);
+  }, projectId);
 }
 
 function retargetName(project: Project, list: "trades" | "companies", from: string, to: string) {
@@ -2157,21 +2417,21 @@ export async function matchCurrentPlaces(
     const customer = customerFor(store.customers ?? [], person);
     if (customer) writeAudit(store, customer.id, person, `Changed the mapping on ${dataset.name}`, { action: "mapping-change" });
     return { ok: true };
-  }, true);
+  }, projectId);
 }
 
 export async function portfolioDashboards(stage: DataStage, person: Person) {
   const store = await readShell(stage);
   const customer = customerFor(store.customers ?? [], person);
   if (!customer || lockOn(store, person)) return [];
-  return structuredClone(customerDashboards(store, customer.id).filter((board) => savedBy(board, person)));
+  return customerDashboards(store, customer.id).filter((board) => savedBy(board, person));
 }
 
 export async function projectDashboards(stage: DataStage, person: Person, projectId: string) {
   const store = await readShell(stage);
   const project = heldProject(store, projectId, person);
   if (!project) return [];
-  return structuredClone((project.dashboards ?? []).filter((board) => savedBy(board, person)));
+  return (project.dashboards ?? []).filter((board) => savedBy(board, person));
 }
 
 export async function createDashboard(stage: DataStage, person: Person, projectId: string, name: string): Promise<Created | Fail> {
@@ -2312,7 +2572,7 @@ export async function removeDataset(stage: DataStage, person: Person, projectId:
     project.datasets = project.datasets.filter((dataset) => dataset.id !== datasetId);
     if (project.datasets.length === before) return { ok: false, code: "missing-project" };
     return { ok: true };
-  }, true);
+  }, projectId);
 }
 
 export async function rememberImportStep(
@@ -2342,13 +2602,11 @@ export async function cancelImport(stage: DataStage, person: Person, projectId: 
   });
 }
 
-async function read(stage: DataStage): Promise<StoreFile> {
-  const store = await readShell(stage);
-  putRecords(store, await readRecords(stage));
-  return store;
+function readShell(stage: DataStage): Promise<StoreFile> {
+  return oncePerRequest(`store:${stage}`, () => loadShell(stage));
 }
 
-async function readShell(stage: DataStage): Promise<StoreFile> {
+async function loadShell(stage: DataStage): Promise<StoreFile> {
   if (process.env.COOPAI_STORE) {
     const store = readFileShell();
     const sweep = settleStore(store);
@@ -2359,47 +2617,26 @@ async function readShell(stage: DataStage): Promise<StoreFile> {
     }
     return store;
   }
-  await sql(
-    "create table if not exists app_records (stage text not null, version_id text not null, records jsonb not null, primary key (stage, version_id))",
-  );
   const rows = await sql<{ document: unknown }>("select document from app_store where stage = $1", [stage]);
   const store = normalize(rows[0]?.document);
-  if (inlineRecords(store) || settleStore(structuredClone(store)).changed || populateAccounts(structuredClone(store))) {
-    return transaction(async (query) => {
-      await query(
-        "insert into app_store (stage, document) values ($1, '{\"projects\":[]}'::jsonb) on conflict (stage) do nothing",
-        [stage],
-      );
-      const locked = await query<{ document: unknown }>("select document from app_store where stage = $1 for update", [stage]);
-      const draft = normalize(locked[0]?.document);
-      if (inlineRecords(draft)) await saveSplit(query, stage, draft, true);
-      const sweep = settleStore(draft);
-      const accountsChanged = populateAccounts(draft);
-      if (sweep.changed || accountsChanged) {
-        await saveSplit(query, stage, draft, sweep.versionIds.length > 0);
-        if (sweep.versionIds.length > 0) {
-          await query("delete from app_records where stage = $1 and version_id = any($2::text[])", [stage, sweep.versionIds]);
-        }
-      }
-      await persistAccounts(draft.accounts ?? [], query);
-      stripRecords(draft);
-      return draft;
-    });
+  if (!inlineParts(store) && !inlineRecords(store)) {
+    const original = JSON.stringify(store);
+    const sweep = settleStore(store);
+    const accountsChanged = populateAccounts(store);
+    if (!(sweep.changed || accountsChanged) || JSON.stringify(store) === original) return store;
   }
-  await persistAccounts(store.accounts ?? []);
-  return store;
-}
-
-async function readRecords(stage: DataStage): Promise<Record<string, ImportRecord[]>> {
-  if (process.env.COOPAI_STORE) {
-    readFileShell();
-    return readRecordsFile();
-  }
-  await sql(
-    "create table if not exists app_records (stage text not null, version_id text not null, records jsonb not null, primary key (stage, version_id))",
-  );
-  const rows = await sql<{ version_id: string; records: ImportRecord[] }>("select version_id, records from app_records where stage = $1", [stage]);
-  return Object.fromEntries(rows.map((row) => [row.version_id, Array.isArray(row.records) ? row.records : []]));
+  return transaction(async (query) => {
+    const draft = await lockStore(query, stage);
+    const held = versionIdsOf(draft.projects);
+    const outcome = apply(draft, () => ({ ok: true }));
+    if (outcome.changed) {
+      const live = new Set(versionIdsOf(draft.projects));
+      await dropRows(query, stage, held.filter((id) => !live.has(id)));
+      await saveStore(query, stage, draft, outcome);
+    }
+    draft.audit = [];
+    return draft;
+  });
 }
 
 function readFileStore(): StoreFile {
@@ -2458,37 +2695,13 @@ function writeSplitStore(store: StoreFile, rows: boolean) {
   writeFileStore(store);
 }
 
-async function readRecordRows(
-  query: (text: string, params?: unknown[]) => Promise<Record<string, unknown>[]>,
-  stage: DataStage,
-) {
-  const rows = await query("select version_id, records from app_records where stage = $1", [stage]);
-  return Object.fromEntries(
-    rows.map((row) => [String(row.version_id), Array.isArray(row.records) ? (row.records as ImportRecord[]) : []]),
+async function readRecordRows(query: Query, stage: DataStage, ids: string[]) {
+  if (ids.length === 0) return {};
+  const rows = await query<{ version_id: string; records: ImportRecord[] }>(
+    "select version_id, records from app_records where stage = $1 and version_id = any($2::text[])",
+    [stage, ids],
   );
-}
-
-async function saveSplit(
-  query: (text: string, params?: unknown[]) => Promise<unknown>,
-  stage: DataStage,
-  store: StoreFile,
-  rows: boolean,
-) {
-  if (rows) {
-    const next = takeRecords(store);
-    const live = Object.keys(next);
-    for (const [versionId, records] of Object.entries(next)) {
-      await query(
-        "insert into app_records (stage, version_id, records) values ($1, $2, $3::jsonb) on conflict (stage, version_id) do update set records = excluded.records",
-        [stage, versionId, JSON.stringify(records)],
-      );
-    }
-    if (live.length === 0) await query("delete from app_records where stage = $1", [stage]);
-    else await query("delete from app_records where stage = $1 and not (version_id = any($2::text[]))", [stage, live]);
-  } else {
-    stripRecords(store);
-  }
-  await query("update app_store set document = $2::jsonb where stage = $1", [stage, JSON.stringify(store)]);
+  return Object.fromEntries(rows.map((row) => [row.version_id, Array.isArray(row.records) ? row.records : []])) as Record<string, ImportRecord[]>;
 }
 
 function inlineRecords(store: StoreFile) {
@@ -2753,7 +2966,6 @@ function visibleProjects(store: StoreFile, person: Person) {
   if (!customer || lockOn(store, person)) return [];
   return store.projects
     .filter((project) => Boolean(roleOnProject(customer, project, person)))
-    .map((project) => structuredClone(project))
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
 }
 
@@ -2765,7 +2977,7 @@ function heldProject(store: StoreFile, id: string, person: Person) {
   return project;
 }
 
-function chatOpen(store: StoreFile, person: Person, chat: StoredChat) {
+function chatOpen(store: StoreFile, person: Person, chat: Pick<StoredChat, "projectId" | "customerId">) {
   const customer = customerFor(store.customers ?? [], person);
   if (!customer || lockOn(store, person)) return false;
   if (chat.customerId && chat.customerId !== customer.id) return false;

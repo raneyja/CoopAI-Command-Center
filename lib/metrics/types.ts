@@ -11,6 +11,7 @@ export type MetricError = {
   filter: string;
   name: string;
   choices: string[];
+  absentNames?: AbsentName[];
 };
 
 export type MetricOk<T> = { ok: true } & T;
@@ -47,7 +48,17 @@ export type AppliedFilters = {
   critical: boolean | null;
   atRisk: boolean | null;
   pace: string;
+  holderForCompany?: boolean;
 };
+
+/** Rows that pass every other filter but have no value for this one. */
+export type MissingValue = { field: string; count: number; outOf: number };
+
+/** A requested name that no row in the chosen sources carries, with similar names those sources do carry. */
+export type AbsentName = { field: string; name: string; related: string[] };
+
+/** The leaders of a ranking computed over the complete set. */
+export type Ranking = { by: string; leaders: string[]; considered: number };
 
 export type SourceInfo = {
   projectId: string;
@@ -121,6 +132,7 @@ export type RecordQuery = {
   sort?: "count" | "oldest" | "overdue" | "daysOpen" | "due" | "";
   limit?: number | null;
   trend?: boolean;
+  holderForCompany?: boolean;
 };
 
 export type RecordResult = {
@@ -140,6 +152,13 @@ export type RecordResult = {
   leftOut: number;
   groupsLeftOut: number;
   rowsInGroupsLeftOut: number;
+  missingValues?: MissingValue[];
+  absentNames?: AbsentName[];
+  ranking?: Ranking;
+  /** Matching rows whose company came from the holder. */
+  holderUsed?: number;
+  /** Matching rows left without a company that do have a holder. */
+  holderAvailable?: number;
 };
 
 export type ProgressRow = {
@@ -180,6 +199,10 @@ export type ProgressResult = {
   asOf: string;
   filters: AppliedFilters;
   single: boolean;
+  /** The date each source describes, by dataset id. */
+  sourceDates: Record<string, string>;
+  absentNames?: AbsentName[];
+  ranking?: Ranking;
   missing: string[];
   leftOut: number;
   groupsLeftOut: number;
@@ -232,7 +255,7 @@ export type ScheduleQuery = {
   startsIn?: DateRange;
   finishesIn?: DateRange;
   groupBy?: "trade" | "place" | "building" | "hall" | "level" | "zone" | "project" | "";
-  sort?: "finish" | "finishSoonest" | "start" | "name" | "";
+  sort?: "finish" | "finishSoonest" | "start" | "name" | "count" | "";
   limit?: number | null;
 };
 
@@ -249,6 +272,7 @@ export type ScheduleResult = {
   sources: SourceInfo[];
   asOf: string;
   dataDate: string;
+  sourceDates: Record<string, string>;
   filters: AppliedFilters;
   ungrouped: number;
   leftOut: number;
@@ -256,6 +280,9 @@ export type ScheduleResult = {
   rowsInGroupsLeftOut: number;
   baselineChecked: boolean;
   baselineNote: string;
+  missingValues?: MissingValue[];
+  absentNames?: AbsentName[];
+  ranking?: Ranking;
 };
 
 export type KeyQuery = {

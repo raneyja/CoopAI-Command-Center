@@ -31,7 +31,7 @@ export async function invitePerson(formData: FormData) {
     },
     appPublicOrigin(),
   );
-  revalidatePath("/people");
+  revalidatePath("/", "layout");
   if (!result.ok) redirect(`/people?${failQuery(result)}`);
   redirect(`/people?n=${inviteNotice(result.sent === true, false)}`);
 }
@@ -39,7 +39,7 @@ export async function invitePerson(formData: FormData) {
 export async function resendPersonInvite(formData: FormData) {
   const viewer = await requireViewer();
   const result = await resendCustomerPersonInviteRecord(viewer.stage, viewer, String(formData.get("inviteId") ?? ""), appPublicOrigin());
-  revalidatePath("/people");
+  revalidatePath("/", "layout");
   if (!result.ok) redirect(`/people?${failQuery(result)}`);
   redirect(`/people?n=${inviteNotice(result.sent === true, true)}`);
 }
@@ -47,7 +47,7 @@ export async function resendPersonInvite(formData: FormData) {
 export async function cancelPersonInvite(formData: FormData) {
   const viewer = await requireViewer();
   const result = await cancelCustomerPersonInviteRecord(viewer.stage, viewer, String(formData.get("inviteId") ?? ""));
-  revalidatePath("/people");
+  revalidatePath("/", "layout");
   if (!result.ok) redirect(`/people?${failQuery(result)}`);
   redirect("/people");
 }
@@ -55,7 +55,7 @@ export async function cancelPersonInvite(formData: FormData) {
 export async function changePersonRole(formData: FormData) {
   const viewer = await requireViewer();
   const result = await setCustomerRoleRecord(viewer.stage, viewer, String(formData.get("email") ?? ""), String(formData.get("role") ?? ""));
-  revalidatePath("/people");
+  revalidatePath("/", "layout");
   if (!result.ok) redirect(`/people?${failQuery(result)}`);
   redirect("/people");
 }
@@ -64,7 +64,7 @@ export async function assignPersonProjects(formData: FormData) {
   const viewer = await requireViewer();
   const projectIds = formData.getAll("projectId").map((value) => String(value));
   const result = await assignProjectsRecord(viewer.stage, viewer, String(formData.get("email") ?? ""), projectIds);
-  revalidatePath("/people");
+  revalidatePath("/", "layout");
   if (!result.ok) redirect(`/people?${failQuery(result)}`);
   redirect("/people");
 }
@@ -90,7 +90,7 @@ export async function invitePersonNow(formData: FormData): Promise<Ok | Fail> {
     },
     appPublicOrigin(),
   );
-  revalidatePath("/people");
+  revalidatePath("/", "layout");
   if (!result.ok) return result;
   if (result.sent !== true) return { ok: false, code: "invite-saved" };
   return { ok: true };
@@ -100,7 +100,7 @@ export async function resendPersonInviteNow(formData: FormData): Promise<Ok | Fa
   const viewer = await currentViewer();
   if (!viewer) return { ok: false, code: "sign-in" };
   const result = await resendCustomerPersonInviteRecord(viewer.stage, viewer, String(formData.get("inviteId") ?? ""), appPublicOrigin());
-  revalidatePath("/people");
+  revalidatePath("/", "layout");
   if (!result.ok) return result;
   if (result.sent !== true) return { ok: false, code: "invite-saved" };
   return { ok: true };
@@ -110,7 +110,7 @@ export async function revokePersonInviteNow(formData: FormData): Promise<Ok | Fa
   const viewer = await currentViewer();
   if (!viewer) return { ok: false, code: "sign-in" };
   const result = await cancelCustomerPersonInviteRecord(viewer.stage, viewer, String(formData.get("inviteId") ?? ""));
-  revalidatePath("/people");
+  revalidatePath("/", "layout");
   return result;
 }
 
@@ -118,7 +118,7 @@ export async function changePersonRoleNow(formData: FormData): Promise<Ok | Fail
   const viewer = await currentViewer();
   if (!viewer) return { ok: false, code: "sign-in" };
   const result = await setCustomerRoleRecord(viewer.stage, viewer, String(formData.get("email") ?? ""), String(formData.get("role") ?? ""));
-  revalidatePath("/people");
+  revalidatePath("/", "layout");
   return result;
 }
 
@@ -127,7 +127,7 @@ export async function assignPersonProjectsNow(formData: FormData): Promise<Ok | 
   if (!viewer) return { ok: false, code: "sign-in" };
   const projectIds = formData.getAll("projectId").map((value) => String(value));
   const result = await assignProjectsRecord(viewer.stage, viewer, String(formData.get("email") ?? ""), projectIds);
-  revalidatePath("/people");
+  revalidatePath("/", "layout");
   return result;
 }
 

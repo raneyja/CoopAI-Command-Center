@@ -60,14 +60,12 @@ export async function staffFromSession(token: string): Promise<Person | null> {
 
 export async function closeStaffSession(token: string) {
   if (!token) return;
-  await ensureStaffTables();
   await sql("delete from staff_sessions where hash = $1", [hash(token)]);
 }
 
 export async function closeStaffSessionsForEmail(email: string) {
   const key = emailKey(email);
   if (!key) return;
-  await ensureStaffTables();
   await sql("delete from staff_sessions where email = $1", [key]);
   await sql("delete from staff_links where email = $1", [key]);
 }
@@ -110,7 +108,6 @@ export async function finishStaffGoogle(input: { code: string; state: string; ex
 }
 
 async function issueStaffLink(email: string) {
-  await ensureStaffTables();
   const token = randomBytes(24).toString("base64url");
   await sql("delete from staff_links where email = $1 or expires_at <= now()", [email]);
   await sql("insert into staff_links (hash, email, expires_at) values ($1, $2, $3)", [
@@ -123,14 +120,12 @@ async function issueStaffLink(email: string) {
 
 export async function peekStaffLink(token: string) {
   if (!token) return "";
-  await ensureStaffTables();
   const rows = await sql<{ email: string }>("select email from staff_links where hash = $1 and expires_at > now()", [hash(token)]);
   return rows[0]?.email ?? "";
 }
 
 async function takeStaffLink(token: string) {
   if (!token) return "";
-  await ensureStaffTables();
   const rows = await sql<{ email: string }>(
     "delete from staff_links where hash = $1 and expires_at > now() returning email",
     [hash(token)],
@@ -139,7 +134,6 @@ async function takeStaffLink(token: string) {
 }
 
 async function openStaffSession(email: string) {
-  await ensureStaffTables();
   const token = randomBytes(24).toString("base64url");
   await sql("delete from staff_sessions where expires_at <= now()");
   await sql("insert into staff_sessions (hash, email, expires_at) values ($1, $2, $3)", [
@@ -152,7 +146,6 @@ async function openStaffSession(email: string) {
 
 async function emailForStaffSession(token: string) {
   if (!token) return "";
-  await ensureStaffTables();
   const rows = await sql<{ email: string }>("select email from staff_sessions where hash = $1 and expires_at > now()", [hash(token)]);
   return rows[0]?.email ?? "";
 }
@@ -180,19 +173,6 @@ async function sendStaffMail(to: string, confirmUrl: string) {
     }),
   });
   return { sent: response.ok };
-}
-
-async function ensureStaffTables() {
-  await sql(`create table if not exists staff_links (
-    hash text primary key,
-    email text not null,
-    expires_at timestamptz not null
-  )`);
-  await sql(`create table if not exists staff_sessions (
-    hash text primary key,
-    email text not null,
-    expires_at timestamptz not null
-  )`);
 }
 
 function hash(value: string) {

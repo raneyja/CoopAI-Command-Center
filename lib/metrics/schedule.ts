@@ -16,6 +16,7 @@ import {
   tradeNames,
 } from "./names";
 import { applyGroupLimit, applyLimit } from "./limit";
+import { absentNames, extras, missingValues, rankingOf } from "./coverage";
 import type { ActivityRow, FinishGroup, MetricError, MetricResult, NameFilter, ScheduleQuery, ScheduleResult } from "./types";
 import {
   PLACE_LEVELS,
@@ -102,11 +103,11 @@ export function querySchedule(projects: Project[], query: ScheduleQuery = {}): M
     const absent = keys.find((key) => !present.has(folded(key)));
     if (absent) return error("unknown-name", "keys", absent, []);
   }
-  const rows = all.filter((row) => {
+  const passes = (row: ActivityRow, skip = "") => {
     if (wanted && !wanted.has(folded(row.key))) return false;
     if (!inRange(row.start, startsIn) || !inRange(row.finish, finishesIn)) return false;
-    if (!nameAllowed(row.trade, trades)) return false;
-    if (!placeFilterMatch(projects, row, places)) return false;
+    if (skip !== "trade" && !nameAllowed(row.trade, trades)) return false;
+    if (skip !== "place" && !placeFilterMatch(projects, row, places)) return false;
     if (resolvedStatus.include?.length && !resolvedStatus.include.includes(row.meaning)) return false;
     if (resolvedStatus.exclude?.includes(row.meaning)) return false;
     if (critical === true && !row.critical) return false;
@@ -114,7 +115,14 @@ export function querySchedule(projects: Project[], query: ScheduleQuery = {}): M
     if (atRisk === true && !row.atRisk) return false;
     if (atRisk === false && row.atRisk) return false;
     return true;
-  });
+  };
+  const rows = all.filter((row) => passes(row));
+  const gaps = missingValues(all, [
+    { field: "trade", filter: trades, blank: (row) => !row.trade },
+    { field: "place", filter: places, blank: (row) => !row.place },
+  ], passes);
+  const order = sort || (groupBy ? "finish" : "");
+  const measure = (item: { start: string; finish: string; count?: number }) => (order === "count" ? item.count : order === "start" ? item.start : item.finish);
 
   const sorted = sortActivities(rows, sort);
   const grouped = groupBy ? finishGroups(sorted, labeler(projects, groupBy), sort) : { groups: [] as FinishGroup[], ungrouped: 0 };
@@ -137,6 +145,7 @@ export function querySchedule(projects: Project[], query: ScheduleQuery = {}): M
     sources: acceptedSources(projects).filter((item) => item.preset === "p6-schedule" && nameAllowed(item.projectName, namedProjects)),
     asOf: dataDate,
     dataDate,
+    sourceDates: Object.fromEntries(selected.map((item) => [item.dataset.id, scheduleDate(item.version)])),
     filters,
     ungrouped: grouped.ungrouped,
     leftOut: groupBy ? 0 : limitedRows.leftOut,
@@ -144,6 +153,13 @@ export function querySchedule(projects: Project[], query: ScheduleQuery = {}): M
     rowsInGroupsLeftOut: limitedGroups.rowsLeftOut,
     baselineChecked,
     baselineNote: baselineChecked ? "" : "The baseline part couldn't be checked.",
+    ...extras({
+      missingValues: gaps,
+      absentNames: absentNames("trades", trades, all.map((row) => row.trade)),
+      ranking: !order || order === "name" ? undefined
+        : groupBy ? rankingOf(order, grouped.groups, (g) => g.label, measure)
+        : order === "count" ? undefined : rankingOf(order, sorted, (row) => row.key, measure),
+    }),
   };
 }
 
@@ -243,6 +259,7 @@ function finishGroups(rows: ActivityRow[], labelOf: (row: ActivityRow) => string
     })
     .sort((a, b) => {
       if (sort === "name") return a.label.localeCompare(b.label);
+      if (sort === "count") return b.count - a.count || a.label.localeCompare(b.label);
       if (sort === "finishSoonest") return (a.finish || "9999").localeCompare(b.finish || "9999") || a.label.localeCompare(b.label);
       if (sort === "start") return (a.start || "9999").localeCompare(b.start || "9999") || a.label.localeCompare(b.label);
       return b.finish.localeCompare(a.finish) || a.label.localeCompare(b.label);

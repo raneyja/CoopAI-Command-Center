@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { dropBoard, dropChart } from "@/app/dashboard-actions";
 import { AnswerCard } from "@/components/AnswerCard";
+import { LaterChart } from "@/components/LaterChart";
 import type { Answer } from "@/lib/answer-types";
 import type { Dashboard } from "@/lib/types";
 
@@ -14,7 +15,7 @@ export function DashboardBoard({
 }: {
   projectId: string;
   dashboard: Dashboard;
-  charts: { id: string; title: string; answer: Answer }[];
+  charts: { id: string; title: string; answer: Answer | null }[];
   canSave: boolean;
   base: string;
   library: string;
@@ -28,7 +29,11 @@ export function DashboardBoard({
         {charts.map((chart) => (
           <article className="card chart-tile" key={chart.id}>
             <h2>{chart.title}</h2>
-            <AnswerCard answer={chart.answer} base={base} bare />
+            {chart.answer ? (
+              <AnswerCard answer={chart.answer} base={base} bare />
+            ) : (
+              <LaterChart projectId={projectId} dashboardId={dashboard.id} chartId={chart.id} base={base} />
+            )}
             {canSave ? (
               <form action={dropChart}>
                 <input type="hidden" name="projectId" value={projectId} />
