@@ -112,15 +112,15 @@ export function Shell({
                     New chat
                   </Link>
                   <Link className={linkClass(section, "Dashboards")} href={`/projects/${project.id}/dashboards`}>
-                    Dashboards
+                    Project Dashboards
                   </Link>
                   {hideSources ? null : (
                     <>
                       <Link className={linkClass(section, "Sources")} href={`/projects/${project.id}/sources`}>
-                        Sources
+                        Project Sources
                       </Link>
                       <Link className={linkClass(section, "Settings")} href={`/projects/${project.id}/settings`}>
-                        Settings
+                        Project Settings
                       </Link>
                     </>
                   )}
