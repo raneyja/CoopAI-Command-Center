@@ -16,11 +16,11 @@ export function conversationOrder(answer: Answer) {
   if (answer.rest) order.push("rest");
   if (answer.callout) order.push("callout");
   if (answer.gaps.length > 0) order.push("gaps");
-  if (sourcesOf(answer).length > 0) order.push("source");
   if (sentenceRecords(answer).length > 0) order.push("expand");
   if (answer.rank.length > 0) order.push("rank");
   if (answer.list.length > 0) order.push("list");
   if (answer.visual === "line") order.push("chart");
+  if (sourcesOf(answer).length > 0) order.push("source");
   return order;
 }
 
@@ -43,7 +43,6 @@ export function AnswerCard({ answer, base, bare = false, conversation = false, i
               </p>
             ))
           : null}
-        {sources.length > 0 ? <SourcesToggle sources={sources} /> : null}
         {records.length > 0 ? <RecordToggle rows={records} /> : null}
         {conversation ? null : (
           answer.scopes.map((scope) => (
@@ -81,6 +80,7 @@ export function AnswerCard({ answer, base, bare = false, conversation = false, i
             <RecordTable rows={answer.evidence} />
           </details>
         ) : null}
+        {sources.length > 0 ? <SourcesToggle sources={sources} /> : null}
       </div>
     </div>
   );

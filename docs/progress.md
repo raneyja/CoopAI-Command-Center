@@ -21,7 +21,7 @@ Update this file when a step changes. In the status note to the founder, show th
 | 4. Answers | Fresh wordings checked, including one two-part question | Done |
 | 4. Answers | Chat reads the conversation and calls the calculations directly | Done |
 | 4. Answers | Missing values, matching evidence, dated sources, and complete rankings | Done |
-| 4. Answers | Sources sit under a toggle, with each date once | Done |
+| 4. Answers | Sources sit at the bottom of an answer, with each date once | Done |
 | 4. Answers | New chat checked with the live model | Not started |
 | 5. Dashboards | Dashboard library and save from an answer | Done |
 | 5. Dashboards | Portfolio comparison | Done |

@@ -50,9 +50,11 @@ test("a clinic answer stores the source name and one table date", async () => {
   const closed = markup(answer, true);
   assert.match(closed, />Sources</);
   assert.match(closed, /aria-expanded="false"/);
+  assert.ok(closed.indexOf("Show 1 record") < closed.indexOf(">Sources<"));
   assert.doesNotMatch(closed, /Clinic punch/);
   assert.doesNotMatch(closed, /source-line/);
   assert.doesNotMatch(closed, /11\/10\/2026/);
+  assert.deepEqual(conversationOrder(answer), ["lead", "expand", "source"]);
 });
 
 test("a source with no date keeps the name alone", async () => {
@@ -102,4 +104,6 @@ test("the same Sources toggle is on a dashboard card", async () => {
   const card = markup(answer, false);
   assert.match(card, />Sources</);
   assert.match(card, /aria-expanded="false"/);
+  assert.ok(card.indexOf("<table") < card.indexOf(">Sources<"));
+  assert.deepEqual(conversationOrder(answer), ["lead", "list", "source"]);
 });

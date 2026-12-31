@@ -62,7 +62,7 @@ test("the loop sends a stateless low-reasoning request and carries reasoning ite
   assert.equal(answer.rest, "All are overdue.");
   assert.deepEqual(answer.sources, [{ name: "Procore punch", asOf: "Nov 30, 2026", color: "#F2A36B" }]);
   assert.equal(answer.sourceLine, "");
-  assert.deepEqual(conversationOrder(answer), ["lead", "rest", "source", "expand"]);
+  assert.deepEqual(conversationOrder(answer), ["lead", "rest", "expand", "source"]);
   assert.equal(answer.calls?.[0]?.name, "query_records");
 });
 
