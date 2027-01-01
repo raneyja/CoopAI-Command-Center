@@ -1,11 +1,12 @@
 import type { NextConfig } from "next";
+import { SERVER_ACTION_ALLOWED_ORIGINS } from "./lib/origin";
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   outputFileTracingRoot: process.cwd(),
   experimental: {
     serverActions: {
-      allowedOrigins: ["coopai-customers.apps.grok.bot"],
+      allowedOrigins: [...SERVER_ACTION_ALLOWED_ORIGINS],
     },
   },
 };
