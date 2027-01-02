@@ -7,6 +7,7 @@ import { plainAnswer } from "../lib/answer-types";
 import { columnsFor } from "../lib/import";
 import { RecordCache } from "../lib/record-cache";
 import type { ImportDraft, ImportRecord, Person } from "../lib/types";
+import { keepTodayPlaces } from "./on-customer";
 
 process.env.COOPAI_PGLITE = path.join(mkdtempSync(path.join(tmpdir(), "coopai-pg-")), "pglite");
 delete process.env.COOPAI_STORE;
@@ -41,6 +42,7 @@ async function setup() {
     const make = async (person: Person, name: string) => {
       const made = await store.createProjectRecord(S, { name, structureId: "hall", copyFromId: "", person });
       assert.ok(made.ok);
+      await keepTodayPlaces(person, made.id);
       return made.id;
     };
     const id = await make(ada, "North");

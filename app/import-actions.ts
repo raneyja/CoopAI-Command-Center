@@ -22,7 +22,11 @@ import {
   addMissingValues as addMissingValueRecords,
   saveMatchRecord,
   saveValues,
+  confirmPlaceTree,
+  saveFloorHall,
 } from "@/lib/store";
+import { needsConfirmPlaces } from "@/lib/place-setup";
+import type { RecommendedPlace } from "@/lib/place-setup";
 import { mayImport } from "@/lib/roles";
 import type { ConfirmedValue } from "@/lib/missing-values";
 import type { ColumnChoice, Fail, ImportDraft } from "@/lib/types";
@@ -98,6 +102,10 @@ export async function continueImport(formData: FormData) {
     await rememberImportStep(viewer.stage, viewer, id, "columns");
     redirect(`/projects/${id}/sources/import/columns`);
   }
+  if (needsConfirmPlaces(project)) {
+    await rememberImportStep(viewer.stage, viewer, id, "places");
+    redirect(`/projects/${id}/sources/import/places`);
+  }
   if (unresolvedValues(draft, project, saved) > 0) {
     await rememberImportStep(viewer.stage, viewer, id, "values");
     redirect(`/projects/${id}/sources/import/values`);
@@ -106,7 +114,7 @@ export async function continueImport(formData: FormData) {
   redirect(`/projects/${id}/sources/import/review`);
 }
 
-export async function rememberStep(projectId: string, step: "upload" | "columns" | "values" | "review") {
+export async function rememberStep(projectId: string, step: "upload" | "columns" | "places" | "values" | "review") {
   const viewer = await currentViewer();
   if (!viewer) return { ok: false as const, code: "sign-in" as const };
   return rememberImportStep(viewer.stage, viewer, projectId, step);
@@ -129,8 +137,57 @@ export async function saveColumnMap(formData: FormData) {
   const result = (await saveColumns(viewer.stage, viewer, id, columns));
   revalidatePath("/", "layout");
   if (!result.ok) redirect(`${back}?${failQuery(result)}`);
+  const next = (await projectShell(viewer.stage, id, viewer));
+  if (next && needsConfirmPlaces(next)) {
+    await rememberImportStep(viewer.stage, viewer, id, "places");
+    redirect(`/projects/${id}/sources/import/places`);
+  }
   await rememberImportStep(viewer.stage, viewer, id, "values");
   redirect(`/projects/${id}/sources/import/values`);
+}
+
+export async function confirmPlaces(formData: FormData) {
+  const id = String(formData.get("projectId") ?? "");
+  const back = `/projects/${id}/sources/import/places`;
+  const viewer = await requireViewer(back);
+  const places = readPlaces(String(formData.get("places") ?? ""));
+  const removeIds = formData.getAll("removeId").map((item) => String(item));
+  const result = await confirmPlaceTree(viewer.stage, viewer, id, {
+    places,
+    removeIds,
+    confirmUsed: formData.get("confirmUsed") === "yes",
+  });
+  revalidatePath("/", "layout");
+  if (!result.ok) redirect(`${back}?${failQuery(result)}`);
+  const project = await projectShell(viewer.stage, id, viewer);
+  const draft = project?.draft;
+  if (!project || !draft) redirect(`/projects/${id}/sources`);
+  const saved = project.datasets.find((item) => item.name.toLowerCase() === draft.datasetName.toLowerCase()) ?? null;
+  if (unresolvedValues(draft, project, saved) > 0) {
+    await rememberImportStep(viewer.stage, viewer, id, "values");
+    redirect(`/projects/${id}/sources/import/values`);
+  }
+  await rememberImportStep(viewer.stage, viewer, id, "review");
+  redirect(`/projects/${id}/sources/import/review`);
+}
+
+export async function chooseFloorHall(formData: FormData) {
+  const id = String(formData.get("projectId") ?? "");
+  const back = `/projects/${id}/sources/import/values`;
+  const viewer = await requireViewer(back);
+  const result = await saveFloorHall(viewer.stage, viewer, id, String(formData.get("floor") ?? ""), String(formData.get("hallId") ?? ""));
+  revalidatePath("/", "layout");
+  if (!result.ok) redirect(`${back}?${failQuery(result)}`);
+  redirect(back);
+}
+
+function readPlaces(raw: string): RecommendedPlace[] {
+  try {
+    const parsed = JSON.parse(raw) as RecommendedPlace[];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
 }
 
 export async function addMissingValues(formData: FormData) {

@@ -7,7 +7,7 @@ import { columnsFor } from "../lib/import";
 import { noticeText } from "../lib/notices";
 import { historyRows, qualityReport, sourceState, sourceStateLabel } from "../lib/quality";
 import type { Dataset, ImportDraft, ImportRecord, Person } from "../lib/types";
-import { onCustomer } from "./on-customer";
+import { onCustomer, keepTodayPlaces } from "./on-customer";
 
 const banned = ["catalog", "lookup", "partial", "register", "field", "publication", "not established"];
 const dir = mkdtempSync(path.join(tmpdir(), "coopai-quality-"));
@@ -51,6 +51,7 @@ test("history keeps the current import, older ones, and a rejected file", async 
   }));
   assert.equal(created.ok, true);
   if (!created.ok) return;
+  await keepTodayPlaces(ada, created.id);
   const headers = ["#", "Status", "Location"];
   const first: ImportDraft = {
     datasetName: "Punch",

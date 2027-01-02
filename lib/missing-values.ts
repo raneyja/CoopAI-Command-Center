@@ -1,4 +1,5 @@
 import { doxelPairs, matchDoxelPlace } from "./doxel-places";
+import { floorAlreadyOnTree, matchConfirmedPlace } from "./place-setup";
 import { fillPlace, locationPieces, locationUnconfirmed, matchCompany } from "./locations";
 import { knownName } from "./name-match";
 import type { ImportDraft, LocationNode, Project, Rank } from "./types";
@@ -39,7 +40,9 @@ export function missingValues(draft: ImportDraft, project: Project): MissingValu
 }
 
 export function missingPlaces(draft: ImportDraft, project: Project): PlaceOffer[] {
-  return missingPlacesFor(locationRaws(draft), project, draft);
+  const offers = missingPlacesFor(locationRaws(draft), project, draft);
+  if (!project.treeFromSchedule) return offers;
+  return offers.filter((offer) => !(offer.rank === "Level" || offer.rank === "") || !floorAlreadyOnTree(offer.name, project));
 }
 
 export function missingPlacesFor(raws: string[], project: Project, draft: ImportDraft | null = null): PlaceOffer[] {
@@ -59,8 +62,12 @@ export function placeGap(raw: string, project: Project, draft?: ImportDraft | nu
   if (!raw.trim()) return "";
   if (draft && resolvePlace(draft, raw, project)) return "";
   if (!draft && fillPlace(raw, project.locations).placeId) return "";
-  const missing = offersForRaw(raw, draft ?? null, project);
-  if (missing.length === 0) return "";
+  const missing = offersForRaw(raw, draft ?? null, project).filter(
+    (offer) => !project.treeFromSchedule || !((offer.rank === "Level" || offer.rank === "") && floorAlreadyOnTree(offer.name, project)),
+  );
+  if (missing.length === 0) {
+    return project.treeFromSchedule ? "This location is not on the confirmed places yet." : "";
+  }
   const names = [...new Set(missing.map((offer) => offer.name))];
   if (names.length === 1) return `The project does not have ${names[0]} yet.`;
   return `The project does not have ${names.join(", ")} yet.`;
@@ -302,6 +309,7 @@ function locationRaws(draft: ImportDraft) {
 }
 
 function resolvePlace(draft: ImportDraft, raw: string, project: Project) {
+  if (project.treeFromSchedule) return matchConfirmedPlace(raw, draft, project);
   if (draft.preset === "doxel-progress") {
     const pair = doxelPairs(draft).find((item) => item.raw === raw);
     return pair ? matchDoxelPlace(pair.floor, pair.room, project.locations) : "";

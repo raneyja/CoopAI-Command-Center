@@ -16,7 +16,7 @@ import { KEY_QUERY_FIELDS, PROGRESS_QUERY_FIELDS, RECORD_QUERY_FIELDS, SCHEDULE_
 import type { ImportDraft, Person, Project } from "../lib/types";
 import { demoAda, loadDemo } from "./load-demo";
 import { call, mockModel, say, type Result } from "./mock-model";
-import { onCustomer, onOwnCustomer } from "./on-customer";
+import { onCustomer, onOwnCustomer, keepTodayPlaces } from "./on-customer";
 
 const dir = mkdtempSync(path.join(tmpdir(), "coopai-chat-"));
 process.env.COOPAI_STORE = path.join(dir, "store.json");
@@ -42,6 +42,7 @@ async function clinic(name: string, person = demoAda): Promise<Project> {
   const store = await import("../lib/store");
   const created = await store.createProjectRecord("production", { name, structureId: "hall", copyFromId: "", person });
   assert.ok(created.ok);
+  await keepTodayPlaces(person, created.id);
   return accept(person, created.id, draft([["C-1", "Valve", "Work Required", "11/01/2026", "10/01/2026"], ["C-2", "Sink", "Closed", "11/05/2026", "10/02/2026"]], "2026-11-10"));
 }
 

@@ -8,7 +8,7 @@ import { columnGate, columnsFor, parseStoredDate, reviewImport, reviewLines } fr
 import { readTable } from "../lib/sheet";
 import { noticeText } from "../lib/notices";
 import type { ImportDraft, Person, Project } from "../lib/types";
-import { onCustomer } from "./on-customer";
+import { onCustomer, keepTodayPlaces } from "./on-customer";
 
 const banned = ["catalog", "lookup", "partial", "register", "field", "publication", "not established"];
 
@@ -174,6 +174,7 @@ test("an excel sheet reads shared text and a date, and a viewer cannot accept it
   }));
   assert.equal(created.ok, true);
   if (!created.ok) return;
+  await keepTodayPlaces(ada, created.id);
   const file = draft(table.rows, table.headers);
   file.columns = columnsFor(table.headers, null);
   const started = (await store.beginImport("production", ada, created.id, file));

@@ -9,6 +9,8 @@ import { ValueMatch } from "@/components/ValueMatch";
 import { meaningLabel, valueRows } from "@/lib/import";
 import { comparePlaceNames } from "@/lib/locations";
 import { missingValues, placeGap } from "@/lib/missing-values";
+import { ambiguousFileFloors, needsConfirmPlaces } from "@/lib/place-setup";
+import { FloorHallAsk } from "@/components/FloorHallAsk";
 import { reviewSuggestions } from "@/lib/name-review";
 import { NameSuggestions } from "@/components/NameSuggestions";
 import { openManagedProject } from "@/lib/project-page";
@@ -34,6 +36,15 @@ export default async function ValuesPage({
         <h1>Match values to this project</h1>
         <Notice n={first(query.n)} name={first(query.name)} />
         <p>{role === "viewer" ? "An admin or a member imports a file." : "Upload a file first."}</p>
+      </>
+    );
+  }
+  if (needsConfirmPlaces(project)) {
+    return (
+      <>
+        <h1>Match values to this project</h1>
+        <p>Confirm the places first.</p>
+        <Link href={`/projects/${project.id}/sources/import/places`}>Confirm places</Link>
       </>
     );
   }
@@ -70,6 +81,7 @@ export default async function ValuesPage({
         />
       )}
       <NameSuggestions projectId={project.id} suggestions={suggestions} canDecide={role === "admin"} />
+      <FloorHallAsk projectId={project.id} asks={ambiguousFileFloors(draft, project)} admin={role === "admin"} />
       <AddMissingPlaces
         projectId={project.id}
         values={missingValues(draft, project)}

@@ -7,7 +7,7 @@ import { echo } from "./mock-model";
 import { columnsFor, latestReportDate, reviewImport } from "../lib/import";
 import { IMPORT_PRESETS } from "../lib/presets";
 import type { ImportDraft, Person } from "../lib/types";
-import { onCustomer } from "./on-customer";
+import { onCustomer, keepTodayPlaces } from "./on-customer";
 
 const dir = mkdtempSync(path.join(tmpdir(), "coopai-doxel-"));
 process.env.COOPAI_STORE = path.join(dir, "store.json");
@@ -58,6 +58,7 @@ test("Doxel keeps the latest capture and does not add a rollup to a detail row",
   const created = await store.createProjectRecord("production", { name: "Progress Job", structureId: "hall", copyFromId: "", person: ada });
   assert.equal(created.ok, true);
   if (!created.ok) return;
+  await keepTodayPlaces(ada, created.id);
   assert.equal((await store.addProjectName("production", ada, created.id, "trades", "Electrical")).ok, true);
   const file = draft([
     ["01 Nov 2026", "Overall", "All", "All", "All", "90", "100", "demo units", "0.9", "1", "-2"],
@@ -128,6 +129,8 @@ test("progress ranking says when Doxel is not loaded, and a portfolio ranks proj
   const second = await store.createProjectRecord("production", { name: "South Job", structureId: "hall", copyFromId: "", person: ada });
   assert.equal(first.ok && second.ok, true);
   if (!first.ok || !second.ok) return;
+  await keepTodayPlaces(ada, first.id);
+  await keepTodayPlaces(ada, second.id);
   const north = draft([
     ["06 Dec 2026", "Overall", "All", "All", "All", "90", "100", "demo units", "0.9", "1", "-3"],
     ["06 Dec 2026", "Electrical", "All", "", "", "80", "100", "demo units", "0.8", "1", "-7"],

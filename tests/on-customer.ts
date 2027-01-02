@@ -14,6 +14,17 @@ export async function onOwnCustomer(person: Person) {
   if (!created.ok) throw new Error("The other customer could not be created.");
 }
 
+/** A project that already has a place keeps today’s import. */
+export async function keepTodayPlaces(person: Person, projectId: string) {
+  const store = await import("../lib/store");
+  const project = await store.projectFor("production", projectId, person);
+  if (!project || project.locations.length > 0) return;
+  const rank = project.ranks[0];
+  if (!rank) throw new Error("The project has no place rank.");
+  const added = await store.addPlaceRecord("production", person, projectId, { name: "Held place", rank, parentId: "" });
+  if (!added.ok) throw new Error("The old import path needs a place.");
+}
+
 export async function addStandard(admin: Person, person: Person, projectId: string) {
   const store = await import("../lib/store");
   const invited = await store.inviteCustomerPersonRecord(

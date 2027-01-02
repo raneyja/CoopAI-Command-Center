@@ -7,7 +7,7 @@ import { columnsFor, reviewImport } from "../lib/import";
 import { noticeText } from "../lib/notices";
 import { PRESETS } from "../lib/presets";
 import type { Dataset, ImportDraft, Person, Project } from "../lib/types";
-import { onCustomer } from "./on-customer";
+import { onCustomer, keepTodayPlaces } from "./on-customer";
 
 const banned = ["catalog", "lookup", "partial", "register", "field", "publication", "not established"];
 
@@ -168,6 +168,7 @@ test("a preset file is labeled before it is accepted, and the next file keeps th
   }));
   assert.equal(created.ok, true);
   if (!created.ok) return;
+  await keepTodayPlaces(ada, created.id);
 
   const punch = file("procore-punch", ["#", "Status", "Trade"], [
     ["1", "Work Required", "Electrical"],

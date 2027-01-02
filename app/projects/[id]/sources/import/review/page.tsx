@@ -9,6 +9,7 @@ import { openManagedProjectRows } from "@/lib/project-page";
 import { distinctTrades } from "@/lib/presets";
 import { reviewSuggestions } from "@/lib/name-review";
 import { NameSuggestions } from "@/components/NameSuggestions";
+import { needsConfirmPlaces } from "@/lib/place-setup";
 
 export default async function ReviewPage({
   params,
@@ -29,6 +30,15 @@ export default async function ReviewPage({
         <h1>Review import</h1>
         <Notice n={first(query.n)} name={first(query.name)} />
         <p>{role === "viewer" ? "An admin or a member imports a file." : "Upload a file first."}</p>
+      </>
+    );
+  }
+  if (needsConfirmPlaces(project)) {
+    return (
+      <>
+        <h1>Review import</h1>
+        <p>Confirm the places before this schedule is accepted.</p>
+        <Link href={`/projects/${project.id}/sources/import/places`}>Confirm places</Link>
       </>
     );
   }

@@ -7,6 +7,7 @@ import { setClock } from "../lib/clock";
 import { columnsFor } from "../lib/import";
 import { lockKind, lockSentence } from "../lib/operators";
 import type { Customer, ImportDraft, Person } from "../lib/types";
+import { keepTodayPlaces } from "./on-customer";
 
 const dir = mkdtempSync(path.join(tmpdir(), "coopai-lock-"));
 process.env.COOPAI_STORE = path.join(dir, "store.json");
@@ -125,6 +126,7 @@ async function withProject(store: typeof import("../lib/store"), admin: Person, 
   const created = await store.createProjectRecord("production", { name, structureId: "hall", copyFromId: "", person: admin });
   assert.equal(created.ok, true);
   if (!created.ok) throw new Error("project");
+  await keepTodayPlaces(admin, created.id);
   assert.equal((await store.beginImport("production", admin, created.id, punch([["1", "Door", "Work Required"]]))).ok, true);
   assert.equal((await store.acceptImport("production", admin, created.id)).ok, true);
   return created.id;

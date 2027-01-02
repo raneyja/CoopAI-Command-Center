@@ -159,9 +159,13 @@ export type ImportDraft = {
   statuses: ValueChoice[];
   trades: ValueChoice[];
   companies: ValueChoice[];
-  leftAt?: "upload" | "columns" | "values" | "review";
+  leftAt?: "upload" | "columns" | "places" | "values" | "review";
   /** Suggestions the model made for this import. Asked once. */
   modelNames?: { kind: NameKind; raw: string; to: string }[];
+  /** Tree the model recommended for this schedule. Asked once, with one retry. */
+  placeRecommend?: { asked: true; failed: boolean; needKey?: boolean; places: { id: string; name: string; rank: Rank; parentId: string | null }[] };
+  /** The admin confirmed this schedule's places. */
+  treeConfirmed?: boolean;
 };
 
 export type ImportRecord = {
@@ -300,6 +304,10 @@ export type Project = {
   nameMatches?: { kind: NameKind; from: string; to: string }[];
   /** Pairs a person said are different, so they are not suggested again. */
   keptApart?: { kind: NameKind; a: string; b: string }[];
+  /** The admin confirmed this project's places from a schedule. */
+  treeFromSchedule?: boolean;
+  /** Which hall a file floor belongs to, when that floor name sits in more than one hall. */
+  floorHalls?: { kind: string; floor: string; hallId: string }[];
 };
 
 export type Fail = {

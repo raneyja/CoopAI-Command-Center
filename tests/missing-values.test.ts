@@ -7,7 +7,7 @@ import { valueRows } from "../lib/import";
 import { missingPlaces, missingValues, placeGap } from "../lib/missing-values";
 import type { ConfirmedValue } from "../lib/missing-values";
 import type { ImportDraft, LocationNode, Person, Project } from "../lib/types";
-import { addStandard, onCustomer } from "./on-customer";
+import { addStandard, onCustomer, keepTodayPlaces } from "./on-customer";
 
 const dir = mkdtempSync(path.join(tmpdir(), "coopai-missing-values-"));
 process.env.COOPAI_STORE = path.join(dir, "store.json");
@@ -26,6 +26,7 @@ test("a missing trade and a missing company are offered, and a file value can st
   });
   assert.equal(created.ok, true);
   if (!created.ok) return;
+  await keepTodayPlaces(ada, created.id);
   assert.equal((await store.addProjectName("production", ada, created.id, "trades", "Electrical")).ok, true);
   assert.equal((await store.addProjectName("production", ada, created.id, "companies", "Voltex")).ok, true);
   const draft = punch(["Open", "Hall A / Room 1", "Pipe", "North Co"], ["Open", "Hall A / Room 1", "Elec", "Voltex"]);
@@ -143,6 +144,7 @@ test("a standard user cannot import or add a missing value", async () => {
   });
   assert.equal(created.ok, true);
   if (!created.ok) return;
+  await keepTodayPlaces(ada, created.id);
   await addStandard(ada, mia, created.id);
   assert.equal((await store.beginImport("production", mia, created.id, punch(["Open", "Yard", "Pipe", "North Co"]))).ok, false);
   assert.equal((await store.beginImport("production", ada, created.id, punch(["Open", "Yard", "Pipe", "North Co"]))).ok, true);
@@ -327,6 +329,7 @@ test("a name that is too long is not added", async () => {
   });
   assert.equal(created.ok, true);
   if (!created.ok) return;
+  await keepTodayPlaces(ada, created.id);
   const long = "A".repeat(81);
   assert.equal((await store.beginImport("production", ada, created.id, punch(["Open", "Yard", long, "North Co"]))).ok, true);
   const blocked = await store.addMissingValues("production", ada, created.id, [{ kind: "trade", name: long }]);

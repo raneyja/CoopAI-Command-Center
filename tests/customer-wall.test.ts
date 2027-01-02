@@ -6,6 +6,7 @@ import test from "node:test";
 import { echo } from "./mock-model";
 import { columnsFor } from "../lib/import";
 import type { ImportDraft, Person } from "../lib/types";
+import { keepTodayPlaces } from "./on-customer";
 
 const dir = mkdtempSync(path.join(tmpdir(), "coopai-wall-"));
 process.env.COOPAI_STORE = path.join(dir, "store.json");
@@ -115,6 +116,8 @@ test("two customers cannot open each other's project, answer, dashboard, or evid
   assert.equal(east.ok, true);
   assert.equal(west.ok, true);
   if (!east.ok || !west.ok) return;
+  await keepTodayPlaces(ada, east.id);
+  await keepTodayPlaces(blair, west.id);
 
   assert.equal((await store.beginImport("production", ada, east.id, punch([["1", "Door", "Work Required"]]))).ok, true);
   assert.equal((await store.acceptImport("production", ada, east.id)).ok, true);

@@ -11,7 +11,7 @@ import { queryProgress, queryRecords } from "../lib/metrics";
 import type { ImportDraft, Person, Project } from "../lib/types";
 import { loadDemo } from "./load-demo";
 import { call, mockModel, say } from "./mock-model";
-import { onCustomer } from "./on-customer";
+import { onCustomer, keepTodayPlaces } from "./on-customer";
 
 process.env.COOPAI_STORE = path.join(mkdtempSync(path.join(tmpdir(), "coopai-names-")), "store.json");
 delete process.env.OPENAI_API_KEY;
@@ -32,6 +32,7 @@ async function projectWith(store: typeof import("../lib/store"), name: string, c
   const created = await store.createProjectRecord(S, { name, structureId: "hall", copyFromId: "", person: ada });
   assert.ok(created.ok);
   if (!created.ok) throw new Error("create");
+  await keepTodayPlaces(ada, created.id);
   for (const company of companies) assert.ok((await store.addProjectName(S, ada, created.id, "companies", company)).ok);
   for (const trade of trades) assert.ok((await store.addProjectName(S, ada, created.id, "trades", trade)).ok);
   return created.id;

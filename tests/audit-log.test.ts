@@ -7,6 +7,7 @@ import { addMonths, setClock } from "../lib/clock";
 import { columnsFor } from "../lib/import";
 import { inviteEmailHtml } from "../lib/invite";
 import type { AuditLine, Customer, ImportDraft, Person } from "../lib/types";
+import { keepTodayPlaces } from "./on-customer";
 
 const dir = mkdtempSync(path.join(tmpdir(), "coopai-audit-"));
 process.env.COOPAI_STORE = path.join(dir, "store.json");
@@ -144,6 +145,7 @@ test("the customer log shows who, what, and when for account, people, files, and
   const created = await store.createProjectRecord("production", { name: "Audit job", structureId: "hall", copyFromId: "", person: ada });
   assert.equal(created.ok, true);
   if (!created.ok) return;
+  await keepTodayPlaces(ada, created.id);
   assert.equal((await store.inviteCustomerPersonRecord("production", ada, { name: sam.name, email: sam.email, role: "standard" }, "https://coopai.example")).ok, true);
   const samToken = await store.inviteTokenFor("production", id, sam.email);
   assert.equal((await store.confirmInviteRecord("production", sam, samToken)).ok, true);
@@ -261,6 +263,7 @@ test("a locked customer keeps the log for the operator, and files deleted after 
   const project = await store.createProjectRecord("production", { name: "Lock job", structureId: "hall", copyFromId: "", person: ada });
   assert.equal(project.ok, true);
   if (!project.ok) return;
+  await keepTodayPlaces(ada, project.id);
   assert.equal((await store.beginImport("production", ada, project.id, punch([["1", "Door", "Work Required"]]))).ok, true);
   assert.equal((await store.acceptImport("production", ada, project.id)).ok, true);
   assert.equal(
