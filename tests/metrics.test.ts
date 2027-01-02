@@ -7,7 +7,7 @@ import { columnsFor } from "../lib/import";
 import { describeProjects, queryProgress, queryRecords, querySchedule, recordsByKeys } from "../lib/metrics";
 import type { ImportDraft, Person } from "../lib/types";
 import { loadDemo } from "./load-demo";
-import { onCustomer } from "./on-customer";
+import { onCustomer, keepTodayPlaces } from "./on-customer";
 
 const dir = mkdtempSync(path.join(tmpdir(), "coopai-metrics-"));
 process.env.COOPAI_STORE = path.join(dir, "store.json");
@@ -250,7 +250,7 @@ test("a second project with different names uses the same metrics", async () => 
     ["2", "Sink", "Closed", "Wing D", "HVAC", "North Co", "12/20/2026", "11/02/2026"],
     ["3", "Tile", "Initiated", "Wing D", "Plumbing", "North Co", "12/20/2026", "12/01/2026"],
   ], "2026-12-15");
-  assert.equal((await store.beginImport("production", ada, created.id, punch)).ok, true);
+  assert.equal((await keepTodayPlaces(ada, created.id), await store.beginImport("production", ada, created.id, punch)).ok, true);
   assert.equal((await store.acceptImport("production", ada, created.id)).ok, true);
 
   const rfi = draft("procore-rfi", "Clinic RFIs", ["Number", "Subject", "Status", "Due Date"], [
@@ -258,7 +258,7 @@ test("a second project with different names uses the same metrics", async () => 
     ["11", "Pad", "Closed", "12/20/2026"],
     ["12", "Door", "Draft", "12/20/2026"],
   ], "2026-12-15");
-  assert.equal((await store.beginImport("production", ada, created.id, rfi)).ok, true);
+  assert.equal((await keepTodayPlaces(ada, created.id), await store.beginImport("production", ada, created.id, rfi)).ok, true);
   assert.equal((await store.acceptImport("production", ada, created.id)).ok, true);
 
   const project = await store.projectFor("production", created.id, ada);
