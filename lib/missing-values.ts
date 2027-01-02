@@ -1,4 +1,5 @@
 import { doxelPairs, matchDoxelPlace } from "./doxel-places";
+import { matchConfirmedDoxel } from "./place-setup";
 import { fillPlace, locationPieces, locationUnconfirmed, matchCompany } from "./locations";
 import { knownName } from "./name-match";
 import type { ImportDraft, LocationNode, Project, Rank } from "./types";
@@ -39,7 +40,9 @@ export function missingValues(draft: ImportDraft, project: Project): MissingValu
 }
 
 export function missingPlaces(draft: ImportDraft, project: Project): PlaceOffer[] {
-  return missingPlacesFor(locationRaws(draft), project, draft);
+  const offers = missingPlacesFor(locationRaws(draft), project, draft);
+  if (!project.treeFromSchedule) return offers;
+  return offers.filter((offer) => !alreadyOnTree(offer, project));
 }
 
 export function missingPlacesFor(raws: string[], project: Project, draft: ImportDraft | null = null): PlaceOffer[] {
@@ -59,7 +62,9 @@ export function placeGap(raw: string, project: Project, draft?: ImportDraft | nu
   if (!raw.trim()) return "";
   if (draft && resolvePlace(draft, raw, project)) return "";
   if (!draft && fillPlace(raw, project.locations).placeId) return "";
-  const missing = offersForRaw(raw, draft ?? null, project);
+  const missing = (draft ? missingPlacesFor([raw], project, draft) : offersForRaw(raw, draft ?? null, project)).filter(
+    (offer) => !project.treeFromSchedule || !alreadyOnTree(offer, project),
+  );
   if (missing.length === 0) return "";
   const names = [...new Set(missing.map((offer) => offer.name))];
   if (names.length === 1) return `The project does not have ${names[0]} yet.`;
@@ -304,7 +309,9 @@ function locationRaws(draft: ImportDraft) {
 function resolvePlace(draft: ImportDraft, raw: string, project: Project) {
   if (draft.preset === "doxel-progress") {
     const pair = doxelPairs(draft).find((item) => item.raw === raw);
-    return pair ? matchDoxelPlace(pair.floor, pair.room, project.locations) : "";
+    if (!pair) return "";
+    if (project.treeFromSchedule) return matchConfirmedDoxel(pair.floor, pair.room, project);
+    return matchDoxelPlace(pair.floor, pair.room, project.locations);
   }
   if (locationUnconfirmed(raw)) return "";
   return fillPlace(raw, project.locations).placeId;
@@ -429,4 +436,12 @@ function squash(value: string) {
 
 function nameKey(value: string) {
   return value.replace(/\s+/g, " ").trim().toLowerCase();
+}
+
+function alreadyOnTree(offer: PlaceOffer, project: Project) {
+  if (!offer.name) return false;
+  if (offer.rank === "Level" || offer.rank === "") {
+    return project.locations.some((place) => place.rank === "Level" && nameKey(place.name) === nameKey(offer.name));
+  }
+  return false;
 }

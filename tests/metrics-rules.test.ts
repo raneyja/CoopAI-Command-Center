@@ -21,6 +21,7 @@ import {
 import type { ImportDraft, Person, Project } from "../lib/types";
 import { loadDemo } from "./load-demo";
 import { onCustomer } from "./on-customer";
+import { keepOldImport } from "./keep-old-import";
 
 const dir = mkdtempSync(path.join(tmpdir(), "coopai-metrics-rules-"));
 process.env.COOPAI_STORE = path.join(dir, "store.json");
@@ -561,14 +562,14 @@ async function buildSecondProject(): Promise<Project> {
     ["3", "Tile", "Initiated", "Wing D", "", "North Co", "12/20/2026", "12/01/2026"],
     ["4", "Paint", "Work Required", "Wing C", "HVAC", "North Co", "11/01/2026", "10/01/2026"],
   ], "2026-12-15");
-  assert.equal((await store.beginImport("production", ada, created.id, punch)).ok, true);
+  assert.equal((await keepOldImport(ada, created.id), await store.beginImport("production", ada, created.id, punch)).ok, true);
   assert.equal((await store.acceptImport("production", ada, created.id)).ok, true);
 
   const rfi = draft("procore-rfi", "Clinic RFIs", ["Number", "Subject", "Status", "Due Date"], [
     ["10", "Header", "Open", "12/10/2026"],
     ["11", "Pad", "Closed", "12/20/2026"],
   ], "2026-12-15");
-  assert.equal((await store.beginImport("production", ada, created.id, rfi)).ok, true);
+  assert.equal((await keepOldImport(ada, created.id), await store.beginImport("production", ada, created.id, rfi)).ok, true);
   assert.equal((await store.acceptImport("production", ada, created.id)).ok, true);
 
   const progress = draft("doxel-progress", "Clinic progress", [
@@ -585,7 +586,7 @@ async function buildSecondProject(): Promise<Project> {
     ["15 Dec 2026", "Overall", "All", "Wing D", "All", "40", "50", "demo units", "0.8", "1", "-4"],
     ["15 Dec 2026", "HVAC", "Duct", "All", "All", "90", "100", "LF", "0.9", "1", "2"],
   ], "2026-12-15");
-  assert.equal((await store.beginImport("production", ada, created.id, progress)).ok, true);
+  assert.equal((await keepOldImport(ada, created.id), await store.beginImport("production", ada, created.id, progress)).ok, true);
   assert.equal((await store.acceptImport("production", ada, created.id)).ok, true);
 
   const { readTable } = await import("../lib/sheet");
@@ -608,7 +609,7 @@ async function buildSecondProject(): Promise<Project> {
     trades: [],
     companies: [],
   };
-  assert.equal((await store.beginImport("production", ada, created.id, schedule)).ok, true);
+  assert.equal((await keepOldImport(ada, created.id), await store.beginImport("production", ada, created.id, schedule)).ok, true);
   assert.equal((await store.saveValues("production", ada, created.id, { places: [], statuses: [], trades: [], companies: [] })).ok, true);
   assert.equal((await store.acceptImport("production", ada, created.id)).ok, true);
 

@@ -8,7 +8,7 @@ export function RememberStep({
   step,
 }: {
   projectId: string;
-  step: "upload" | "columns" | "values" | "review";
+  step: "upload" | "columns" | "places" | "values" | "review";
 }) {
   useEffect(() => {
     void rememberStep(projectId, step);

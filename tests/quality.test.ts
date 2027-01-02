@@ -8,6 +8,7 @@ import { noticeText } from "../lib/notices";
 import { historyRows, qualityReport, sourceState, sourceStateLabel } from "../lib/quality";
 import type { Dataset, ImportDraft, ImportRecord, Person } from "../lib/types";
 import { onCustomer } from "./on-customer";
+import { keepOldImport } from "./keep-old-import";
 
 const banned = ["catalog", "lookup", "partial", "register", "field", "publication", "not established"];
 const dir = mkdtempSync(path.join(tmpdir(), "coopai-quality-"));
@@ -68,13 +69,13 @@ test("history keeps the current import, older ones, and a rejected file", async 
     trades: [],
     companies: [],
   };
-  assert.equal((await store.beginImport("production", ada, created.id, first)).ok, true);
+  assert.equal((await keepOldImport(ada, created.id), await store.beginImport("production", ada, created.id, first)).ok, true);
   assert.equal((await store.acceptImport("production", ada, created.id)).ok, true);
   const second = { ...first, exportDate: "2026-12-10", fileName: "punch_2026-12-10.csv", rows: [["1", "Open", "Hall"], ["2", "Open", "Mezz"]] };
-  assert.equal((await store.beginImport("production", ada, created.id, second)).ok, true);
+  assert.equal((await keepOldImport(ada, created.id), await store.beginImport("production", ada, created.id, second)).ok, true);
   assert.equal((await store.acceptImport("production", ada, created.id)).ok, true);
   const broken = { ...first, exportDate: "2026-12-12", headers: ["#", "Title"], rows: [["3", "No status"]], columns: columnsFor(["#", "Title"], null) };
-  const rejected = (await store.beginImport("production", ada, created.id, broken));
+  const rejected = (await keepOldImport(ada, created.id), await store.beginImport("production", ada, created.id, broken));
   assert.equal(rejected.ok, false);
   if (!rejected.ok) assert.equal(rejected.code, "rejected-file");
   const project = (await store.projectFor("production", created.id, ada));

@@ -182,6 +182,14 @@ export function noticeText(input: {
       return name ? `The ${name} column is missing, so this file was not accepted.` : "This file was not accepted.";
     case "need-label":
       return "Say whether this file is the full list, one trade, or a capped export.";
+    case "need-schedule-first":
+      return "Upload the schedule first.";
+    case "need-places":
+      return "Confirm the places before this schedule is accepted.";
+    case "bad-tree":
+      return "Those places do not fit this project.";
+    case "place-in-use":
+      return "A place that accepted records still use stays unless you confirm the removal.";
     case "need-choice":
       return "Choose what each column is for.";
     case "need-number":
