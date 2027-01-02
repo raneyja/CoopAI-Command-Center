@@ -163,11 +163,12 @@ function wingTree(): RecommendedPlace[] {
 test("a recommendation uses only schedule names, keeps halls as halls, and keeps the same room on two floors", () => {
   const draft = scheduleDraft(wingPaths);
   const names = scheduleNames(draft);
+  const paths = wingPaths;
   const ranks: Project["ranks"] = ["Building", "Hall", "Level", "Zone"];
-  assert.equal(checkRecommendedTree(wingTree(), ranks, names).ok, true);
-  assert.equal(checkRecommendedTree(wingTree().filter((place) => place.name !== "Yard"), ranks, names).ok, false);
+  assert.equal(checkRecommendedTree(wingTree(), ranks, names, true, true, paths).ok, true);
+  assert.equal(checkRecommendedTree(wingTree().filter((place) => place.name !== "Yard"), ranks, names, true, true, paths).ok, false);
   assert.equal(
-    checkRecommendedTree([...wingTree(), { id: "invented", name: "Made Up Hall", rank: "Hall", parentId: null }], ranks, names).ok,
+    checkRecommendedTree([...wingTree(), { id: "invented", name: "Made Up Hall", rank: "Hall", parentId: null }], ranks, names, true, true, paths).ok,
     false,
   );
   assert.equal(
@@ -175,6 +176,9 @@ test("a recommendation uses only schedule names, keeps halls as halls, and keeps
       wingTree().map((place) => (place.id === "east" ? { ...place, rank: "Zone", parentId: "e4" } : place)),
       ranks,
       names,
+      true,
+      true,
+      paths,
     ).ok,
     false,
   );
@@ -183,6 +187,31 @@ test("a recommendation uses only schedule names, keeps halls as halls, and keeps
       wingTree().map((place) => (place.id === "r9e" ? { ...place, parentId: "missing" } : place)),
       ranks,
       names,
+      true,
+      true,
+      paths,
+    ).ok,
+    false,
+  );
+  assert.equal(
+    checkRecommendedTree(
+      wingTree().map((place) => (place.id === "r9e" ? { ...place, rank: "Hall", parentId: null } : place)),
+      ranks,
+      names,
+      true,
+      true,
+      paths,
+    ).ok,
+    false,
+  );
+  assert.equal(
+    checkRecommendedTree(
+      [...wingTree(), { id: "loose4", name: "Level 4", rank: "Level", parentId: null }],
+      ranks,
+      names,
+      true,
+      true,
+      paths,
     ).ok,
     false,
   );
@@ -215,8 +244,10 @@ test("the model is asked once more when the first ask fails, and a missing crede
   process.env.OPENAI_API_KEY = "test-key";
   let calls = 0;
   const tree = wingTree();
-  const fetcher: typeof fetch = async () => {
+  const fetcher: typeof fetch = async (_url, init) => {
     calls += 1;
+    const body = JSON.parse(String(init?.body ?? "{}")) as { input?: { content?: string }[] };
+    assert.match(body.input?.[0]?.content ?? "", /json/i);
     if (calls === 1) return new Response("no", { status: 500 });
     return new Response(
       JSON.stringify({
@@ -353,7 +384,7 @@ test("a second project with different names gets the same tree rules", async () 
     { id: "g2", name: "Glass 2", rank: "Zone", parentId: "s2" },
   ];
   const draft = scheduleDraft(paths, "court.xer");
-  assert.equal(checkRecommendedTree(tree, ["Building", "Hall", "Level", "Zone"], scheduleNames(draft)).ok, true);
+  assert.equal(checkRecommendedTree(tree, ["Building", "Hall", "Level", "Zone"], scheduleNames(draft), true, true, paths).ok, true);
   assert.equal((await store.beginImport("production", ada, created.id, draft)).ok, true);
   assert.equal((await store.confirmPlaceTree("production", ada, created.id, { places: tree, removeIds: [], confirmUsed: false })).ok, true);
   const project = await store.projectFor("production", created.id, ada);

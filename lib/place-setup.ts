@@ -75,6 +75,7 @@ export function checkRecommendedTree(
   names: string[],
   fromFile = true,
   mustIncludeAll = fromFile,
+  paths: string[] = [],
 ): { ok: true; places: RecommendedPlace[] } | { ok: false } {
   if (!Array.isArray(places) || places.length === 0 || places.length > PLACE_LIMIT) return { ok: false };
   const allowed = new Set(names.map(nameKey));
@@ -110,7 +111,47 @@ export function checkRecommendedTree(
     return { ok: false };
   }
   if (hasCycle(cleaned)) return { ok: false };
+  if (paths.length > 0 && !fitsPathRoles(cleaned, ranks, paths)) return { ok: false };
   return { ok: true, places: cleaned };
+}
+
+function fitsPathRoles(places: RecommendedPlace[], ranks: Rank[], paths: string[]) {
+  const lowest = ranks[ranks.length - 1];
+  if (!lowest) return false;
+  const lastOnly = new Set<string>();
+  const parents = new Set<string>();
+  const sole = new Set<string>();
+  for (const path of paths) {
+    const pieces = locationPieces(path).map(cleanName).filter(Boolean);
+    if (pieces.length === 0) continue;
+    if (pieces.length === 1) {
+      sole.add(nameKey(pieces[0]!));
+      continue;
+    }
+    lastOnly.add(nameKey(pieces[pieces.length - 1]!));
+    for (const piece of pieces.slice(0, -1)) parents.add(nameKey(piece));
+  }
+  for (const name of parents) lastOnly.delete(name);
+  for (const name of sole) lastOnly.delete(name);
+  const halls = places.filter((place) => place.rank === "Hall");
+  for (const place of places) {
+    const key = nameKey(place.name);
+    if (lastOnly.has(key) && place.rank !== lowest) return false;
+    if (lastOnly.has(key) && place.parentId == null && ranks.length > 1) return false;
+    if (parents.has(key) && place.rank === lowest && ranks.length > 1) return false;
+    if (halls.length > 0 && place.rank === "Level" && parents.has(key)) {
+      const parent = place.parentId ? places.find((item) => item.id === place.parentId) : null;
+      if (!parent || parent.rank !== "Hall") return false;
+    }
+  }
+  if (halls.length > 0) {
+    const levelNames = new Set(places.filter((place) => place.rank === "Level" && parents.has(nameKey(place.name))).map((place) => nameKey(place.name)));
+    for (const name of levelNames) {
+      const copies = places.filter((place) => place.rank === "Level" && nameKey(place.name) === name);
+      if (copies.some((place) => place.parentId == null)) return false;
+    }
+  }
+  return true;
 }
 
 export function laterConfirmStart(current: LocationNode[], recommended: RecommendedPlace[]): RecommendedPlace[] {
@@ -173,7 +214,8 @@ export function applyConfirmedTree(
   confirmUsed: boolean,
 ): { ok: true } | { ok: false; code: string; name?: string } {
   const names = project.draft ? scheduleNames(project.draft) : places.map((place) => place.name);
-  const checked = checkRecommendedTree(places, project.ranks, names, true, false);
+  const paths = project.draft ? schedulePaths(project.draft) : [];
+  const checked = checkRecommendedTree(places, project.ranks, names, true, false, paths);
   if (!checked.ok) return { ok: false, code: "bad-tree" };
   const used = placesInUse(project);
   const drop = new Set(removeIds);

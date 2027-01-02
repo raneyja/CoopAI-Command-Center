@@ -35,7 +35,7 @@ Leave out names that are merely related, such as different trades of one discipl
       body: JSON.stringify({
         model: CHAT_MODEL,
         instructions,
-        input: [{ role: "user", content: JSON.stringify({ companies: lists.company, trades: lists.trade }) }],
+        input: [{ role: "user", content: JSON.stringify({ reply: "json", companies: lists.company, trades: lists.trade }) }],
         store: false,
         reasoning: { effort: "low" },
         text: { format: { type: "json_object" } },
