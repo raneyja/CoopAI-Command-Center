@@ -8,6 +8,7 @@ import { comparePlaceNames, finishedPlaceId, placesUnder } from "../lib/location
 import { missingSchedulePlaces } from "../lib/schedule-places";
 import type { ImportDraft, LocationNode, Person, Project } from "../lib/types";
 import { onCustomer } from "./on-customer";
+import { keepOldImport } from "./keep-old-import";
 
 const dir = mkdtempSync(path.join(tmpdir(), "coopai-value-match-"));
 process.env.COOPAI_STORE = path.join(dir, "store.json");
@@ -77,7 +78,7 @@ test("Review import leaves a building choice unmatched and matches the room", as
   const raw = "Level 4 / Room 99";
   assert.equal(
     (
-      await store.beginImport("production", ada, created.id, {
+      await keepOldImport(ada, created.id), await store.beginImport("production", ada, created.id, {
         datasetName: "Punch",
         preset: "procore-punch",
         fileName: "punch.csv",
@@ -143,7 +144,7 @@ test("Review import leaves a building choice unmatched and matches the room", as
   assert.equal(buildingOnly.draft.places.some((choice) => choice.raw === raw), false);
   assert.equal(valueRows(buildingOnly.draft, buildingOnly, null, "places").find((row) => row.raw === "Level 4 / Room 12")?.resolved, room.id);
 
-  assert.equal((await store.beginImport("production", ada, created.id, buildingOnly.draft)).ok, true);
+  assert.equal((await keepOldImport(ada, created.id), await store.beginImport("production", ada, created.id, buildingOnly.draft)).ok, true);
   assert.equal(
     (
       await store.saveValues("production", ada, created.id, {
@@ -217,7 +218,7 @@ test("Add missing places matches the east hall room and leaves the west hall roo
   const level = (await store.projectFor("production", created.id, ada))?.locations.find((place) => place.name === "Level 4");
   assert.ok(level);
   const draft = hallDraft(["Level 4 / East Hall / Room 12", "Level 4 / West Hall / Room 12", "Level 4 / Panel Room", "Level 4 / Room 12"]);
-  assert.equal((await store.beginImport("production", ada, created.id, draft)).ok, true);
+  assert.equal((await keepOldImport(ada, created.id), await store.beginImport("production", ada, created.id, draft)).ok, true);
   const before = await store.projectFor("production", created.id, ada);
   assert.ok(before?.draft);
   const listed = missingSchedulePlaces(before.draft, before);

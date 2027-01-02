@@ -6,6 +6,7 @@ import test from "node:test";
 import { valueRows } from "../lib/import";
 import type { Person } from "../lib/types";
 import { onCustomer } from "./on-customer";
+import { keepOldImport } from "./keep-old-import";
 
 const dir = mkdtempSync(path.join(tmpdir(), "coopai-match-"));
 process.env.COOPAI_STORE = path.join(dir, "store.json");
@@ -26,7 +27,7 @@ test("choosing a company saves that row, and leaving it unmatched stays unmatche
   assert.equal((await store.addProjectName("production", ada, created.id, "companies", "Voltex Electrical")).ok, true);
   assert.equal(
     (
-      await store.beginImport("production", ada, created.id, {
+      await keepOldImport(ada, created.id), await store.beginImport("production", ada, created.id, {
         datasetName: "Punch",
         preset: "procore-punch",
         fileName: "punch.csv",

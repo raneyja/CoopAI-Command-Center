@@ -11,6 +11,10 @@ const SAVES = {
     title: "Checking these columns",
     steps: ["Saving the column match", "Reading the values", "Opening the next step"],
   },
+  places: {
+    title: "Saving these places",
+    steps: ["Checking the tree", "Writing the places", "Opening the next step"],
+  },
   matches: {
     title: "Checking these matches",
     steps: ["Saving the matches", "Checking the values", "Opening the review"],

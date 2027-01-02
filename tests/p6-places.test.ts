@@ -13,6 +13,7 @@ import { missingSchedulePlaces } from "../lib/schedule-places";
 import { readTable } from "../lib/sheet";
 import type { ImportDraft, LocationNode, Person, Project } from "../lib/types";
 import { onCustomer } from "./on-customer";
+import { keepOldImport } from "./keep-old-import";
 
 const dir = mkdtempSync(path.join(tmpdir(), "coopai-p6-places-"));
 process.env.COOPAI_STORE = path.join(dir, "store.json");
@@ -171,7 +172,7 @@ test("Add missing places keeps a west hall room unmatched and does not create a 
   assert.ok(level);
   assert.equal((await store.addPlaceRecord("production", ada, created.id, { name: "Room 12", rank: "Zone", parentId: level.id })).ok, true);
   const draft = hallDraft(["Level 4 / East Hall / Room 99", "Level 4 / West Hall / Room 88", "Level 4 / Room 77", "Level 4 / Room 12"]);
-  assert.equal((await store.beginImport("production", ada, created.id, draft)).ok, true);
+  assert.equal((await keepOldImport(ada, created.id), await store.beginImport("production", ada, created.id, draft)).ok, true);
   const before = await store.projectFor("production", created.id, ada);
   assert.ok(before?.draft);
   const listed = missingSchedulePlaces(before.draft, before);
@@ -333,7 +334,7 @@ test("Add missing places creates the last name under the named level and then ma
     ids.set(place.id, saved.id);
   }
   const draft = demoDraft();
-  assert.equal((await store.beginImport("production", ada, created.id, draft)).ok, true);
+  assert.equal((await keepOldImport(ada, created.id), await store.beginImport("production", ada, created.id, draft)).ok, true);
   const before = await store.projectFor("production", created.id, ada);
   assert.ok(before?.draft);
   assert.equal(valueRows(before.draft, before, null, "places").find((row) => row.raw === "Floor 1 / Panel Room")?.needs, true);
@@ -388,7 +389,7 @@ test("the next upload of the same schedule name reuses saved location, trade, co
     next[3] = "Level 4 / Room 12";
     return next;
   });
-  assert.equal((await store.beginImport("production", ada, created.id, first)).ok, true);
+  assert.equal((await keepOldImport(ada, created.id), await store.beginImport("production", ada, created.id, first)).ok, true);
   const opened = await store.projectFor("production", created.id, ada);
   assert.ok(opened?.draft);
   const room = opened.locations.find((place) => place.name === "Room 12");
@@ -416,7 +417,7 @@ test("the next upload of the same schedule name reuses saved location, trade, co
     return next;
   });
   second.exportDate = "2026-12-13";
-  assert.equal((await store.beginImport("production", ada, created.id, second)).ok, true);
+  assert.equal((await keepOldImport(ada, created.id), await store.beginImport("production", ada, created.id, second)).ok, true);
   const again = await store.projectFor("production", created.id, ada);
   const saved = again?.datasets.find((dataset) => dataset.name === "Primavera P6") ?? null;
   assert.ok(again?.draft);

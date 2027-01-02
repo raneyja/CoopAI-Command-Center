@@ -7,6 +7,7 @@ import { ancestorIds, chooseRank, chosenPlaceId, placesUnder } from "../lib/loca
 import { reviewImport } from "../lib/import";
 import type { LocationNode, Person } from "../lib/types";
 import { onCustomer } from "./on-customer";
+import { keepOldImport } from "./keep-old-import";
 
 const dir = mkdtempSync(path.join(tmpdir(), "coopai-places-"));
 process.env.COOPAI_STORE = path.join(dir, "store.json");
@@ -88,6 +89,7 @@ test("a saved location match is one place, including when the last rank is left 
     ).ok,
     true,
   );
+  await keepOldImport(ada, created.id);
   const started = await store.beginImport("production", ada, created.id, {
     datasetName: "Punch",
     preset: "procore-punch",

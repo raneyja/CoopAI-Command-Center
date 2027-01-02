@@ -17,6 +17,7 @@ import type { ImportDraft, Person, Project } from "../lib/types";
 import { demoAda, loadDemo } from "./load-demo";
 import { call, mockModel, say, type Result } from "./mock-model";
 import { onCustomer, onOwnCustomer } from "./on-customer";
+import { keepOldImport } from "./keep-old-import";
 
 const dir = mkdtempSync(path.join(tmpdir(), "coopai-chat-"));
 process.env.COOPAI_STORE = path.join(dir, "store.json");
@@ -33,7 +34,7 @@ function draft(rows: string[][], date: string): ImportDraft {
 
 async function accept(person: Person, id: string, file: ImportDraft) {
   const store = await import("../lib/store");
-  assert.equal((await store.beginImport("production", person, id, file)).ok, true);
+  assert.equal((await keepOldImport(person, id), await store.beginImport("production", person, id, file)).ok, true);
   assert.equal((await store.acceptImport("production", person, id)).ok, true);
   return (await store.projectFor("production", id, person))!;
 }

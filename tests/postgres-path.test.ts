@@ -7,6 +7,7 @@ import { plainAnswer } from "../lib/answer-types";
 import { columnsFor } from "../lib/import";
 import { RecordCache } from "../lib/record-cache";
 import type { ImportDraft, ImportRecord, Person } from "../lib/types";
+import { keepOldImport } from "./keep-old-import";
 
 process.env.COOPAI_PGLITE = path.join(mkdtempSync(path.join(tmpdir(), "coopai-pg-")), "pglite");
 delete process.env.COOPAI_STORE;
@@ -46,7 +47,7 @@ async function setup() {
     const id = await make(ada, "North");
     const other = await make(zed, "South");
     for (const [person, pid, date, keys] of [[ada, id, "2026-11-10", ["A-1"]], [ada, id, "2026-11-20", ["A-1", "A-2"]], [ada, id, "2026-11-30", ["A-1", "A-2", "A-3"]], [zed, other, "2026-11-30", ["Z-1"]]] as const) {
-      assert.ok((await store.beginImport(S, person, pid, draft(date, [...keys]))).ok);
+      assert.ok((await keepOldImport(person, pid), await store.beginImport(S, person, pid, draft(date, [...keys]))).ok);
       assert.ok((await store.acceptImport(S, person, pid)).ok);
     }
     await addStandard(ada, sam, id);
@@ -162,7 +163,7 @@ test("only needed versions load, history stays available, and rewrites refresh t
   const trend = await refreshChart([project], { id: "t", title: "t", question: "q", calls: [{ name: "query_records", args: { sources: ["procore-punch"], trend: true } }] }, { loadHistory: () => store.loadHistory(S, ada, [project]) });
   assert.deepEqual(trend.line.map((p) => p.count), [1, 2, 3]);
 
-  assert.ok((await store.beginImport(S, ada, id, draft("2026-11-30", ["A-9"]))).ok);
+  assert.ok((await keepOldImport(ada, id), await store.beginImport(S, ada, id, draft("2026-11-30", ["A-9"]))).ok);
   assert.ok((await store.acceptImport(S, ada, id)).ok);
   const fresh = (await store.projectFor(S, id, ada, store.currentRows))!;
   assert.deepEqual(fresh.datasets[0]!.versions.find((v) => v.current)!.records.map((r) => r.key), ["A-9"]);

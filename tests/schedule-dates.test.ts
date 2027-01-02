@@ -11,6 +11,7 @@ import { readTable } from "../lib/sheet";
 import type { ImportDraft, ImportRecord, Person, Project } from "../lib/types";
 import { loadDemo } from "./load-demo";
 import { onCustomer } from "./on-customer";
+import { keepOldImport } from "./keep-old-import";
 
 const dir = mkdtempSync(path.join(tmpdir(), "coopai-schedule-dates-"));
 process.env.COOPAI_STORE = path.join(dir, "store.json");
@@ -375,11 +376,11 @@ test("the same schedule file and export date can be imported again, and an older
   assert.equal(created.ok, true);
   if (!created.ok) return;
   const first = draftFromBytes("made-up.xer", Buffer.from(madeUpXer));
-  assert.equal((await store.beginImport("production", ada, created.id, first)).ok, true);
+  assert.equal((await keepOldImport(ada, created.id), await store.beginImport("production", ada, created.id, first)).ok, true);
   assert.equal((await store.saveValues("production", ada, created.id, { places: [], statuses: [], trades: [], companies: [] })).ok, true);
   assert.equal((await store.acceptImport("production", ada, created.id)).ok, true);
   const again = draftFromBytes("made-up.xer", Buffer.from(madeUpXer));
-  assert.equal((await store.beginImport("production", ada, created.id, again)).ok, true);
+  assert.equal((await keepOldImport(ada, created.id), await store.beginImport("production", ada, created.id, again)).ok, true);
   assert.equal((await store.saveValues("production", ada, created.id, { places: [], statuses: [], trades: [], companies: [] })).ok, true);
   assert.equal((await store.acceptImport("production", ada, created.id)).ok, true);
   const loaded = await store.projectFor("production", created.id, ada);

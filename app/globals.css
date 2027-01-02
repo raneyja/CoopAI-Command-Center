@@ -643,6 +643,9 @@ select {
   border-top: 1px solid var(--line);
 }
 
+.confirm-tree .place { flex-wrap: wrap; }
+.confirm-tree .place select { width: auto; max-width: 240px; }
+.confirm-tree .place-name input { width: 100%; min-width: 160px; }
 .place-name { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .place-name strong { font-weight: 650; }
 .rank { color: var(--muted); font-size: 12px; }
