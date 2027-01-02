@@ -9,8 +9,7 @@ import { columnsFor, reviewImport, scheduleReview, valueRows } from "../lib/impo
 import { IMPORT_PRESETS } from "../lib/presets";
 import { readTable } from "../lib/sheet";
 import type { ImportDraft, Person, Project } from "../lib/types";
-import { onCustomer } from "./on-customer";
-import { keepOldImport } from "./keep-old-import";
+import { onCustomer, keepTodayPlaces } from "./on-customer";
 
 const dir = mkdtempSync(path.join(tmpdir(), "coopai-p6-"));
 process.env.COOPAI_STORE = path.join(dir, "store.json");
@@ -125,8 +124,9 @@ test("accept keeps the schedule, and a later file with the same name is a new ve
   const created = await store.createProjectRecord("production", { name: "Schedule job", structureId: "hall", copyFromId: "", person: ada });
   assert.equal(created.ok, true);
   if (!created.ok) return;
+  await keepTodayPlaces(ada, created.id);
   const first = draftFrom("schedule.xer");
-  assert.equal((await keepOldImport(ada, created.id), await store.beginImport("production", ada, created.id, first)).ok, true);
+  assert.equal((await store.beginImport("production", ada, created.id, first)).ok, true);
   assert.equal((await store.saveValues("production", ada, created.id, { places: [], statuses: [], trades: [], companies: [] })).ok, true);
   assert.equal((await store.acceptImport("production", ada, created.id)).ok, true);
   const accepted = await store.projectFor("production", created.id, ada);
@@ -140,7 +140,7 @@ test("accept keeps the schedule, and a later file with the same name is a new ve
   second.exportDate = "2026-12-13";
   const dataAt = second.headers.indexOf("Data date");
   second.rows = second.rows.map((row) => row.map((cell, index) => (index === dataAt ? "2026-12-13" : cell)));
-  assert.equal((await keepOldImport(ada, created.id), await store.beginImport("production", ada, created.id, second)).ok, true);
+  assert.equal((await store.beginImport("production", ada, created.id, second)).ok, true);
   assert.equal((await store.saveValues("production", ada, created.id, { places: [], statuses: [], trades: [], companies: [] })).ok, true);
   assert.equal((await store.acceptImport("production", ada, created.id)).ok, true);
   const again = await store.projectFor("production", created.id, ada);
@@ -158,9 +158,10 @@ test("finish date and critical path come from the accepted schedule, and stay a 
   if (!created.ok) return;
   const empty = await store.projectFor("production", created.id, ada);
   assert.equal((await echo([empty!], "query_schedule")).result.error, "missing-source");
+  await keepTodayPlaces(ada, created.id);
 
   const draft = draftFrom("schedule.xer");
-  assert.equal((await keepOldImport(ada, created.id), await store.beginImport("production", ada, created.id, draft)).ok, true);
+  assert.equal((await store.beginImport("production", ada, created.id, draft)).ok, true);
   assert.equal((await store.saveValues("production", ada, created.id, { places: [], statuses: [], trades: [], companies: [] })).ok, true);
   assert.equal((await store.acceptImport("production", ada, created.id)).ok, true);
   const loaded = await store.projectFor("production", created.id, ada);

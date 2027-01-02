@@ -1,5 +1,5 @@
 import { doxelPair, doxelPairs, doxelPlaceKey, matchDoxelPlace } from "./doxel-places";
-import { matchConfirmedDoxel } from "./place-setup";
+import { matchConfirmedPlace } from "./place-setup";
 import { cleanName, fillPlace, locationUnconfirmed, matchCompany } from "./locations";
 import { knownName } from "./name-match";
 import { presetMeaning, presetUse } from "./presets";
@@ -562,11 +562,10 @@ function resolveOne(
   const kept = saved?.[kind].find((choice) => choice.raw === raw)?.to;
   if (kept) return kept;
   if (kind === "statuses") return presetMeaning(draft.preset || "", raw) || exactMeaning(raw) || "";
+  if (kind === "places" && project.treeFromSchedule) return matchConfirmedPlace(raw, draft, project);
   if (kind === "places" && draft.preset === "doxel-progress") {
     const pair = doxelPair(draft, raw);
-    if (!pair) return "";
-    if (project.treeFromSchedule) return matchConfirmedDoxel(pair.floor, pair.room, project);
-    return matchDoxelPlace(pair.floor, pair.room, project.locations);
+    return pair ? matchDoxelPlace(pair.floor, pair.room, project.locations) : "";
   }
   if (kind === "places") return fillPlace(raw, project.locations).placeId;
   if (kind === "trades") return knownName(project, "trade", raw, project.trades) || (matchList(raw, project.trades) ?? "");

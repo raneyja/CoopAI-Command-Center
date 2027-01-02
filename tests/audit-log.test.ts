@@ -7,7 +7,7 @@ import { addMonths, setClock } from "../lib/clock";
 import { columnsFor } from "../lib/import";
 import { inviteEmailHtml } from "../lib/invite";
 import type { AuditLine, Customer, ImportDraft, Person } from "../lib/types";
-import { keepOldImport } from "./keep-old-import";
+import { keepTodayPlaces } from "./on-customer";
 
 const dir = mkdtempSync(path.join(tmpdir(), "coopai-audit-"));
 process.env.COOPAI_STORE = path.join(dir, "store.json");
@@ -145,6 +145,7 @@ test("the customer log shows who, what, and when for account, people, files, and
   const created = await store.createProjectRecord("production", { name: "Audit job", structureId: "hall", copyFromId: "", person: ada });
   assert.equal(created.ok, true);
   if (!created.ok) return;
+  await keepTodayPlaces(ada, created.id);
   assert.equal((await store.inviteCustomerPersonRecord("production", ada, { name: sam.name, email: sam.email, role: "standard" }, "https://coopai.example")).ok, true);
   const samToken = await store.inviteTokenFor("production", id, sam.email);
   assert.equal((await store.confirmInviteRecord("production", sam, samToken)).ok, true);
@@ -153,7 +154,7 @@ test("the customer log shows who, what, and when for account, people, files, and
   assert.equal((await store.setCustomerRoleRecord("production", ada, sam.email, "standard")).ok, true);
   assert.equal((await store.assignProjectsRecord("production", ada, sam.email, [created.id])).ok, true);
   assert.equal((await store.assignProjectsRecord("production", ada, sam.email, [])).ok, true);
-  assert.equal((await keepOldImport(ada, created.id), await store.beginImport("production", ada, created.id, punch([["1", "Door", "Work Required"]]))).ok, true);
+  assert.equal((await store.beginImport("production", ada, created.id, punch([["1", "Door", "Work Required"]]))).ok, true);
   assert.equal((await store.saveValues("production", ada, created.id, { places: [], statuses: [], trades: [], companies: [] })).ok, true);
   assert.equal((await store.acceptImport("production", ada, created.id)).ok, true);
   assert.equal(await store.customerLog("production", sam), null);
@@ -262,7 +263,8 @@ test("a locked customer keeps the log for the operator, and files deleted after 
   const project = await store.createProjectRecord("production", { name: "Lock job", structureId: "hall", copyFromId: "", person: ada });
   assert.equal(project.ok, true);
   if (!project.ok) return;
-  assert.equal((await keepOldImport(ada, project.id), await store.beginImport("production", ada, project.id, punch([["1", "Door", "Work Required"]]))).ok, true);
+  await keepTodayPlaces(ada, project.id);
+  assert.equal((await store.beginImport("production", ada, project.id, punch([["1", "Door", "Work Required"]]))).ok, true);
   assert.equal((await store.acceptImport("production", ada, project.id)).ok, true);
   assert.equal(
     (

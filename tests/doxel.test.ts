@@ -7,8 +7,7 @@ import { echo } from "./mock-model";
 import { columnsFor, latestReportDate, reviewImport } from "../lib/import";
 import { IMPORT_PRESETS } from "../lib/presets";
 import type { ImportDraft, Person } from "../lib/types";
-import { onCustomer } from "./on-customer";
-import { keepOldImport } from "./keep-old-import";
+import { onCustomer, keepTodayPlaces } from "./on-customer";
 
 const dir = mkdtempSync(path.join(tmpdir(), "coopai-doxel-"));
 process.env.COOPAI_STORE = path.join(dir, "store.json");
@@ -59,6 +58,7 @@ test("Doxel keeps the latest capture and does not add a rollup to a detail row",
   const created = await store.createProjectRecord("production", { name: "Progress Job", structureId: "hall", copyFromId: "", person: ada });
   assert.equal(created.ok, true);
   if (!created.ok) return;
+  await keepTodayPlaces(ada, created.id);
   assert.equal((await store.addProjectName("production", ada, created.id, "trades", "Electrical")).ok, true);
   const file = draft([
     ["01 Nov 2026", "Overall", "All", "All", "All", "90", "100", "demo units", "0.9", "1", "-2"],
@@ -95,7 +95,7 @@ test("Doxel keeps the latest capture and does not add a rollup to a detail row",
   );
   assert.equal(review.records.filter((record) => record.rollup).length, 9);
   assert.equal(review.records.find((record) => record.zoneRaw === "Zone A")?.rollup, false);
-  assert.equal((await keepOldImport(ada, created.id), await store.beginImport("production", ada, created.id, file)).ok, true);
+  assert.equal((await store.beginImport("production", ada, created.id, file)).ok, true);
   assert.equal((await store.acceptImport("production", ada, created.id)).ok, true);
   const project = (await store.listProjects("production", ada)).find((item) => item.id === created.id);
   assert.ok(project);
@@ -129,6 +129,8 @@ test("progress ranking says when Doxel is not loaded, and a portfolio ranks proj
   const second = await store.createProjectRecord("production", { name: "South Job", structureId: "hall", copyFromId: "", person: ada });
   assert.equal(first.ok && second.ok, true);
   if (!first.ok || !second.ok) return;
+  await keepTodayPlaces(ada, first.id);
+  await keepTodayPlaces(ada, second.id);
   const north = draft([
     ["06 Dec 2026", "Overall", "All", "All", "All", "90", "100", "demo units", "0.9", "1", "-3"],
     ["06 Dec 2026", "Electrical", "All", "", "", "80", "100", "demo units", "0.8", "1", "-7"],
@@ -137,9 +139,9 @@ test("progress ranking says when Doxel is not loaded, and a portfolio ranks proj
     ["06 Dec 2026", "Overall", "All", "All", "All", "70", "100", "demo units", "0.7", "1", "-11"],
     ["06 Dec 2026", "Electrical", "All", "", "", "60", "100", "demo units", "0.6", "1", "-15"],
   ]);
-  assert.equal((await keepOldImport(ada, first.id), await store.beginImport("production", ada, first.id, north)).ok, true);
+  assert.equal((await store.beginImport("production", ada, first.id, north)).ok, true);
   assert.equal((await store.acceptImport("production", ada, first.id)).ok, true);
-  assert.equal((await keepOldImport(ada, second.id), await store.beginImport("production", ada, second.id, south)).ok, true);
+  assert.equal((await store.beginImport("production", ada, second.id, south)).ok, true);
   assert.equal((await store.acceptImport("production", ada, second.id)).ok, true);
   const visible = (await store.listProjects("production", ada)).filter((item) => item.name === "North Job" || item.name === "South Job");
   const ranked = await echo(visible, "query_progress", { groupBy: "project" });

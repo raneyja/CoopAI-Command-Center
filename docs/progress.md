@@ -7,7 +7,6 @@ Update this file when a step changes. In the status note to the founder, show th
 | 1. Shell | Dark sidebar, project name, and recent chats | Done |
 | 1. Shell | Portfolio, Assistant, Dashboards, Sources, Settings | Done |
 | 1. Shell | Location tree on a new project | Done |
-| 1. Shell | Places recommended from the schedule | Done |
 | 1. Shell | Phone layout | Done |
 | 1. Shell | Faster pages and loading states | Done |
 | 2. People | Members by role: admin, member, viewer | Done |
@@ -17,6 +16,7 @@ Update this file when a step changes. In the status note to the founder, show th
 | 3. Import | Primavera P6 schedule | Done |
 | 3. Import | Names spelled two ways are suggested, matched, and remembered | Done |
 | 3. Import | Look-alike names are matched from the Companies and Trades lists | Done |
+| 3. Import | Places recommended from the schedule | Done |
 | 4. Answers | Answer card and evidence | Done |
 | 4. Answers | Finish date and critical path from the schedule | Done |
 | 4. Answers | Fresh wordings checked, including one two-part question | Done |

@@ -7,8 +7,7 @@ import { columnsFor, reviewImport } from "../lib/import";
 import { noticeText } from "../lib/notices";
 import { PRESETS } from "../lib/presets";
 import type { Dataset, ImportDraft, Person, Project } from "../lib/types";
-import { onCustomer } from "./on-customer";
-import { keepOldImport } from "./keep-old-import";
+import { onCustomer, keepTodayPlaces } from "./on-customer";
 
 const banned = ["catalog", "lookup", "partial", "register", "field", "publication", "not established"];
 
@@ -169,12 +168,13 @@ test("a preset file is labeled before it is accepted, and the next file keeps th
   }));
   assert.equal(created.ok, true);
   if (!created.ok) return;
+  await keepTodayPlaces(ada, created.id);
 
   const punch = file("procore-punch", ["#", "Status", "Trade"], [
     ["1", "Work Required", "Electrical"],
     ["2", "Closed", "Electrical"],
   ]);
-  assert.equal((await keepOldImport(ada, created.id), await store.beginImport("production", ada, created.id, punch)).ok, true);
+  assert.equal((await store.beginImport("production", ada, created.id, punch)).ok, true);
   const unlabeled = (await store.acceptImport("production", ada, created.id));
   assert.equal(unlabeled.ok, false);
   if (!unlabeled.ok) assert.equal(unlabeled.code, "need-label");
@@ -184,7 +184,7 @@ test("a preset file is labeled before it is accepted, and the next file keeps th
     ["9", "Open"],
   ]);
   acc.datasetName = "ACC issues";
-  assert.equal((await keepOldImport(ada, created.id), await store.beginImport("production", ada, created.id, acc)).ok, true);
+  assert.equal((await store.beginImport("production", ada, created.id, acc)).ok, true);
   const needsScope = (await store.acceptImport("production", ada, created.id, { oneTrade: true }));
   assert.equal(needsScope.ok, false);
   if (!needsScope.ok) assert.equal(needsScope.code, "need-label");
@@ -192,12 +192,12 @@ test("a preset file is labeled before it is accepted, and the next file keeps th
 
   const other = file("", ["Item #", "Status", "Trade"], [["3", "Open", "Electrical"]]);
   other.datasetName = "Other file";
-  assert.equal((await keepOldImport(ada, created.id), await store.beginImport("production", ada, created.id, other)).ok, true);
+  assert.equal((await store.beginImport("production", ada, created.id, other)).ok, true);
   assert.equal((await store.acceptImport("production", ada, created.id)).ok, true);
 
   const again = file("procore-punch", ["#", "Status", "Trade"], [["4", "Ready for Review", "Electrical"]]);
   again.exportDate = "2026-12-16";
-  assert.equal((await keepOldImport(ada, created.id), await store.beginImport("production", ada, created.id, again)).ok, true);
+  assert.equal((await store.beginImport("production", ada, created.id, again)).ok, true);
   assert.equal((await store.acceptImport("production", ada, created.id, { oneTrade: true })).ok, true);
 
   const loaded = (await store.projectFor("production", created.id, ada));

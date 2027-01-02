@@ -11,7 +11,7 @@ import { applyNameMatches, canonicalName, nameKey } from "./name-match";
 import { forgetInRequest, oncePerRequest } from "./request-scope";
 import { doxelPlaceKey, matchDoxelPlace, missingDoxelPlaces } from "./doxel-places";
 import { applyConfirmedTree, needsConfirmPlaces, needsFirstSchedule } from "./place-setup";
-import type { RecommendedPlace } from "./place-setup";
+import type { PlaceRecommend, RecommendedPlace } from "./place-setup";
 import { applyMissingValues, matchAddedValues, type ConfirmedValue } from "./missing-values";
 import { missingSchedulePlaces } from "./schedule-places";
 import { addPlace, cleanName, cleanProjectName, fillPlace, finishedPlaceId, listPieces, locationUnconfirmed, removePlace, renamePlace } from "./locations";
@@ -1626,93 +1626,6 @@ export async function undoNameMatch(stage: DataStage, person: Person, projectId:
   }, projectId);
 }
 
-export async function savePlaceRecommend(
-  stage: DataStage,
-  person: Person,
-  projectId: string,
-  recommend: { asked: true; failed: boolean; places: RecommendedPlace[] },
-): Promise<Ok | Fail> {
-  return update(stage, (store) => {
-    const project = heldProject(store, projectId, person);
-    if (!project?.draft) return { ok: false, code: "missing-import" };
-    const gate = mayImport(seatRole(store, project, person));
-    if (!gate.ok) return gate;
-    if (project.draft.placeRecommend) return { ok: true };
-    project.draft.placeRecommend = recommend;
-    return { ok: true };
-  });
-}
-
-export async function confirmPlaceTree(
-  stage: DataStage,
-  person: Person,
-  projectId: string,
-  input: { places: RecommendedPlace[]; removeIds: string[]; confirmUsed: boolean },
-): Promise<Ok | Fail> {
-  return update(stage, (store) => {
-    const project = heldProject(store, projectId, person);
-    if (!project?.draft) return { ok: false, code: "missing-import" };
-    const gate = mayAdmin(seatRole(store, project, person));
-    if (!gate.ok) return gate;
-    if (project.draft.preset !== "p6-schedule") return { ok: false, code: "missing-import" };
-    if (!needsConfirmPlaces(project) && project.treeFromSchedule && project.draft.treeConfirmed) return { ok: true };
-    const result = applyConfirmedTree(project, input.places, input.removeIds, input.confirmUsed);
-    if (!result.ok) return { ok: false, code: result.code, name: result.name };
-    matchSchedulePlaces(project);
-    const customer = customerFor(store.customers ?? [], person);
-    if (customer) writeAudit(store, customer.id, person, `Confirmed the places on ${project.name}`, { action: "mapping-change" });
-    return { ok: true };
-  });
-}
-
-export async function saveFloorHall(
-  stage: DataStage,
-  person: Person,
-  projectId: string,
-  floor: string,
-  hallId: string,
-): Promise<Ok | Fail> {
-  return update(stage, (store) => {
-    const project = heldProject(store, projectId, person);
-    if (!project) return { ok: false, code: "missing-project" };
-    const gate = mayAdmin(seatRole(store, project, person));
-    if (!gate.ok) return gate;
-    if (!project.treeFromSchedule) return { ok: false, code: "missing-import" };
-    const hall = project.locations.find((place) => place.id === hallId && place.rank === "Hall");
-    if (!hall) return { ok: false, code: "need-place-choice" };
-    const floorName = floor.replace(/\s+/g, " ").trim();
-    if (!floorName) return { ok: false, code: "need-place-name" };
-    project.floorHalls = (project.floorHalls ?? []).filter((choice) => choice.floor.toLowerCase() !== floorName.toLowerCase());
-    project.floorHalls.push({ floor: floorName, hallId: hall.id });
-    if (project.draft) matchSchedulePlaces(project);
-    const customer = customerFor(store.customers ?? [], person);
-    if (customer) writeAudit(store, customer.id, person, `Matched ${floorName} to ${hall.name}`, { action: "mapping-change" });
-    return { ok: true };
-  });
-}
-
-function matchSchedulePlaces(project: Project) {
-  const draft = project.draft;
-  if (!draft) return;
-  if (draft.preset === "doxel-progress") {
-    matchAddedValues(project);
-    return;
-  }
-  const index = draft.columns.findIndex((column) => column.use === "location");
-  if (index < 0) return;
-  const seen = new Set<string>();
-  for (const row of draft.rows) {
-    const raw = (row[index] ?? "").trim();
-    if (!raw || seen.has(raw)) continue;
-    seen.add(raw);
-    const placeId = fillPlace(raw, project.locations).placeId;
-    if (!placeId) continue;
-    const at = draft.places.findIndex((choice) => choice.raw === raw);
-    if (at < 0) draft.places.push({ raw, to: placeId });
-    else if (!draft.places[at]?.to) draft.places[at] = { raw, to: placeId };
-  }
-}
-
 /** Saves what the model suggested for this import, keeping only pairs that name real values. */
 export async function saveModelNames(stage: DataStage, person: Person, projectId: string, pairs: { kind: NameKind; raw: string; to: string }[]): Promise<Ok | Fail> {
   return update(stage, (store) => {
@@ -2258,6 +2171,78 @@ export async function saveImportSetup(
     project.draft.dateOrder = dateOrder;
     return { ok: true };
   });
+}
+
+export async function savePlaceRecommend(
+  stage: DataStage,
+  person: Person,
+  projectId: string,
+  recommend: PlaceRecommend,
+): Promise<Ok | Fail> {
+  return update(stage, (store) => {
+    const project = heldProject(store, projectId, person);
+    if (!project?.draft) return { ok: false, code: "missing-import" };
+    const gate = mayImport(seatRole(store, project, person));
+    if (!gate.ok) return gate;
+    if (recommend.needKey) return { ok: true };
+    if (project.draft.placeRecommend) return { ok: true };
+    project.draft.placeRecommend = recommend;
+    return { ok: true };
+  });
+}
+
+export async function confirmPlaceTree(
+  stage: DataStage,
+  person: Person,
+  projectId: string,
+  input: { places: RecommendedPlace[]; removeIds: string[]; confirmUsed: boolean },
+): Promise<Ok | Fail> {
+  return update(stage, (store) => {
+    const project = heldProject(store, projectId, person);
+    if (!project?.draft) return { ok: false, code: "missing-import" };
+    const gate = mayAdmin(seatRole(store, project, person));
+    if (!gate.ok) return gate;
+    if (project.draft.preset !== "p6-schedule") return { ok: false, code: "missing-import" };
+    if (!needsConfirmPlaces(project) && project.treeFromSchedule && project.draft.treeConfirmed) return { ok: true };
+    const result = applyConfirmedTree(project, input.places, input.removeIds, input.confirmUsed);
+    if (!result.ok) return { ok: false, code: result.code, name: result.name };
+    matchConfirmedPlaces(project);
+    const customer = customerFor(store.customers ?? [], person);
+    if (customer) writeAudit(store, customer.id, person, `Confirmed the places on ${project.name}`, { action: "mapping-change" });
+    return { ok: true };
+  });
+}
+
+export async function saveFloorHall(
+  stage: DataStage,
+  person: Person,
+  projectId: string,
+  floor: string,
+  hallId: string,
+): Promise<Ok | Fail> {
+  return update(stage, (store) => {
+    const project = heldProject(store, projectId, person);
+    if (!project) return { ok: false, code: "missing-project" };
+    const gate = mayAdmin(seatRole(store, project, person));
+    if (!gate.ok) return gate;
+    if (!project.treeFromSchedule) return { ok: false, code: "missing-import" };
+    const hall = project.locations.find((place) => place.id === hallId && place.rank === "Hall");
+    if (!hall) return { ok: false, code: "need-place-choice" };
+    const floorName = floor.replace(/\s+/g, " ").trim();
+    if (!floorName) return { ok: false, code: "need-place-name" };
+    const kind = project.draft?.preset || "";
+    project.floorHalls = (project.floorHalls ?? []).filter((choice) => !(choice.kind === kind && choice.floor.toLowerCase() === floorName.toLowerCase()));
+    project.floorHalls.push({ kind, floor: floorName, hallId: hall.id });
+    if (project.draft) matchConfirmedPlaces(project);
+    const customer = customerFor(store.customers ?? [], person);
+    if (customer) writeAudit(store, customer.id, person, `Matched ${floorName} to ${hall.name}`, { action: "mapping-change" });
+    return { ok: true };
+  });
+}
+
+function matchConfirmedPlaces(project: Project) {
+  if (!project.draft || !project.treeFromSchedule) return;
+  matchAddedValues(project);
 }
 
 export async function saveColumns(

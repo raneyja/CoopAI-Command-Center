@@ -12,8 +12,7 @@ import { columnsFor } from "../lib/import";
 import type { ImportDraft, Person, Project } from "../lib/types";
 import { demoAda, loadDemo } from "./load-demo";
 import { call, mockModel, say } from "./mock-model";
-import { onCustomer } from "./on-customer";
-import { keepOldImport } from "./keep-old-import";
+import { onCustomer, keepTodayPlaces } from "./on-customer";
 
 process.env.COOPAI_STORE = path.join(mkdtempSync(path.join(tmpdir(), "coopai-sources-")), "store.json");
 
@@ -31,7 +30,8 @@ async function clinic(name: string, date: string, person: Person = demoAda): Pro
   const created = await store.createProjectRecord("production", { name, structureId: "hall", copyFromId: "", person });
   assert.ok(created.ok);
   if (!created.ok) throw new Error("create");
-  assert.equal((await keepOldImport(person, created.id), await store.beginImport("production", person, created.id, draft([["C-1", "Valve", "Work Required", "11/01/2026", "10/01/2026"]], date))).ok, true);
+  await keepTodayPlaces(person, created.id);
+  assert.equal((await store.beginImport("production", person, created.id, draft([["C-1", "Valve", "Work Required", "11/01/2026", "10/01/2026"]], date))).ok, true);
   assert.equal((await store.acceptImport("production", person, created.id)).ok, true);
   return (await store.projectFor("production", created.id, person))!;
 }

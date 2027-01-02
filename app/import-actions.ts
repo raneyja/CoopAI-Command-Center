@@ -10,7 +10,6 @@ import {
   acceptImport,
   beginImport,
   cancelImport,
-  confirmPlaceTree,
   decideNameMatch,
   matchCurrentPlaces,
   projectShell,
@@ -18,12 +17,13 @@ import {
   removeDataset,
   roleForProject,
   saveColumns,
-  saveFloorHall,
   saveImportSetup,
   addMissingQualityPlaces,
   addMissingValues as addMissingValueRecords,
   saveMatchRecord,
   saveValues,
+  confirmPlaceTree,
+  saveFloorHall,
 } from "@/lib/store";
 import { needsConfirmPlaces } from "@/lib/place-setup";
 import type { RecommendedPlace } from "@/lib/place-setup";
@@ -146,33 +146,6 @@ export async function saveColumnMap(formData: FormData) {
   redirect(`/projects/${id}/sources/import/values`);
 }
 
-export async function addMissingValues(formData: FormData) {
-  const id = String(formData.get("projectId") ?? "");
-  const back = `/projects/${id}/sources/import/values`;
-  const viewer = await requireViewer(back);
-  const confirmed: ConfirmedValue[] = [
-    ...formData.getAll("tradeAdd").map((name) => ({ kind: "trade" as const, name: String(name) })),
-    ...formData.getAll("companyAdd").map((name) => ({ kind: "company" as const, name: String(name) })),
-    ...formData.getAll("placeName").map((name, index) => ({
-      kind: "place" as const,
-      name: String(name),
-      rank: String(formData.getAll("placeRank")[index] ?? ""),
-      parentId: String(formData.getAll("placeParentId")[index] ?? ""),
-      parentName: String(formData.getAll("placeParentName")[index] ?? ""),
-      parentRank: String(formData.getAll("placeParentRank")[index] ?? ""),
-      underName: String(formData.getAll("placeUnder")[index] ?? ""),
-    })),
-  ];
-  const datasetId = String(formData.get("datasetId") ?? "");
-  const quality = datasetId ? `/projects/${id}/sources/${datasetId}/quality` : back;
-  const result = datasetId
-    ? await addMissingQualityPlaces(viewer.stage, viewer, id, datasetId, confirmed)
-    : await addMissingValueRecords(viewer.stage, viewer, id, confirmed);
-  revalidatePath("/", "layout");
-  if (!result.ok) redirect(`${quality}?${failQuery(result)}`);
-  redirect(`${quality}?n=added&added=${result.added}&skipped=${result.skipped}&what=value`);
-}
-
 export async function confirmPlaces(formData: FormData) {
   const id = String(formData.get("projectId") ?? "");
   const back = `/projects/${id}/sources/import/places`;
@@ -215,6 +188,33 @@ function readPlaces(raw: string): RecommendedPlace[] {
   } catch {
     return [];
   }
+}
+
+export async function addMissingValues(formData: FormData) {
+  const id = String(formData.get("projectId") ?? "");
+  const back = `/projects/${id}/sources/import/values`;
+  const viewer = await requireViewer(back);
+  const confirmed: ConfirmedValue[] = [
+    ...formData.getAll("tradeAdd").map((name) => ({ kind: "trade" as const, name: String(name) })),
+    ...formData.getAll("companyAdd").map((name) => ({ kind: "company" as const, name: String(name) })),
+    ...formData.getAll("placeName").map((name, index) => ({
+      kind: "place" as const,
+      name: String(name),
+      rank: String(formData.getAll("placeRank")[index] ?? ""),
+      parentId: String(formData.getAll("placeParentId")[index] ?? ""),
+      parentName: String(formData.getAll("placeParentName")[index] ?? ""),
+      parentRank: String(formData.getAll("placeParentRank")[index] ?? ""),
+      underName: String(formData.getAll("placeUnder")[index] ?? ""),
+    })),
+  ];
+  const datasetId = String(formData.get("datasetId") ?? "");
+  const quality = datasetId ? `/projects/${id}/sources/${datasetId}/quality` : back;
+  const result = datasetId
+    ? await addMissingQualityPlaces(viewer.stage, viewer, id, datasetId, confirmed)
+    : await addMissingValueRecords(viewer.stage, viewer, id, confirmed);
+  revalidatePath("/", "layout");
+  if (!result.ok) redirect(`${quality}?${failQuery(result)}`);
+  redirect(`${quality}?n=added&added=${result.added}&skipped=${result.skipped}&what=value`);
 }
 
 export async function saveMatch(projectId: string, kind: "places" | "statuses" | "trades" | "companies", raw: string, to: string) {

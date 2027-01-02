@@ -7,7 +7,7 @@ import { setClock } from "../lib/clock";
 import { columnsFor } from "../lib/import";
 import { lockKind, lockSentence } from "../lib/operators";
 import type { Customer, ImportDraft, Person } from "../lib/types";
-import { keepOldImport } from "./keep-old-import";
+import { keepTodayPlaces } from "./on-customer";
 
 const dir = mkdtempSync(path.join(tmpdir(), "coopai-lock-"));
 process.env.COOPAI_STORE = path.join(dir, "store.json");
@@ -126,7 +126,8 @@ async function withProject(store: typeof import("../lib/store"), admin: Person, 
   const created = await store.createProjectRecord("production", { name, structureId: "hall", copyFromId: "", person: admin });
   assert.equal(created.ok, true);
   if (!created.ok) throw new Error("project");
-  assert.equal((await keepOldImport(admin, created.id), await store.beginImport("production", admin, created.id, punch([["1", "Door", "Work Required"]]))).ok, true);
+  await keepTodayPlaces(admin, created.id);
+  assert.equal((await store.beginImport("production", admin, created.id, punch([["1", "Door", "Work Required"]]))).ok, true);
   assert.equal((await store.acceptImport("production", admin, created.id)).ok, true);
   return created.id;
 }
@@ -402,7 +403,7 @@ test("a later ending deletes newly imported files after another 90 days", async 
     true,
   );
   assert.equal((await store.projectFor("production", projectId, ada))?.datasets.length, 0);
-  assert.equal((await keepOldImport(ada, projectId), await store.beginImport("production", ada, projectId, punch([["2", "New door", "Work Required"]], "2026-04-02"))).ok, true);
+  assert.equal((await store.beginImport("production", ada, projectId, punch([["2", "New door", "Work Required"]], "2026-04-02"))).ok, true);
   assert.equal((await store.acceptImport("production", ada, projectId)).ok, true);
   assert.equal((await store.projectFor("production", projectId, ada))?.datasets.length, 1);
 

@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import type { Person } from "../lib/types";
-import { keepOldImport } from "./keep-old-import";
 
 const dir = mkdtempSync(path.join(tmpdir(), "coopai-demo-migrate-"));
 process.env.COOPAI_STORE = path.join(dir, "store.json");
@@ -94,7 +93,7 @@ test("the CoopAI demo moves to Admin and Standard user, and the move stays", asy
   assert.equal((await store.projectFor("production", "demo", jonathan))?.name, "Demo job");
   assert.equal((await store.projectFor("production", "demo", mia))?.datasets.length, 1);
   assert.equal((await store.projectFor("production", "demo", vic))?.name, "Demo job");
-  assert.equal((await keepOldImport(mia, "demo"), await store.beginImport("production", mia, "demo", {
+  assert.equal((await store.beginImport("production", mia, "demo", {
     datasetName: "Procore punch",
     preset: "procore-punch",
     fileName: "punch.csv",

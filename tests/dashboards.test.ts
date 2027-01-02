@@ -6,8 +6,7 @@ import test from "node:test";
 import { refreshChart } from "../lib/chat/charts";
 import { columnsFor } from "../lib/import";
 import type { ImportDraft, Person } from "../lib/types";
-import { addStandard, onCustomer, onOwnCustomer } from "./on-customer";
-import { keepOldImport } from "./keep-old-import";
+import { addStandard, onCustomer, onOwnCustomer, keepTodayPlaces } from "./on-customer";
 
 const dir = mkdtempSync(path.join(tmpdir(), "coopai-dash-"));
 process.env.COOPAI_STORE = path.join(dir, "store.json");
@@ -41,9 +40,10 @@ test("a saved chart uses the current file, and another person cannot save onto i
   const created = (await store.createProjectRecord("production", { name: "East Job", structureId: "hall", copyFromId: "", person: ada }));
   assert.equal(created.ok, true);
   if (!created.ok) return;
+  await keepTodayPlaces(ada, created.id);
   await addStandard(ada, sam, created.id);
   const first = punch([["1", "Door", "Work Required"], ["2", "Paint", "Closed"]], "2026-12-01");
-  assert.equal((await keepOldImport(ada, created.id), await store.beginImport("production", ada, created.id, first)).ok, true);
+  assert.equal((await store.beginImport("production", ada, created.id, first)).ok, true);
   assert.equal((await store.acceptImport("production", ada, created.id)).ok, true);
   const board = (await store.createDashboard("production", ada, created.id, "Weekly"));
   assert.equal(board.ok, true);
@@ -63,7 +63,7 @@ test("a saved chart uses the current file, and another person cannot save onto i
   assert.match((await refreshChart(before ? [before] : [], openPunch(question))).lead, /^1 punch item \(open\)/);
 
   const second = punch([["1", "Door", "Work Required"], ["3", "Glass", "Initiated"]], "2026-12-15");
-  assert.equal((await keepOldImport(ada, created.id), await store.beginImport("production", ada, created.id, second)).ok, true);
+  assert.equal((await store.beginImport("production", ada, created.id, second)).ok, true);
   assert.equal((await store.acceptImport("production", ada, created.id)).ok, true);
   const after = (await store.projectFor("production", created.id, ada));
   const saved = after?.dashboards[0]?.charts[0];
@@ -81,8 +81,9 @@ test("a portfolio chart ranks only the projects this person can open", async () 
   const hidden = (await store.createProjectRecord("production", { name: "Hidden Job", structureId: "hall", copyFromId: "", person: other }));
   assert.equal(hidden.ok, true);
   if (!hidden.ok) return;
+  await keepTodayPlaces(other, hidden.id);
   const file = punch([["9", "Secret", "Work Required"]], "2026-12-15");
-  assert.equal((await keepOldImport(other, hidden.id), await store.beginImport("production", other, hidden.id, file)).ok, true);
+  assert.equal((await store.beginImport("production", other, hidden.id, file)).ok, true);
   assert.equal((await store.acceptImport("production", other, hidden.id)).ok, true);
   const board = (await store.createDashboard("production", ada, "", "Portfolio"));
   assert.equal(board.ok, true);

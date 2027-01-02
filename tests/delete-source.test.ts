@@ -4,8 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import type { ImportDraft, Person } from "../lib/types";
-import { addStandard, onCustomer } from "./on-customer";
-import { keepOldImport } from "./keep-old-import";
+import { addStandard, onCustomer, keepTodayPlaces } from "./on-customer";
 
 const dir = mkdtempSync(path.join(tmpdir(), "coopai-delete-source-"));
 process.env.COOPAI_STORE = path.join(dir, "store.json");
@@ -46,10 +45,11 @@ test("deleting a source removes its imports and leaves the other source", async 
   });
   assert.equal(created.ok, true);
   if (!created.ok) return;
+  await keepTodayPlaces(ada, created.id);
   await addStandard(ada, sam, created.id);
-  assert.equal((await keepOldImport(ada, created.id), await store.beginImport("production", ada, created.id, rfi("Procore RFIs", "2026-12-15"))).ok, true);
+  assert.equal((await store.beginImport("production", ada, created.id, rfi("Procore RFIs", "2026-12-15"))).ok, true);
   assert.equal((await store.acceptImport("production", ada, created.id)).ok, true);
-  assert.equal((await keepOldImport(ada, created.id), await store.beginImport("production", ada, created.id, rfi("Procore RFIs west", "2026-12-16"))).ok, true);
+  assert.equal((await store.beginImport("production", ada, created.id, rfi("Procore RFIs west", "2026-12-16"))).ok, true);
   assert.equal((await store.acceptImport("production", ada, created.id)).ok, true);
   const before = await store.projectFor("production", created.id, ada);
   const first = before?.datasets.find((dataset) => dataset.name === "Procore RFIs");

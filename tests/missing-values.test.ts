@@ -7,8 +7,7 @@ import { valueRows } from "../lib/import";
 import { missingPlaces, missingValues, placeGap } from "../lib/missing-values";
 import type { ConfirmedValue } from "../lib/missing-values";
 import type { ImportDraft, LocationNode, Person, Project } from "../lib/types";
-import { addStandard, onCustomer } from "./on-customer";
-import { keepOldImport } from "./keep-old-import";
+import { addStandard, onCustomer, keepTodayPlaces } from "./on-customer";
 
 const dir = mkdtempSync(path.join(tmpdir(), "coopai-missing-values-"));
 process.env.COOPAI_STORE = path.join(dir, "store.json");
@@ -27,10 +26,11 @@ test("a missing trade and a missing company are offered, and a file value can st
   });
   assert.equal(created.ok, true);
   if (!created.ok) return;
+  await keepTodayPlaces(ada, created.id);
   assert.equal((await store.addProjectName("production", ada, created.id, "trades", "Electrical")).ok, true);
   assert.equal((await store.addProjectName("production", ada, created.id, "companies", "Voltex")).ok, true);
   const draft = punch(["Open", "Hall A / Room 1", "Pipe", "North Co"], ["Open", "Hall A / Room 1", "Elec", "Voltex"]);
-  assert.equal((await keepOldImport(ada, created.id), await store.beginImport("production", ada, created.id, draft)).ok, true);
+  assert.equal((await store.beginImport("production", ada, created.id, draft)).ok, true);
   const opened = await store.projectFor("production", created.id, ada);
   assert.ok(opened?.draft);
   const missing = missingValues(opened.draft, opened);
@@ -80,7 +80,7 @@ test("a missing hall, a missing floor, the same floor under two halls, and a pat
   const eastLevel = (await store.projectFor("production", created.id, ada))?.locations.find((place) => place.name === "Level 4");
   assert.ok(eastLevel);
   const raws = ["Level 4 / East Hall / Room 12", "Level 4 / West Hall / Room 12", "South Hall / Level 4 / Room 3"];
-  assert.equal((await keepOldImport(ada, created.id), await store.beginImport("production", ada, created.id, punch(...raws.map((raw) => ["Open", raw, "Electrical", "Voltex"] as const)))).ok, true);
+  assert.equal((await store.beginImport("production", ada, created.id, punch(...raws.map((raw) => ["Open", raw, "Electrical", "Voltex"] as const)))).ok, true);
   const opened = await store.projectFor("production", created.id, ada);
   assert.ok(opened?.draft);
   const listed = missingPlaces(opened.draft, opened);
@@ -144,9 +144,10 @@ test("a standard user cannot import or add a missing value", async () => {
   });
   assert.equal(created.ok, true);
   if (!created.ok) return;
+  await keepTodayPlaces(ada, created.id);
   await addStandard(ada, mia, created.id);
-  assert.equal((await keepOldImport(mia, created.id), await store.beginImport("production", mia, created.id, punch(["Open", "Yard", "Pipe", "North Co"]))).ok, false);
-  assert.equal((await keepOldImport(ada, created.id), await store.beginImport("production", ada, created.id, punch(["Open", "Yard", "Pipe", "North Co"]))).ok, true);
+  assert.equal((await store.beginImport("production", mia, created.id, punch(["Open", "Yard", "Pipe", "North Co"]))).ok, false);
+  assert.equal((await store.beginImport("production", ada, created.id, punch(["Open", "Yard", "Pipe", "North Co"]))).ok, true);
   const blocked = await store.addMissingValues("production", mia, created.id, [
     { kind: "trade", name: "Pipe" },
     { kind: "company", name: "North Co" },
@@ -186,7 +187,7 @@ test("an admin confirms a missing hall under the chosen building", async () => {
   assert.equal((await store.addPlaceRecord("production", ada, created.id, { name: "South Building", rank: "Building", parentId: "" })).ok, true);
   const north = (await store.projectFor("production", created.id, ada))?.locations.find((place) => place.name === "North Building");
   assert.ok(north);
-  assert.equal((await keepOldImport(ada, created.id), await store.beginImport("production", ada, created.id, punch(["Open", "East Hall", "", ""]))).ok, true);
+  assert.equal((await store.beginImport("production", ada, created.id, punch(["Open", "East Hall", "", ""]))).ok, true);
   const opened = await store.projectFor("production", created.id, ada);
   assert.ok(opened?.draft);
   const hall = missingPlaces(opened.draft, opened).find((item) => item.name === "East Hall");
@@ -227,7 +228,7 @@ test("the next upload reuses a match saved for a value that was added", async ()
   assert.ok(hall);
   assert.equal((await store.addPlaceRecord("production", ada, created.id, { name: "Level 4", rank: "Level", parentId: hall.id })).ok, true);
   const file = punch(["Open", "Level 4 / Room 12", "Pipe", "North Co"]);
-  assert.equal((await keepOldImport(ada, created.id), await store.beginImport("production", ada, created.id, file)).ok, true);
+  assert.equal((await store.beginImport("production", ada, created.id, file)).ok, true);
   const opened = await store.projectFor("production", created.id, ada);
   assert.ok(opened?.draft);
   const listed = missingValues(opened.draft, opened);
@@ -248,7 +249,7 @@ test("the next upload reuses a match saved for a value that was added", async ()
     true,
   );
   assert.equal((await store.acceptImport("production", ada, created.id, { oneTrade: true })).ok, true);
-  assert.equal((await keepOldImport(ada, created.id), await store.beginImport("production", ada, created.id, punch(["Open", "Level 4 / Room 12", "Pipe", "North Co"]))).ok, true);
+  assert.equal((await store.beginImport("production", ada, created.id, punch(["Open", "Level 4 / Room 12", "Pipe", "North Co"]))).ok, true);
   const again = await store.projectFor("production", created.id, ada);
   const saved = again?.datasets.find((dataset) => dataset.name === "Punch") ?? null;
   assert.ok(again?.draft);
@@ -278,7 +279,7 @@ test("a missing hall does not put the room under another hall that already has t
   const floorA = (await store.projectFor("production", created.id, ada))?.locations.find((place) => place.name === "Floor 1");
   assert.ok(floorA);
   const raw = "Floor 1 / Hall B / HB-L1-S";
-  assert.equal((await keepOldImport(ada, created.id), await store.beginImport("production", ada, created.id, punch(["Open", raw, "", ""]))).ok, true);
+  assert.equal((await store.beginImport("production", ada, created.id, punch(["Open", raw, "", ""]))).ok, true);
   const opened = await store.projectFor("production", created.id, ada);
   assert.ok(opened?.draft);
   const listed = missingPlaces(opened.draft, opened);
@@ -328,8 +329,9 @@ test("a name that is too long is not added", async () => {
   });
   assert.equal(created.ok, true);
   if (!created.ok) return;
+  await keepTodayPlaces(ada, created.id);
   const long = "A".repeat(81);
-  assert.equal((await keepOldImport(ada, created.id), await store.beginImport("production", ada, created.id, punch(["Open", "Yard", long, "North Co"]))).ok, true);
+  assert.equal((await store.beginImport("production", ada, created.id, punch(["Open", "Yard", long, "North Co"]))).ok, true);
   const blocked = await store.addMissingValues("production", ada, created.id, [{ kind: "trade", name: long }]);
   assert.equal(blocked.ok, false);
   if (blocked.ok) return;

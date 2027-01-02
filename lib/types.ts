@@ -162,8 +162,8 @@ export type ImportDraft = {
   leftAt?: "upload" | "columns" | "places" | "values" | "review";
   /** Suggestions the model made for this import. Asked once. */
   modelNames?: { kind: NameKind; raw: string; to: string }[];
-  /** Tree the model recommended for this schedule. Asked once. */
-  placeRecommend?: { asked: true; failed: boolean; places: { id: string; name: string; rank: Rank; parentId: string | null }[] };
+  /** Tree the model recommended for this schedule. Asked once, with one retry. */
+  placeRecommend?: { asked: true; failed: boolean; needKey?: boolean; places: { id: string; name: string; rank: Rank; parentId: string | null }[] };
   /** The admin confirmed this schedule's places. */
   treeConfirmed?: boolean;
 };
@@ -307,7 +307,7 @@ export type Project = {
   /** The admin confirmed this project's places from a schedule. */
   treeFromSchedule?: boolean;
   /** Which hall a file floor belongs to, when that floor name sits in more than one hall. */
-  floorHalls?: { floor: string; hallId: string }[];
+  floorHalls?: { kind: string; floor: string; hallId: string }[];
 };
 
 export type Fail = {

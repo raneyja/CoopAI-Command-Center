@@ -8,8 +8,7 @@ import { columnGate, columnsFor, parseStoredDate, reviewImport, reviewLines } fr
 import { readTable } from "../lib/sheet";
 import { noticeText } from "../lib/notices";
 import type { ImportDraft, Person, Project } from "../lib/types";
-import { onCustomer } from "./on-customer";
-import { keepOldImport } from "./keep-old-import";
+import { onCustomer, keepTodayPlaces } from "./on-customer";
 
 const banned = ["catalog", "lookup", "partial", "register", "field", "publication", "not established"];
 
@@ -175,9 +174,10 @@ test("an excel sheet reads shared text and a date, and a viewer cannot accept it
   }));
   assert.equal(created.ok, true);
   if (!created.ok) return;
+  await keepTodayPlaces(ada, created.id);
   const file = draft(table.rows, table.headers);
   file.columns = columnsFor(table.headers, null);
-  const started = (await keepOldImport(ada, created.id), await store.beginImport("production", ada, created.id, file));
+  const started = (await store.beginImport("production", ada, created.id, file));
   assert.equal(started.ok, true);
   assert.equal((await store.acceptImport("production", viewer, created.id)).ok, false);
   assert.equal((await store.acceptImport("production", ada, created.id)).ok, true);
@@ -186,7 +186,7 @@ test("an excel sheet reads shared text and a date, and a viewer cannot accept it
   assert.equal(version?.current, true);
   assert.equal(version?.records[0]?.key, "7");
   assert.equal(version?.records[0]?.originals[0]?.["Item #"], "7");
-  const again = (await keepOldImport(ada, created.id), await store.beginImport("production", ada, created.id, { ...file, exportDate: "2026-02-03" }));
+  const again = (await store.beginImport("production", ada, created.id, { ...file, exportDate: "2026-02-03" }));
   assert.equal(again.ok, true);
   assert.equal((await store.acceptImport("production", ada, created.id)).ok, true);
   const replaced = (await store.projectFor("production", created.id, ada));

@@ -6,8 +6,7 @@ import test from "node:test";
 import { missingDoxelPlaces } from "../lib/doxel-places";
 import { columnsFor, reviewImport, valueRows } from "../lib/import";
 import type { ImportDraft, Person, Project } from "../lib/types";
-import { onCustomer } from "./on-customer";
-import { keepOldImport } from "./keep-old-import";
+import { onCustomer, keepTodayPlaces } from "./on-customer";
 
 const dir = mkdtempSync(path.join(tmpdir(), "coopai-doxel-places-"));
 process.env.COOPAI_STORE = path.join(dir, "store.json");
@@ -104,7 +103,7 @@ test("Add missing places keeps the floor on the row, including a room name that 
   assert.equal((await store.addPlaceRecord("production", ada, created.id, { name: "Floor 1", rank: "Level", parentId: "" })).ok, true);
   assert.equal((await store.addPlaceRecord("production", ada, created.id, { name: "Floor 2", rank: "Level", parentId: "" })).ok, true);
   const file = draft(rows);
-  assert.equal((await keepOldImport(ada, created.id), await store.beginImport("production", ada, created.id, file)).ok, true);
+  assert.equal((await keepTodayPlaces(ada, created.id), await store.beginImport("production", ada, created.id, file)).ok, true);
   const before = await store.projectFor("production", created.id, ada);
   assert.ok(before);
   const missing = missingDoxelPlaces(file, before);
@@ -129,7 +128,7 @@ test("Add missing places keeps the floor on the row, including a room name that 
   assert.equal(places.find((row) => row.raw === "Floor 1 · LVL 2 SE MECH RM")?.resolved, roomOnFloor1.id);
   assert.equal(places.find((row) => row.raw === "Floor 2 · LVL 2 SE MECH RM")?.resolved, roomOnFloor2.id);
   assert.equal((await store.acceptImport("production", ada, created.id, { oneTrade: true })).ok, true);
-  assert.equal((await keepOldImport(ada, created.id), await store.beginImport("production", ada, created.id, draft(rows))).ok, true);
+  assert.equal((await keepTodayPlaces(ada, created.id), await store.beginImport("production", ada, created.id, draft(rows))).ok, true);
   const again = await store.projectFor("production", created.id, ada);
   const saved = again?.datasets.find((dataset) => dataset.name === "Doxel progress") ?? null;
   assert.ok(again?.draft);

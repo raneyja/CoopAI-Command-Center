@@ -3,11 +3,11 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { ancestorIds, chooseRank, chosenPlaceId, placesUnder } from "../lib/locations";
+import { ancestorIds, chooseRank, chosenPlaceId, placeMenusFor, placesUnder } from "../lib/locations";
 import { reviewImport } from "../lib/import";
 import type { LocationNode, Person } from "../lib/types";
+import { loadDemo } from "./load-demo";
 import { onCustomer } from "./on-customer";
-import { keepOldImport } from "./keep-old-import";
 
 const dir = mkdtempSync(path.join(tmpdir(), "coopai-places-"));
 process.env.COOPAI_STORE = path.join(dir, "store.json");
@@ -33,6 +33,95 @@ test("each menu lists only the places inside the choice above it", () => {
   assert.deepEqual(placesUnder(tree, "Level", "h").map((place) => place.name), ["Floor 1", "Floor 2"]);
   assert.deepEqual(placesUnder(tree, "Zone", "f").map((place) => place.name), ["DRY COOLER WEST", "LVL 1 NE MECH RM"]);
   assert.deepEqual(ancestorIds(tree, "z"), ["b", "h", "f", "z"]);
+});
+
+test("a matched row shows the hall, floor, and room when the tree has no building", () => {
+  const places: LocationNode[] = [
+    { id: "h", name: "Hall A", rank: "Hall", parentId: null },
+    { id: "b", name: "Hall B", rank: "Hall", parentId: null },
+    { id: "f", name: "Floor 1", rank: "Level", parentId: "h" },
+    { id: "z", name: "DRY COOLER WEST", rank: "Zone", parentId: "f" },
+    { id: "c", name: "CUP", rank: "Zone", parentId: null },
+  ];
+  const menus = placeMenusFor(places, ancestorIds(places, "z"));
+  assert.deepEqual(
+    menus.map((menu) => menu.options.find((place) => place.id === menu.value)?.name),
+    ["Hall A", "Floor 1", "DRY COOLER WEST"],
+  );
+  const unmatched = placeMenusFor(places, []);
+  assert.equal(unmatched[0]?.value, "");
+  assert.deepEqual(
+    unmatched[0]?.options.map((place) => place.name),
+    ["CUP", "Hall A", "Hall B"],
+  );
+  const plant = placeMenusFor(places, ancestorIds(places, "c"));
+  assert.deepEqual(
+    plant.map((menu) => menu.options.find((place) => place.id === menu.value)?.name),
+    ["CUP"],
+  );
+  assert.deepEqual(
+    plant[0]?.options.map((place) => place.name),
+    ["CUP", "Hall A", "Hall B"],
+  );
+});
+
+test("an unmatched row lists every place at the top when a hall and a zone sit together", () => {
+  const places: LocationNode[] = [
+    { id: "h", name: "Hall A", rank: "Hall", parentId: null },
+    { id: "c", name: "CUP", rank: "Zone", parentId: null },
+  ];
+  const unmatched = placeMenusFor(places, []);
+  assert.equal(unmatched.length, 1);
+  assert.equal(unmatched[0]?.value, "");
+  assert.deepEqual(
+    unmatched[0]?.options.map((place) => place.name),
+    ["CUP", "Hall A"],
+  );
+});
+
+test("a shorter tree with different names still shows the matched place", () => {
+  const places: LocationNode[] = [
+    { id: "n", name: "North Court", rank: "Hall", parentId: null },
+    { id: "d", name: "Deck 2", rank: "Level", parentId: "n" },
+    { id: "s", name: "Suite 8", rank: "Zone", parentId: "d" },
+    { id: "y", name: "Yard", rank: "Zone", parentId: null },
+  ];
+  const room = placeMenusFor(places, ancestorIds(places, "s"));
+  assert.deepEqual(
+    room.map((menu) => menu.options.find((place) => place.id === menu.value)?.name),
+    ["North Court", "Deck 2", "Suite 8"],
+  );
+  const unmatched = placeMenusFor(places, []);
+  assert.deepEqual(
+    unmatched[0]?.options.map((place) => place.name),
+    ["North Court", "Yard"],
+  );
+  const yard = placeMenusFor(places, ancestorIds(places, "y"));
+  assert.equal(yard[0]?.options.find((place) => place.id === yard[0]?.value)?.name, "Yard");
+  const fromLevel: LocationNode[] = [
+    { id: "lv", name: "Mezzanine", rank: "Level", parentId: null },
+    { id: "rm", name: "Cage 4", rank: "Zone", parentId: "lv" },
+  ];
+  const levelMenus = placeMenusFor(fromLevel, ancestorIds(fromLevel, "rm"));
+  assert.deepEqual(
+    levelMenus.map((menu) => menu.options.find((place) => place.id === menu.value)?.name),
+    ["Mezzanine", "Cage 4"],
+  );
+  const fromZone: LocationNode[] = [{ id: "zn", name: "Loading Dock", rank: "Zone", parentId: null }];
+  const zoneMenus = placeMenusFor(fromZone, ancestorIds(fromZone, "zn"));
+  assert.equal(zoneMenus[0]?.options.find((place) => place.id === zoneMenus[0]?.value)?.name, "Loading Dock");
+});
+
+test("the current demo project still shows its matched places", async () => {
+  const project = await loadDemo();
+  const zone = project.locations.find((place) => place.name === "DRY COOLER WEST");
+  assert.ok(zone);
+  const menus = placeMenusFor(project.locations, ancestorIds(project.locations, zone.id));
+  assert.deepEqual(
+    menus.map((menu) => menu.options.find((place) => place.id === menu.value)?.name),
+    ["Data Center Demo 2025", "Hall A", "Floor 1", "DRY COOLER WEST"],
+  );
+  assert.equal(menus[0]?.options.every((place) => place.rank === "Building"), true);
 });
 
 test("stopping early keeps the last chosen place, and an earlier change clears what is under it", () => {
@@ -89,7 +178,6 @@ test("a saved location match is one place, including when the last rank is left 
     ).ok,
     true,
   );
-  await keepOldImport(ada, created.id);
   const started = await store.beginImport("production", ada, created.id, {
     datasetName: "Punch",
     preset: "procore-punch",

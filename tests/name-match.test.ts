@@ -11,8 +11,7 @@ import { queryProgress, queryRecords } from "../lib/metrics";
 import type { ImportDraft, Person, Project } from "../lib/types";
 import { loadDemo } from "./load-demo";
 import { call, mockModel, say } from "./mock-model";
-import { onCustomer } from "./on-customer";
-import { keepOldImport } from "./keep-old-import";
+import { onCustomer, keepTodayPlaces } from "./on-customer";
 
 process.env.COOPAI_STORE = path.join(mkdtempSync(path.join(tmpdir(), "coopai-names-")), "store.json");
 delete process.env.OPENAI_API_KEY;
@@ -33,13 +32,14 @@ async function projectWith(store: typeof import("../lib/store"), name: string, c
   const created = await store.createProjectRecord(S, { name, structureId: "hall", copyFromId: "", person: ada });
   assert.ok(created.ok);
   if (!created.ok) throw new Error("create");
+  await keepTodayPlaces(ada, created.id);
   for (const company of companies) assert.ok((await store.addProjectName(S, ada, created.id, "companies", company)).ok);
   for (const trade of trades) assert.ok((await store.addProjectName(S, ada, created.id, "trades", trade)).ok);
   return created.id;
 }
 
 async function accept(store: typeof import("../lib/store"), id: string, file: ImportDraft) {
-  assert.ok((await keepOldImport(ada, id), await store.beginImport(S, ada, id, file)).ok, file.datasetName);
+  assert.ok((await store.beginImport(S, ada, id, file)).ok, file.datasetName);
   const label = file.preset === "acc-issues" ? { scope: "full" } : { oneTrade: true };
   assert.ok((await store.acceptImport(S, ada, id, label)).ok, file.datasetName);
 }
@@ -69,7 +69,7 @@ test("the demo suggests a near-duplicate company, and confirming combines counts
 
   // A later file from another source spells it differently. Nothing is matched until a person confirms.
   const rfi = draft("procore-rfi", "Site RFIs", ["Number", "Subject", "Status", "Responsible Contractor Id", "Due Date"], [["R1", "Panel", "Open", "Voltex Electrical", "12/10/2026"]], "2026-12-02");
-  assert.ok((await keepOldImport(ada, id), await store.beginImport(S, ada, id, rfi)).ok);
+  assert.ok((await store.beginImport(S, ada, id, rfi)).ok);
   let project = (await store.projectShell(S, id, ada))!;
   assert.deepEqual(importSuggestions(project).filter((s) => s.kind === "company"), [{ kind: "company", raw: "Voltex Electrical", to: "Voltex Electric" }]);
   assert.ok((await store.acceptImport(S, ada, id)).ok);
@@ -122,7 +122,7 @@ test("a second project keeps a rejected suggestion separate and never merges loo
   const store = await import("../lib/store");
   const id = await projectWith(store, "Ridge Clinic", ["North Co"], ["Plumbing", "Plumbng", "Mechanical Pipe", "Mechanical Duct"]);
   const first = punch("Clinic punch", "Wing C", [["1", "Plumbing", "North Co"], ["2", "Plumbng", "North Co."], ["3", "Mechanical Pipe", "North Co"], ["4", "Mechanical Duct", "North Co"]], "2026-12-15");
-  assert.ok((await keepOldImport(ada, id), await store.beginImport(S, ada, id, first)).ok);
+  assert.ok((await store.beginImport(S, ada, id, first)).ok);
   let project = (await store.projectShell(S, id, ada))!;
   const offered = importSuggestions(project).map((s) => `${s.kind}:${s.raw}>${s.to}`).sort();
   assert.deepEqual(offered, ["company:North Co.>North Co", "trade:Plumbng>Plumbing"]);
@@ -139,7 +139,7 @@ test("a second project keeps a rejected suggestion separate and never merges loo
   assert.ok((await store.decideNameMatch(S, ada, id, { kind: "trade", raw: "Plumbng", to: "Plumbing", keep: false })).ok);
   assert.ok((await store.decideNameMatch(S, ada, id, { kind: "company", raw: "North Co.", to: "North Co", keep: false })).ok);
   const second = punch("Clinic punch 2", "Wing D", [["5", "Plumbng", "North Co."]], "2026-12-16");
-  assert.ok((await keepOldImport(ada, id), await store.beginImport(S, ada, id, second)).ok);
+  assert.ok((await store.beginImport(S, ada, id, second)).ok);
   project = (await store.projectShell(S, id, ada))!;
   assert.deepEqual(importSuggestions(project), []);
   assert.ok((await store.cancelImport(S, ada, id)).ok);

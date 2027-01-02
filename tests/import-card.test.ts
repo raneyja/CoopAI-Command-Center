@@ -5,8 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { importResumePath } from "../lib/import";
 import type { Person } from "../lib/types";
-import { addStandard, onCustomer } from "./on-customer";
-import { keepOldImport } from "./keep-old-import";
+import { addStandard, onCustomer, keepTodayPlaces } from "./on-customer";
 
 const dir = mkdtempSync(path.join(tmpdir(), "coopai-card-"));
 process.env.COOPAI_STORE = path.join(dir, "store.json");
@@ -28,6 +27,7 @@ test("continue opens the step the import left, and delete clears only the unfini
   });
   assert.equal(created.ok, true);
   if (!created.ok) return;
+  await keepTodayPlaces(ada, created.id);
   await addStandard(ada, sam, created.id);
 
   const file = {
@@ -49,10 +49,10 @@ test("continue opens the step the import left, and delete clears only the unfini
     trades: [],
     companies: [],
   };
-  assert.equal((await keepOldImport(ada, created.id), await store.beginImport("production", ada, created.id, file)).ok, true);
+  assert.equal((await store.beginImport("production", ada, created.id, file)).ok, true);
   assert.equal((await store.acceptImport("production", ada, created.id)).ok, true);
 
-  assert.equal((await keepOldImport(ada, created.id), await store.beginImport("production", ada, created.id, { ...file, exportDate: "2026-12-16" })).ok, true);
+  assert.equal((await store.beginImport("production", ada, created.id, { ...file, exportDate: "2026-12-16" })).ok, true);
   assert.equal((await store.rememberImportStep("production", ada, created.id, "values")).ok, true);
   const started = await store.projectFor("production", created.id, ada);
   assert.equal(started?.draft?.leftAt, "values");

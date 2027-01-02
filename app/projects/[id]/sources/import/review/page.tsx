@@ -8,8 +8,8 @@ import { longDate, meaningLabel, reviewImport, reviewLines, scheduleReview } fro
 import { openManagedProjectRows } from "@/lib/project-page";
 import { distinctTrades } from "@/lib/presets";
 import { reviewSuggestions } from "@/lib/name-review";
-import { needsConfirmPlaces } from "@/lib/place-setup";
 import { NameSuggestions } from "@/components/NameSuggestions";
+import { needsConfirmPlaces } from "@/lib/place-setup";
 
 export default async function ReviewPage({
   params,

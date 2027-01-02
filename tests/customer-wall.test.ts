@@ -6,7 +6,7 @@ import test from "node:test";
 import { echo } from "./mock-model";
 import { columnsFor } from "../lib/import";
 import type { ImportDraft, Person } from "../lib/types";
-import { keepOldImport } from "./keep-old-import";
+import { keepTodayPlaces } from "./on-customer";
 
 const dir = mkdtempSync(path.join(tmpdir(), "coopai-wall-"));
 process.env.COOPAI_STORE = path.join(dir, "store.json");
@@ -116,10 +116,12 @@ test("two customers cannot open each other's project, answer, dashboard, or evid
   assert.equal(east.ok, true);
   assert.equal(west.ok, true);
   if (!east.ok || !west.ok) return;
+  await keepTodayPlaces(ada, east.id);
+  await keepTodayPlaces(blair, west.id);
 
-  assert.equal((await keepOldImport(ada, east.id), await store.beginImport("production", ada, east.id, punch([["1", "Door", "Work Required"]]))).ok, true);
+  assert.equal((await store.beginImport("production", ada, east.id, punch([["1", "Door", "Work Required"]]))).ok, true);
   assert.equal((await store.acceptImport("production", ada, east.id)).ok, true);
-  assert.equal((await keepOldImport(blair, west.id), await store.beginImport("production", blair, west.id, punch([["9", "Secret", "Work Required"]]))).ok, true);
+  assert.equal((await store.beginImport("production", blair, west.id, punch([["9", "Secret", "Work Required"]]))).ok, true);
   assert.equal((await store.acceptImport("production", blair, west.id)).ok, true);
 
   const adaBoard = await store.createDashboard("production", ada, "", "Ada portfolio");
@@ -180,7 +182,7 @@ test("two customers cannot open each other's project, answer, dashboard, or evid
   assert.equal((await store.portfolioQuestions("production", blair)).includes("Which project has the most open items?"), false);
   assert.equal(await store.readChat("production", blair, adaChat), null);
   assert.equal((await store.saveChart("production", ada, "", blairBoard.id, { title: "Stolen", question: "which project has the most open items?" })).ok, false);
-  assert.equal((await keepOldImport(ada, west.id), await store.beginImport("production", ada, west.id, punch([["2", "Paint", "Closed"]]))).ok, false);
+  assert.equal((await store.beginImport("production", ada, west.id, punch([["2", "Paint", "Closed"]]))).ok, false);
 
   assert.equal((await store.projectFor("production", "demo", jonathan))?.name, "Demo job");
   assert.equal(await store.projectFor("production", "demo", ada), null);

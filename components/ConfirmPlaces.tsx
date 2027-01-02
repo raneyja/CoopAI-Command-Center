@@ -30,24 +30,26 @@ export function ConfirmPlaces({
   error: string;
 }) {
   const [places, setPlaces] = useState<RecommendedPlace[]>(start);
+  const [selected, setSelected] = useState(start[0]?.id ?? "");
   const [removed, setRemoved] = useState<string[]>([]);
+  const chosen = places.find((place) => place.id === selected) ?? null;
 
-  function rename(id: string, name: string) {
-    setPlaces((current) => current.map((place) => (place.id === id ? { ...place, name } : place)));
+  function rename(name: string) {
+    if (!chosen) return;
+    setPlaces((current) => current.map((place) => (place.id === chosen.id ? { ...place, name } : place)));
   }
 
-  function drop(id: string) {
-    const gone = places.filter((place) => place.id === id || under(places, place.id, id)).map((place) => place.id);
+  function move(parentId: string) {
+    if (!chosen) return;
+    setPlaces((current) => current.map((place) => (place.id === chosen.id ? { ...place, parentId: parentId || null } : place)));
+  }
+
+  function drop() {
+    if (!chosen) return;
+    const gone = places.filter((place) => place.id === chosen.id || under(places, place.id, chosen.id)).map((place) => place.id);
     setPlaces((current) => current.filter((place) => !gone.includes(place.id)));
     if (later) setRemoved((held) => [...held, ...gone.filter((item) => currentIds.includes(item) && !held.includes(item))]);
-  }
-
-  function move(id: string, parentId: string) {
-    setPlaces((current) => current.map((place) => (place.id === id ? { ...place, parentId: parentId || null } : place)));
-  }
-
-  function add(name: string, rank: Rank, parentId: string) {
-    setPlaces((current) => [...current, { id: crypto.randomUUID(), name, rank, parentId: parentId || null }]);
+    setSelected("");
   }
 
   return (
@@ -91,8 +93,40 @@ export function ConfirmPlaces({
           ) : null}
         </>
       ) : null}
-      <Tree places={places} ranks={ranks} parentId={null} canEdit={canConfirm} onRename={rename} onDrop={drop} onMove={move} />
-      {canConfirm ? <AddFromNames names={names} ranks={ranks} places={places} onAdd={add} /> : null}
+      <Tree places={places} parentId={null} selected={selected} onSelect={setSelected} />
+      {canConfirm && chosen ? (
+        <div className="add-place">
+          <p>
+            {chosen.name} · {chosen.rank}
+          </p>
+          <label className="entry">
+            <span>Name in the schedule</span>
+            <select value={chosen.name} onChange={(event) => rename(event.target.value)}>
+              {names.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="entry">
+            <span>Sits under</span>
+            <select value={chosen.parentId ?? ""} onChange={(event) => move(event.target.value)}>
+              <option value="">Top</option>
+              {places
+                .filter((item) => item.id !== chosen.id && ranks.indexOf(item.rank) < ranks.indexOf(chosen.rank))
+                .map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {pathLabel(places, item)}
+                  </option>
+                ))}
+            </select>
+          </label>
+          <button className="ghost" type="button" onClick={drop}>
+            Drop
+          </button>
+        </div>
+      ) : null}
       <div className="form-actions">
         {canConfirm ? <ImportSaveButton>Confirm</ImportSaveButton> : <p>An admin confirms the places.</p>}
       </div>
@@ -102,119 +136,31 @@ export function ConfirmPlaces({
 
 function Tree({
   places,
-  ranks,
   parentId,
-  canEdit,
-  onRename,
-  onDrop,
-  onMove,
+  selected,
+  onSelect,
 }: {
   places: RecommendedPlace[];
-  ranks: Rank[];
   parentId: string | null;
-  canEdit: boolean;
-  onRename: (id: string, name: string) => void;
-  onDrop: (id: string) => void;
-  onMove: (id: string, parentId: string) => void;
+  selected: string;
+  onSelect: (id: string) => void;
 }) {
   const nodes = places.filter((place) => place.parentId === parentId);
   if (nodes.length === 0) return parentId ? null : <p className="hint">No places yet.</p>;
   return (
-    <ul className={parentId ? "kids" : "tree confirm-tree"}>
+    <ul className={parentId ? "kids" : "tree"}>
       {nodes.map((place) => (
         <li key={place.id}>
-          <div className="place">
-            <div className="place-name">
-              {canEdit ? (
-                <input value={place.name} onChange={(event) => onRename(place.id, event.target.value)} aria-label={`Rename ${place.name}`} />
-              ) : (
-                <strong>{place.name}</strong>
-              )}
+          <button className={place.id === selected ? "place chosen" : "place"} type="button" onClick={() => onSelect(place.id)}>
+            <span className="place-name">
+              <strong>{place.name}</strong>
               <span className="rank">{place.rank}</span>
-            </div>
-            {canEdit ? (
-              <>
-                <select
-                  value={place.parentId ?? ""}
-                  onChange={(event) => onMove(place.id, event.target.value)}
-                  aria-label={`Move ${place.name}`}
-                >
-                  <option value="">Top</option>
-                  {places
-                    .filter((item) => item.id !== place.id && ranks.indexOf(item.rank) < ranks.indexOf(place.rank))
-                    .map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {pathLabel(places, item)}
-                      </option>
-                    ))}
-                </select>
-                <button className="ghost" type="button" onClick={() => onDrop(place.id)}>
-                  Drop
-                </button>
-              </>
-            ) : null}
-          </div>
-          <Tree places={places} ranks={ranks} parentId={place.id} canEdit={canEdit} onRename={onRename} onDrop={onDrop} onMove={onMove} />
+            </span>
+          </button>
+          <Tree places={places} parentId={place.id} selected={selected} onSelect={onSelect} />
         </li>
       ))}
     </ul>
-  );
-}
-
-function AddFromNames({
-  names,
-  ranks,
-  places,
-  onAdd,
-}: {
-  names: string[];
-  ranks: Rank[];
-  places: RecommendedPlace[];
-  onAdd: (name: string, rank: Rank, parentId: string) => void;
-}) {
-  const [name, setName] = useState(names[0] ?? "");
-  const [rank, setRank] = useState<Rank>(ranks[0]!);
-  const [parentId, setParentId] = useState("");
-  if (names.length === 0) return null;
-  return (
-    <div className="add-place">
-      <label className="entry">
-        <span>Name in the schedule</span>
-        <select value={name} onChange={(event) => setName(event.target.value)}>
-          {names.map((item) => (
-            <option key={item} value={item}>
-              {item}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="entry">
-        <span>Kind</span>
-        <select value={rank} onChange={(event) => setRank(event.target.value as Rank)}>
-          {ranks.map((item) => (
-            <option key={item} value={item}>
-              {item}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="entry">
-        <span>Sits under</span>
-        <select value={parentId} onChange={(event) => setParentId(event.target.value)}>
-          <option value="">Top</option>
-          {places
-            .filter((place) => ranks.indexOf(place.rank) < ranks.indexOf(rank))
-            .map((place) => (
-              <option key={place.id} value={place.id}>
-                {pathLabel(places, place)}
-              </option>
-            ))}
-        </select>
-      </label>
-      <button className="ghost" type="button" onClick={() => name && onAdd(name, rank, parentId)}>
-        Add
-      </button>
-    </div>
   );
 }
 

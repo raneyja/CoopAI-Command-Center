@@ -1,5 +1,5 @@
-import { doxelPairs } from "./doxel-places";
-import { cleanName, locationPieces } from "./locations";
+import { doxelPair, doxelPairs } from "./doxel-places";
+import { cleanName, fillPlace, locationPieces } from "./locations";
 import type { ImportDraft, LocationNode, Project, Rank } from "./types";
 
 export type RecommendedPlace = {
@@ -12,10 +12,11 @@ export type RecommendedPlace = {
 export type PlaceRecommend = {
   asked: true;
   failed: boolean;
+  needKey?: boolean;
   places: RecommendedPlace[];
 };
 
-export type FloorHallChoice = { floor: string; hallId: string };
+export type FloorHallChoice = { kind: string; floor: string; hallId: string };
 
 export type LaterPlaceChange = {
   add: RecommendedPlace[];
@@ -34,11 +35,6 @@ export function keepsCurrentPlaces(project: Project) {
 /** No confirmed tree yet: the first file is the schedule, then Confirm places. */
 export function needsFirstSchedule(project: Project) {
   return project.locations.length === 0 && !project.treeFromSchedule;
-}
-
-/** This project confirmed its tree from a schedule, or still needs that first tree. */
-export function usesScheduleTree(project: Project) {
-  return Boolean(project.treeFromSchedule) || needsFirstSchedule(project);
 }
 
 export function needsConfirmPlaces(project: Project) {
@@ -78,6 +74,8 @@ export function checkRecommendedTree(
   ranks: Rank[],
   names: string[],
   fromFile = true,
+  mustIncludeAll = fromFile,
+  paths: string[] = [],
 ): { ok: true; places: RecommendedPlace[] } | { ok: false } {
   if (!Array.isArray(places) || places.length === 0 || places.length > PLACE_LIMIT) return { ok: false };
   const allowed = new Set(names.map(nameKey));
@@ -95,12 +93,12 @@ export function checkRecommendedTree(
     byId.set(id, next);
     cleaned.push(next);
   }
-  const usedRanks = new Set(cleaned.map((place) => place.rank));
+  if (mustIncludeAll) {
+    const used = new Set(cleaned.map((place) => nameKey(place.name)));
+    if (names.some((name) => !used.has(nameKey(name)))) return { ok: false };
+  }
   for (const place of cleaned) {
-    if (!place.parentId) {
-      if (!topRankAllowed(place.rank, ranks, usedRanks)) return { ok: false };
-      continue;
-    }
+    if (!place.parentId) continue;
     const parent = byId.get(place.parentId);
     if (!parent) return { ok: false };
     if (ranks.indexOf(parent.rank) >= ranks.indexOf(place.rank)) return { ok: false };
@@ -113,7 +111,47 @@ export function checkRecommendedTree(
     return { ok: false };
   }
   if (hasCycle(cleaned)) return { ok: false };
+  if (paths.length > 0 && !fitsPathRoles(cleaned, ranks, paths)) return { ok: false };
   return { ok: true, places: cleaned };
+}
+
+function fitsPathRoles(places: RecommendedPlace[], ranks: Rank[], paths: string[]) {
+  const lowest = ranks[ranks.length - 1];
+  if (!lowest) return false;
+  const lastOnly = new Set<string>();
+  const parents = new Set<string>();
+  const sole = new Set<string>();
+  for (const path of paths) {
+    const pieces = locationPieces(path).map(cleanName).filter(Boolean);
+    if (pieces.length === 0) continue;
+    if (pieces.length === 1) {
+      sole.add(nameKey(pieces[0]!));
+      continue;
+    }
+    lastOnly.add(nameKey(pieces[pieces.length - 1]!));
+    for (const piece of pieces.slice(0, -1)) parents.add(nameKey(piece));
+  }
+  for (const name of parents) lastOnly.delete(name);
+  for (const name of sole) lastOnly.delete(name);
+  const halls = places.filter((place) => place.rank === "Hall");
+  for (const place of places) {
+    const key = nameKey(place.name);
+    if (lastOnly.has(key) && place.rank !== lowest) return false;
+    if (lastOnly.has(key) && place.parentId == null && ranks.length > 1) return false;
+    if (parents.has(key) && place.rank === lowest && ranks.length > 1) return false;
+    if (halls.length > 0 && place.rank === "Level" && parents.has(key)) {
+      const parent = place.parentId ? places.find((item) => item.id === place.parentId) : null;
+      if (!parent || parent.rank !== "Hall") return false;
+    }
+  }
+  if (halls.length > 0) {
+    const levelNames = new Set(places.filter((place) => place.rank === "Level" && parents.has(nameKey(place.name))).map((place) => nameKey(place.name)));
+    for (const name of levelNames) {
+      const copies = places.filter((place) => place.rank === "Level" && nameKey(place.name) === name);
+      if (copies.some((place) => place.parentId == null)) return false;
+    }
+  }
+  return true;
 }
 
 export function laterConfirmStart(current: LocationNode[], recommended: RecommendedPlace[]): RecommendedPlace[] {
@@ -176,7 +214,8 @@ export function applyConfirmedTree(
   confirmUsed: boolean,
 ): { ok: true } | { ok: false; code: string; name?: string } {
   const names = project.draft ? scheduleNames(project.draft) : places.map((place) => place.name);
-  const checked = checkRecommendedTree(places, project.ranks, names, false);
+  const paths = project.draft ? schedulePaths(project.draft) : [];
+  const checked = checkRecommendedTree(places, project.ranks, names, true, false, paths);
   if (!checked.ok) return { ok: false, code: "bad-tree" };
   const used = placesInUse(project);
   const drop = new Set(removeIds);
@@ -216,31 +255,34 @@ export function applyConfirmedTree(
   return { ok: true };
 }
 
-export function matchConfirmedDoxel(floor: string, room: string, project: Project) {
-  const floors = project.locations.filter((place) => place.rank === "Level" && nameKey(place.name) === nameKey(floor));
-  const named = floors.length > 0 ? floors : project.locations.filter((place) => nameKey(place.name) === nameKey(floor));
-  let host = named.length === 1 ? named[0] : undefined;
-  if (named.length > 1) {
-    const choice = (project.floorHalls ?? []).find((item) => nameKey(item.floor) === nameKey(floor));
-    if (!choice) return "";
-    const underHall = named.filter((place) => sitsUnder(project.locations, place.id, choice.hallId) || place.parentId === choice.hallId);
+export function matchConfirmedPlace(raw: string, draft: ImportDraft, project: Project) {
+  if (!project.treeFromSchedule) return "";
+  const parts = fileParts(raw, draft, project);
+  if (!parts.floor) return fillPlace(raw, project.locations).placeId;
+  const floors = project.locations.filter((place) => place.rank === "Level" && nameKey(place.name) === nameKey(parts.floor));
+  let host = floors.length === 1 ? floors[0] : undefined;
+  if (floors.length > 1) {
+    const hallId = parts.hallId || savedHall(project, draft.preset || "", parts.floor);
+    if (!hallId) return "";
+    const underHall = floors.filter((place) => sitsUnder(project.locations, place.id, hallId) || place.parentId === hallId);
     host = underHall.length === 1 ? underHall[0] : undefined;
   }
   if (!host) return "";
-  if (!room.trim() || room.trim().toLowerCase() === "all") return host.id;
-  const hits = project.locations.filter((place) => nameKey(place.name) === nameKey(room) && sitsUnder(project.locations, place.id, host.id));
+  if (!parts.room || nameKey(parts.room) === nameKey(parts.floor)) return host.id;
+  const hits = project.locations.filter((place) => nameKey(place.name) === nameKey(parts.room) && sitsUnder(project.locations, place.id, host.id));
   return hits.length === 1 ? hits[0]?.id ?? "" : "";
 }
 
-export function ambiguousDoxelFloors(draft: ImportDraft, project: Project) {
-  if (draft.preset !== "doxel-progress" || !project.treeFromSchedule) return [];
+export function ambiguousFileFloors(draft: ImportDraft, project: Project) {
+  if (!project.treeFromSchedule) return [];
   const floors = new Map<string, LocationNode[]>();
-  for (const pair of doxelPairs(draft)) {
-    if (!pair.floor) continue;
-    const hits = project.locations.filter((place) => place.rank === "Level" && nameKey(place.name) === nameKey(pair.floor));
+  for (const raw of fileLocationRaws(draft)) {
+    const parts = fileParts(raw, draft, project);
+    if (!parts.floor || parts.hallId) continue;
+    const hits = project.locations.filter((place) => place.rank === "Level" && nameKey(place.name) === nameKey(parts.floor));
     if (hits.length < 2) continue;
-    if ((project.floorHalls ?? []).some((choice) => nameKey(choice.floor) === nameKey(pair.floor))) continue;
-    floors.set(pair.floor, hits);
+    if (savedHall(project, draft.preset || "", parts.floor)) continue;
+    floors.set(parts.floor, hits);
   }
   return [...floors.entries()].map(([floor, hits]) => ({
     floor,
@@ -251,6 +293,33 @@ export function ambiguousDoxelFloors(draft: ImportDraft, project: Project) {
 export function hallChoicesForFloor(project: Project, floor: string) {
   const hits = project.locations.filter((place) => place.rank === "Level" && nameKey(place.name) === nameKey(floor));
   return hallsFor(hits, project.locations);
+}
+
+export function floorAlreadyOnTree(name: string, project: Project) {
+  return project.locations.some((place) => place.rank === "Level" && nameKey(place.name) === nameKey(name));
+}
+
+function fileParts(raw: string, draft: ImportDraft, project: Project) {
+  if (draft.preset === "doxel-progress") {
+    const pair = doxelPair(draft, raw);
+    return { floor: pair?.floor ?? "", room: pair?.room ?? "", hallId: "" };
+  }
+  const pieces = locationPieces(raw).map(cleanName).filter(Boolean);
+  const hall = pieces
+    .map((piece) => project.locations.find((place) => place.rank === "Hall" && nameKey(place.name) === nameKey(piece)))
+    .find(Boolean);
+  const floor = pieces.find((piece) => project.locations.some((place) => place.rank === "Level" && nameKey(place.name) === nameKey(piece))) ?? "";
+  const room = pieces.length > 1 ? pieces[pieces.length - 1] ?? "" : "";
+  return { floor, room: room && nameKey(room) !== nameKey(floor) ? room : "", hallId: hall?.id ?? "" };
+}
+
+function fileLocationRaws(draft: ImportDraft) {
+  if (draft.preset === "doxel-progress") return doxelPairs(draft).map((pair) => pair.raw);
+  return schedulePaths(draft);
+}
+
+function savedHall(project: Project, kind: string, floor: string) {
+  return (project.floorHalls ?? []).find((choice) => choice.kind === kind && nameKey(choice.floor) === nameKey(floor))?.hallId ?? "";
 }
 
 function hallsFor(floors: LocationNode[], locations: LocationNode[]) {
@@ -272,20 +341,6 @@ function hallOf(locations: LocationNode[], place: LocationNode) {
     current = current.parentId ? byId.get(current.parentId) : undefined;
   }
   return null;
-}
-
-function orderedPlaces(places: RecommendedPlace[]) {
-  const left = [...places];
-  const ordered: RecommendedPlace[] = [];
-  while (left.length > 0) {
-    const ready = left.filter((place) => !place.parentId || ordered.some((item) => item.id === place.parentId) || !left.some((item) => item.id === place.parentId));
-    if (ready.length === 0) return [...ordered, ...left];
-    for (const place of ready) {
-      ordered.push(place);
-      left.splice(left.indexOf(place), 1);
-    }
-  }
-  return ordered;
 }
 
 function materialize(places: RecommendedPlace[]) {
@@ -333,10 +388,18 @@ function ancestorDropped(locations: LocationNode[], id: string, drop: Set<string
   return false;
 }
 
-function topRankAllowed(rank: Rank, ranks: Rank[], usedRanks: Set<Rank>) {
-  const index = ranks.indexOf(rank);
-  if (index < 0) return false;
-  return ranks.slice(0, index).every((higher) => !usedRanks.has(higher));
+function orderedPlaces(places: RecommendedPlace[]) {
+  const left = [...places];
+  const ordered: RecommendedPlace[] = [];
+  while (left.length > 0) {
+    const ready = left.filter((place) => !place.parentId || ordered.some((item) => item.id === place.parentId) || !left.some((item) => item.id === place.parentId));
+    if (ready.length === 0) return [...ordered, ...left];
+    for (const place of ready) {
+      ordered.push(place);
+      left.splice(left.indexOf(place), 1);
+    }
+  }
+  return ordered;
 }
 
 function hasCycle(places: RecommendedPlace[]) {

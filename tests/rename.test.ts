@@ -4,8 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import type { Person } from "../lib/types";
-import { addStandard, onCustomer } from "./on-customer";
-import { keepOldImport } from "./keep-old-import";
+import { addStandard, onCustomer, keepTodayPlaces } from "./on-customer";
 
 const dir = mkdtempSync(path.join(tmpdir(), "coopai-rename-"));
 process.env.COOPAI_STORE = path.join(dir, "store.json");
@@ -24,10 +23,10 @@ test("renaming a trade or a company keeps the file match and the imported record
   });
   assert.equal(created.ok, true);
   if (!created.ok) return;
+  await keepTodayPlaces(ada, created.id);
   assert.equal((await store.addProjectName("production", ada, created.id, "trades", "Electrical")).ok, true);
   assert.equal((await store.addProjectName("production", ada, created.id, "companies", "Granit Ridge Precast")).ok, true);
   assert.equal((await store.addProjectName("production", ada, created.id, "companies", "Northline")).ok, true);
-  await keepOldImport(ada, created.id);
   const started = await store.beginImport("production", ada, created.id, {
     datasetName: "Punch",
     preset: "procore-punch",

@@ -1,5 +1,5 @@
 import { doxelPairs, matchDoxelPlace } from "./doxel-places";
-import { matchConfirmedDoxel } from "./place-setup";
+import { floorAlreadyOnTree, matchConfirmedPlace } from "./place-setup";
 import { fillPlace, locationPieces, locationUnconfirmed, matchCompany } from "./locations";
 import { knownName } from "./name-match";
 import type { ImportDraft, LocationNode, Project, Rank } from "./types";
@@ -42,7 +42,7 @@ export function missingValues(draft: ImportDraft, project: Project): MissingValu
 export function missingPlaces(draft: ImportDraft, project: Project): PlaceOffer[] {
   const offers = missingPlacesFor(locationRaws(draft), project, draft);
   if (!project.treeFromSchedule) return offers;
-  return offers.filter((offer) => !alreadyOnTree(offer, project));
+  return offers.filter((offer) => !(offer.rank === "Level" || offer.rank === "") || !floorAlreadyOnTree(offer.name, project));
 }
 
 export function missingPlacesFor(raws: string[], project: Project, draft: ImportDraft | null = null): PlaceOffer[] {
@@ -62,10 +62,12 @@ export function placeGap(raw: string, project: Project, draft?: ImportDraft | nu
   if (!raw.trim()) return "";
   if (draft && resolvePlace(draft, raw, project)) return "";
   if (!draft && fillPlace(raw, project.locations).placeId) return "";
-  const missing = (draft ? missingPlacesFor([raw], project, draft) : offersForRaw(raw, draft ?? null, project)).filter(
-    (offer) => !project.treeFromSchedule || !alreadyOnTree(offer, project),
+  const missing = offersForRaw(raw, draft ?? null, project).filter(
+    (offer) => !project.treeFromSchedule || !((offer.rank === "Level" || offer.rank === "") && floorAlreadyOnTree(offer.name, project)),
   );
-  if (missing.length === 0) return "";
+  if (missing.length === 0) {
+    return project.treeFromSchedule ? "This location is not on the confirmed places yet." : "";
+  }
   const names = [...new Set(missing.map((offer) => offer.name))];
   if (names.length === 1) return `The project does not have ${names[0]} yet.`;
   return `The project does not have ${names.join(", ")} yet.`;
@@ -307,11 +309,10 @@ function locationRaws(draft: ImportDraft) {
 }
 
 function resolvePlace(draft: ImportDraft, raw: string, project: Project) {
+  if (project.treeFromSchedule) return matchConfirmedPlace(raw, draft, project);
   if (draft.preset === "doxel-progress") {
     const pair = doxelPairs(draft).find((item) => item.raw === raw);
-    if (!pair) return "";
-    if (project.treeFromSchedule) return matchConfirmedDoxel(pair.floor, pair.room, project);
-    return matchDoxelPlace(pair.floor, pair.room, project.locations);
+    return pair ? matchDoxelPlace(pair.floor, pair.room, project.locations) : "";
   }
   if (locationUnconfirmed(raw)) return "";
   return fillPlace(raw, project.locations).placeId;
@@ -436,12 +437,4 @@ function squash(value: string) {
 
 function nameKey(value: string) {
   return value.replace(/\s+/g, " ").trim().toLowerCase();
-}
-
-function alreadyOnTree(offer: PlaceOffer, project: Project) {
-  if (!offer.name) return false;
-  if (offer.rank === "Level" || offer.rank === "") {
-    return project.locations.some((place) => place.rank === "Level" && nameKey(place.name) === nameKey(offer.name));
-  }
-  return false;
 }

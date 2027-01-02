@@ -40,26 +40,42 @@ export default async function PlacesPage({
       </>
     );
   }
+  if (!process.env.OPENAI_API_KEY) {
+    return (
+      <>
+        <h1>Confirm places</h1>
+        <p>The model credential is needed.</p>
+        <Link href={`/projects/${project.id}/sources/import/columns`}>Back</Link>
+      </>
+    );
+  }
   if (!draft.placeRecommend) {
     await savePlaceRecommend(viewer.stage, viewer, project.id, await askPlaceTree(project));
   }
   const fresh = (await projectFor(viewer.stage, project.id, viewer)) ?? project;
   const recommend = fresh.draft?.placeRecommend;
   const names = fresh.draft ? scheduleNames(fresh.draft) : [];
-  const start = fresh.treeFromSchedule
-    ? laterConfirmStart(fresh.locations, recommend && !recommend.failed ? recommend.places : [])
-    : recommend && !recommend.failed && recommend.places.length > 0
-      ? recommend.places
-      : [];
-  const later = fresh.treeFromSchedule
-    ? laterPlaceChanges(
-        fresh.locations,
-        recommend && !recommend.failed
-          ? recommend.places
-          : fresh.locations.map((place) => ({ id: place.id, name: place.name, rank: place.rank, parentId: place.parentId })),
-      )
-    : null;
   const fail = noticeText({ n: first(query.n), name: first(query.name) });
+  if (recommend?.needKey) {
+    return (
+      <>
+        <h1>Confirm places</h1>
+        <p>The model credential is needed.</p>
+        <Link href={`/projects/${fresh.id}/sources/import/columns`}>Back</Link>
+      </>
+    );
+  }
+  if (!recommend || recommend.failed || recommend.places.length === 0) {
+    return (
+      <>
+        <h1>Confirm places</h1>
+        <p>The schedule’s places could not be recommended.</p>
+        <Link href={`/projects/${fresh.id}/sources/import/columns`}>Back</Link>
+      </>
+    );
+  }
+  const start = fresh.treeFromSchedule ? laterConfirmStart(fresh.locations, recommend.places) : recommend.places;
+  const later = fresh.treeFromSchedule ? laterPlaceChanges(fresh.locations, recommend.places) : null;
   return (
     <>
       <RememberStep projectId={fresh.id} step="places" />
@@ -68,17 +84,6 @@ export default async function PlacesPage({
         {fresh.draft?.datasetName} · {fresh.ranks.join(" → ")}
       </p>
       <Notice n={first(query.n)} name={first(query.name)} />
-      {recommend?.failed ? <p>The schedule’s places could not be recommended.</p> : null}
-      {recommend?.failed ? (
-        <section className="card">
-          <p className="hint">Names in this schedule</p>
-          <ul>
-            {names.map((name) => (
-              <li key={name}>{name}</li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
       <section className="card">
         <ConfirmPlaces
           projectId={fresh.id}

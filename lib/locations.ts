@@ -151,6 +151,35 @@ export function ancestorIds(nodes: LocationNode[], id: string) {
   return ids.reverse();
 }
 
+export type PlaceMenu = {
+  options: LocationNode[];
+  value: string;
+};
+
+/** Menus follow the places on the tree. Every place under the current parent is listed. */
+export function placeMenusFor(nodes: LocationNode[], chosen: string[]): PlaceMenu[] {
+  const byId = new Map(nodes.map((node) => [node.id, node]));
+  const chosenIds = chosen.filter(Boolean);
+  const menus: PlaceMenu[] = [];
+  let parentId: string | null = null;
+  const seen = new Set<string>();
+  while (true) {
+    const options = nodes
+      .filter((node) => node.parentId === parentId)
+      .sort((a, b) => comparePlaceNames(a.name, b.name));
+    if (options.length === 0) break;
+    const next = chosenIds.find((id) => {
+      const node = byId.get(id);
+      return Boolean(node && node.parentId === parentId && !seen.has(id));
+    });
+    menus.push({ options, value: next ?? "" });
+    if (!next) break;
+    seen.add(next);
+    parentId = next;
+  }
+  return menus;
+}
+
 export function placesUnder(nodes: LocationNode[], rank: Rank, parentId: string | null) {
   return nodes
     .filter((node) => node.rank === rank && node.parentId === parentId)
