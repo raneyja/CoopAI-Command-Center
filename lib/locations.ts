@@ -151,64 +151,31 @@ export function ancestorIds(nodes: LocationNode[], id: string) {
   return ids.reverse();
 }
 
-/** Place ids lined up with the project ranks. An unused rank stays empty. */
-export function chosenForRanks(nodes: LocationNode[], ranks: Rank[], ids: string[]) {
-  const byId = new Map(nodes.map((node) => [node.id, node]));
-  const chosen = ranks.map(() => "");
-  for (const id of ids) {
-    const node = byId.get(id);
-    if (!node) continue;
-    const index = ranks.indexOf(node.rank);
-    if (index >= 0) chosen[index] = node.id;
-  }
-  return chosen;
-}
-
 export type PlaceMenu = {
-  rank: Rank;
-  rankIndex: number;
   options: LocationNode[];
   value: string;
 };
 
-/** Menus follow the places on the tree. An unused rank does not hide the ranks under it. */
-export function placeMenusFor(nodes: LocationNode[], ranks: Rank[], chosen: string[]): PlaceMenu[] {
+/** Menus follow the places on the tree. Every place under the current parent is listed. */
+export function placeMenusFor(nodes: LocationNode[], chosen: string[]): PlaceMenu[] {
   const byId = new Map(nodes.map((node) => [node.id, node]));
   const chosenIds = chosen.filter(Boolean);
   const menus: PlaceMenu[] = [];
   let parentId: string | null = null;
   const seen = new Set<string>();
   while (true) {
-    const children = nodes.filter((node) => node.parentId === parentId);
-    if (children.length === 0) break;
+    const options = nodes
+      .filter((node) => node.parentId === parentId)
+      .sort((a, b) => comparePlaceNames(a.name, b.name));
+    if (options.length === 0) break;
     const next = chosenIds.find((id) => {
       const node = byId.get(id);
       return Boolean(node && node.parentId === parentId && !seen.has(id));
     });
-    if (next) {
-      const node = byId.get(next);
-      if (!node) break;
-      const rankIndex = ranks.indexOf(node.rank);
-      menus.push({
-        rank: node.rank,
-        rankIndex: rankIndex >= 0 ? rankIndex : 0,
-        options: children.filter((child) => child.rank === node.rank).sort((a, b) => comparePlaceNames(a.name, b.name)),
-        value: next,
-      });
-      seen.add(next);
-      parentId = next;
-      continue;
-    }
-    const rank = ranks.find((item) => children.some((child) => child.rank === item)) ?? children[0]?.rank;
-    if (!rank) break;
-    const rankIndex = ranks.indexOf(rank);
-    menus.push({
-      rank,
-      rankIndex: rankIndex >= 0 ? rankIndex : 0,
-      options: children.filter((child) => child.rank === rank).sort((a, b) => comparePlaceNames(a.name, b.name)),
-      value: "",
-    });
-    break;
+    menus.push({ options, value: next ?? "" });
+    if (!next) break;
+    seen.add(next);
+    parentId = next;
   }
   return menus;
 }
